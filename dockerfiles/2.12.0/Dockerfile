@@ -25,6 +25,7 @@ RUN apt update -q; apt install -yq --no-install-recommends \
         libodbc2 \
         libmongoc-dev \
         libbson-dev \
+        liburing-dev \
         yarnpkg \
         gcc \
         g++ \
