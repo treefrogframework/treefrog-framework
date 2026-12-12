@@ -7,6 +7,7 @@
 #ifdef Q_OS_UNIX
 #include <sys/wait.h>
 #include <unistd.h>
+#include <poll.h>
 #endif
 
 
@@ -67,6 +68,7 @@ private slots:
     void testLockHeldByLiveProcess();
     void testClearedAfterWriterDied_data();
     void testClearedAfterWriterDied();
+    void testRelockInIterator();
 
     // Run at the very end since it corrupts the hash table
     void testRecoverFromCorruption();
@@ -510,7 +512,7 @@ static void insert(uint count, float factor)
 void TestSharedMemoryHash::testCompareWithQMap()
 {
     // insert data
-    insert(40000, 0.75);
+    insert(40000, 0.65);  // below the rehash threshold 0.7
 
     TSharedMemoryKvs smhash;
 
@@ -542,7 +544,7 @@ void TestSharedMemoryHash::testCompareWithQMap()
     QCOMPARE(smhash.count(), (uint)qmap.count());
 
     // insert data
-    insert(40000, 0.75);
+    insert(40000, 0.65);  // below the rehash threshold 0.7
 
     // check values
     for (auto it = qmap.constBegin(); it != qmap.constEnd(); ++it) {
@@ -561,7 +563,7 @@ void TestSharedMemoryHash::testCompareWithQMap()
 void TestSharedMemoryHash::testCompareIterator()
 {
     // insert data
-    insert(40000, 0.75);
+    insert(40000, 0.65);  // below the rehash threshold 0.7
 
     TSharedMemoryKvs smhash;
 
@@ -1038,7 +1040,7 @@ void TestSharedMemoryHash::testRehashOutOfMemory()
 
     // Inserts items until the next insertion causes rehash
     int num = 0;
-    while ((smhash.count() + 1) / (float)tableSize <= 0.8f) {
+    while ((smhash.count() + 1) / (float)tableSize <= 0.7f) {
         QVERIFY(smhash.set(key(num++), "v", 100));
     }
     QCOMPARE(smhash.tableSize(), tableSize);
@@ -1241,6 +1243,65 @@ void TestSharedMemoryHash::testClearedAfterWriterDied()
     // The KVS works after the recovery
     QVERIFY(smhash.set("afterdied", "v", 10));
     QCOMPARE(smhash.get("afterdied"), QByteArray("v"));
+    smhash.clear();
+#endif
+}
+
+
+void TestSharedMemoryHash::testRelockInIterator()
+{
+    //
+    // Operating the KVS while iterating it relocks by the same thread.
+    // It must fail without releasing the lock held by the iterator.
+    //
+#ifndef Q_OS_UNIX
+    QSKIP("fork() not supported");
+#else
+    TSharedMemoryKvs smhash;
+    smhash.clear();
+    QVERIFY(smhash.set("relock", "v", 100));
+
+    int pipefd[2];
+    QCOMPARE(pipe(pipefd), 0);
+    pid_t pid = -1;
+    bool getFailed = false;
+    bool setFailed = false;
+    int polled = -1;
+
+    {
+        auto it = smhash.begin();  // locks
+        QVERIFY(it != smhash.end());
+        getFailed = smhash.get("relock").isEmpty();
+        setFailed = !smhash.set("relock2", "v", 100);
+
+        pid = fork();
+        if (pid == 0) {
+            ::close(pipefd[0]);
+            TSharedMemoryKvs kvs;
+            kvs.lock();
+            if (::write(pipefd[1], "L", 1) < 0) {  // notifies locked
+                _exit(2);
+            }
+            kvs.unlock();
+            _exit(0);
+        }
+        ::close(pipefd[1]);
+
+        // The child must not take the lock while iterating
+        struct pollfd pfd = {pipefd[0], POLLIN, 0};
+        polled = poll(&pfd, 1, 500);
+    }  // unlocks
+
+    char c;
+    QCOMPARE(::read(pipefd[0], &c, 1), (ssize_t)1);  // the child takes the lock
+    ::close(pipefd[0]);
+    waitpid(pid, nullptr, 0);
+
+    QVERIFY2(getFailed, "get() succeeded while iterating");
+    QVERIFY2(setFailed, "set() succeeded while iterating");
+    QVERIFY2(polled == 0, "lock released while iterating");
+    QCOMPARE(smhash.get("relock"), QByteArray("v"));
+    QVERIFY(smhash.get("relock2").isEmpty());
     smhash.clear();
 #endif
 }

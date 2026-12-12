@@ -128,7 +128,9 @@ bool TSharedMemoryKvs::set(const QByteArray &key, const QByteArray &value, int s
     int64_t expires = Tf::getMSecsSinceEpoch() + (int64_t)seconds * 1000;
     ds << Bucket{key, value, expires};
 
-    lock();  // lock
+    if (!lock()) {
+        return false;
+    }
 
     Bucket bucket;
     QByteArray buf;
@@ -206,7 +208,7 @@ bool TSharedMemoryKvs::set(const QByteArray &key, const QByteArray &value, int s
                 (_h->count)++;
 
                 // Rehash
-                if (loadFactor() > 0.8) {
+                if (loadFactor() > 0.7) {
                     rehash();
                 }
             }
@@ -289,7 +291,9 @@ bool TSharedMemoryKvs::find(uint index, Bucket &bucket) const
 QByteArray TSharedMemoryKvs::get(const QByteArray &key)
 {
     Bucket bucket;
-    lock();  // lock
+    if (!lock()) {
+        return QByteArray();
+    }
     uint idx = find(key, bucket);
     unlock();  // unlock
     return (idx < tableSize() && bucket.expires > Tf::getMSecsSinceEpoch()) ? bucket.value : QByteArray();
@@ -302,7 +306,9 @@ QByteArray TSharedMemoryKvs::get(const QByteArray &key)
 bool TSharedMemoryKvs::remove(const QByteArray &key)
 {
     Bucket bucket;
-    lock();  // lock
+    if (!lock()) {
+        return false;
+    }
     uint idx = find(key, bucket);
     remove(idx);
     unlock();  // unlock
@@ -384,7 +390,9 @@ float TSharedMemoryKvs::loadFactor() const
 */
 void TSharedMemoryKvs::clear()
 {
-    lock();  // lock
+    if (!lock()) {
+        return;
+    }
     for (uint i = 0; i < _h->tableSize; i++) {
         void *pbucket = _h->bucketPtr(i);
         if (pbucket == FREE) {
@@ -411,7 +419,9 @@ void TSharedMemoryKvs::gc()
         }
     }
 
-    lock();  // lock
+    if (!lock()) {
+        return;
+    }
     rehash();
     unlock();  // unlock
 }
@@ -491,7 +501,9 @@ uint TSharedMemoryKvs::next(uint index) const
 /*!
   Locks the shared memory segment exclusively by this process.
   If the previous owner of the lock died while holding it, all items
-  are removed since they may be inconsistent.
+  are removed since they may be inconsistent. Returns false if the lock
+  cannot be taken, e.g. this thread already holds it; then the caller
+  must not access the KVS nor unlock it.
 */
 bool TSharedMemoryKvs::lock()
 {
@@ -585,8 +597,10 @@ TSharedMemoryKvs::WriteLockingIterator::WriteLockingIterator(TSharedMemoryKvs *h
     _hash(hash), _it(it)
 {
     if (_it < _hash->tableSize() || _it == (uint)-1) {
-        _hash->lock();
-        _locked = true;
+        _locked = _hash->lock();
+        if (!_locked) {
+            _it = _hash->tableSize();  // same as end()
+        }
     }
 }
 

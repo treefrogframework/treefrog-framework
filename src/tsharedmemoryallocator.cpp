@@ -11,6 +11,7 @@
 #include <cstring>
 #include <cerrno>
 #include <climits>
+#include <bit>
 
 constexpr ushort CHECKDIGITS = 0x08C0;
 
@@ -84,7 +85,7 @@ inline int binIndex(size_t size)
     if (size < Tf::NUM_32B_BINS * 32) {
         return size >> 5;
     }
-    int lg = 31 - __builtin_clz(size);  // >= 11
+    int lg = (int)std::bit_width(size) - 1;  // floor(log2(size)) >= 11
     return Tf::NUM_32B_BINS + (lg - 11) * 4 + ((size >> (lg - 2)) & 3);
 }
 
@@ -151,7 +152,7 @@ int findNonEmptyBin(const Tf::program_break_header_t *pbh, int idx)
         }
         bits = pbh->bin_map[w];
     }
-    return (w << 6) + __builtin_ctzll(bits);
+    return (w << 6) + std::countr_zero(bits);
 }
 
 }  // namespace
