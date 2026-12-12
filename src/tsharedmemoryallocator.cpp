@@ -79,7 +79,7 @@ const Tf::alloc_header_t INIT_HEADER;
 
 namespace {
 
-inline int binIndex(uint size)
+inline int binIndex(size_t size)
 {
     if (size < Tf::NUM_32B_BINS * 32) {
         return size >> 5;
@@ -227,8 +227,6 @@ char *TSharedMemoryAllocator::sbrk(int64_t inc)
 // Return: the origin pointer of data area
 void TSharedMemoryAllocator::setbrk(bool initial)
 {
-    static const Tf::program_break_header_t INIT_PB_HEADER;
-
     if (pb_header) {
         return;
     }
@@ -240,18 +238,26 @@ void TSharedMemoryAllocator::setbrk(bool initial)
     uint64_t ck = (uint64_t)_sharedMemory->size() * (uint64_t)_sharedMemory->size();
     if (initial || pb_header->checksum != ck || !ck) {
         // new mmap
-        std::memcpy(pb_header, &INIT_PB_HEADER, sizeof(Tf::program_break_header_t));
-        pb_header->startg = pb_header->currentg = sizeof(Tf::program_break_header_t);
-        pb_header->endg = _sharedMemory->dataSize();  // end of the area data() points to
-        pb_header->checksum = (uint64_t)_sharedMemory->size() * (uint64_t)_sharedMemory->size();
+        reset();
     }
     tSystemDebug("checksum = {}", (qint64)pb_header->checksum);
 
     _origin = pb_header->start() + sizeof(Tf::alloc_header_t);
 }
 
+// Releases all blocks; initializes the program break header
+void TSharedMemoryAllocator::reset()
+{
+    static const Tf::program_break_header_t INIT_PB_HEADER;
 
-Tf::alloc_header_t *TSharedMemoryAllocator::free_block(uint size)
+    std::memcpy(pb_header, &INIT_PB_HEADER, sizeof(Tf::program_break_header_t));
+    pb_header->startg = pb_header->currentg = sizeof(Tf::program_break_header_t);
+    pb_header->endg = _sharedMemory->dataSize();  // end of the area data() points to
+    pb_header->checksum = (uint64_t)_sharedMemory->size() * (uint64_t)_sharedMemory->size();
+}
+
+
+Tf::alloc_header_t *TSharedMemoryAllocator::free_block(size_t size)
 {
     if (!pb_header) {
         Q_ASSERT(0);
@@ -424,19 +430,20 @@ void TSharedMemoryAllocator::free(void *ptr)
 }
 
 // Allocates size bytes and returns a pointer to the allocated memory
-void *TSharedMemoryAllocator::malloc(uint size)
+void *TSharedMemoryAllocator::malloc(size_t reqsize)
 {
-    if (!pb_header || !size) {
+    if (!pb_header || !reqsize) {
         return nullptr;
     }
 
-    if (size > UINT_MAX - 31) {
-        // too large to round up
+    if (reqsize > UINT_MAX - 31) {
+        // too large for the block size (uint) after rounding up
         errno = ENOMEM;
         return nullptr;
     }
 
     // rounds up to 32bytes
+    size_t size = reqsize;
     uint d = size % 32;
     size += d ? 32 - d : 0;
 
@@ -497,7 +504,7 @@ void *TSharedMemoryAllocator::calloc(uint num, uint nsize)
 }
 
 // Changes the size of the memory block pointed to by 'ptr' to 'size' bytes.
-void *TSharedMemoryAllocator::realloc(void *ptr, uint size)
+void *TSharedMemoryAllocator::realloc(void *ptr, size_t size)
 {
     if (!ptr || !size) {
         return nullptr;
@@ -634,15 +641,19 @@ size_t TSharedMemoryAllocator::dataSegmentSize() const
 }
 
 
-bool TSharedMemoryAllocator::lockForRead()
+bool TSharedMemoryAllocator::lock()
 {
-    return _sharedMemory->lockForRead();
+    bool ret = _sharedMemory->lock();
+    if (ret && ownerDied()) {
+        reset();  // the blocks may be broken
+    }
+    return ret;
 }
 
 
-bool TSharedMemoryAllocator::lockForWrite()
+bool TSharedMemoryAllocator::ownerDied() const
 {
-    return _sharedMemory->lockForWrite();
+    return _sharedMemory->ownerDied();
 }
 
 

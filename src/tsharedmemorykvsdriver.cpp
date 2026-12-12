@@ -90,7 +90,7 @@ void TSharedMemoryKvsDriver::close()
 }
 
 
-void *TSharedMemoryKvsDriver::malloc(uint size)
+void *TSharedMemoryKvsDriver::malloc(size_t size)
 {
     return _allocator ? _allocator->malloc(size) : nullptr;
 }
@@ -102,7 +102,7 @@ void *TSharedMemoryKvsDriver::calloc(uint num, uint nsize)
 }
 
 
-void *TSharedMemoryKvsDriver::realloc(void *ptr, uint size)
+void *TSharedMemoryKvsDriver::realloc(void *ptr, size_t size)
 {
     return _allocator ? _allocator->realloc(ptr, size) : nullptr;
 }
@@ -161,19 +161,19 @@ void TSharedMemoryKvsDriver::cleanup()
 }
 
 
-bool TSharedMemoryKvsDriver::lockForRead()
+bool TSharedMemoryKvsDriver::lock()
 {
-    return _allocator->lockForRead();
-}
-
-
-bool TSharedMemoryKvsDriver::lockForWrite()
-{
-    return _allocator->lockForWrite();
+    return _allocator->lock();
 }
 
 
 bool TSharedMemoryKvsDriver::unlock()
 {
     return _allocator->unlock();
+}
+
+
+bool TSharedMemoryKvsDriver::ownerDied() const
+{
+    return _allocator->ownerDied();
 }

@@ -19,17 +19,17 @@ public:
     QString name() const { return _name; }
     size_t size() const { return _size; }
 
-    void *malloc(uint size);
+    void *malloc(size_t size);
     void *calloc(uint num, uint nsize);
-    void *realloc(void *ptr, uint size);
+    void *realloc(void *ptr, size_t size);
     void free(void *ptr);
     uint allocSize(const void *ptr) const;
     size_t mapSize() const;
     void *origin() const;
 
-    bool lockForRead();
-    bool lockForWrite();
+    bool lock();
     bool unlock();
+    bool ownerDied() const;
 
 private:
     static void initialize(const QString &db, const QString &options);

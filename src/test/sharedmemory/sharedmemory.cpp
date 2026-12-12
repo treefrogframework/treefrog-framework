@@ -68,13 +68,13 @@ void TestSharedMemory::test1()
     // Lock and unlock
     auto ptr = sharedMomory.data();
     QVERIFY(ptr != nullptr);
-    bool res = sharedMomory.lockForRead();
+    bool res = sharedMomory.lock();
     Q_ASSERT(res);
-    res = sharedMomory.lockForWrite();
+    res = sharedMomory.lock();  // relocking by the same thread
     Q_ASSERT(!res);
     res = sharedMomory.unlock();
     Q_ASSERT(res);
-    res = sharedMomory.lockForWrite();
+    res = sharedMomory.lock();
     Q_ASSERT(res);
     res = sharedMomory.unlock();
     Q_ASSERT(res);
@@ -99,7 +99,7 @@ void TestSharedMemory::test2()
     bool res = sharedMomory.attach();
     Q_ASSERT(res);
     auto ptr = sharedMomory.data();
-    res = sharedMomory.lockForWrite();
+    res = sharedMomory.lock();
     Q_ASSERT(res);
     std::memcpy(ptr, string.data(), string.length());
     sharedMomory.unlock();
@@ -108,7 +108,7 @@ void TestSharedMemory::test2()
 
     res = sharedMomory.attach();
     Q_ASSERT(res);
-    res = sharedMomory.lockForRead();
+    res = sharedMomory.lock();
     Q_ASSERT(res);
     int cmp = strncmp((char *)sharedMomory.data(), string.data(), string.length());
     Q_ASSERT(cmp == 0);

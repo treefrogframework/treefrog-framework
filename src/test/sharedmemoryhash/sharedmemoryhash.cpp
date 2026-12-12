@@ -1097,7 +1097,7 @@ void TestSharedMemoryHash::testLockHeldByDeadProcess()
     if (pid == 0) {
         ::close(pipefd[0]);
         TSharedMemoryKvs kvs;
-        kvs.lockForWrite();
+        kvs.lock();
         if (::write(pipefd[1], "L", 1) < 0) {  // notifies locked
             _exit(2);
         }
@@ -1114,7 +1114,7 @@ void TestSharedMemoryHash::testLockHeldByDeadProcess()
     TSharedMemoryKvs smhash;
     QElapsedTimer timer;
     timer.start();
-    smhash.lockForWrite();
+    smhash.lock();
     qint64 msecs = timer.elapsed();
     smhash.unlock();
 
@@ -1145,7 +1145,7 @@ void TestSharedMemoryHash::testLockHeldByLiveProcess()
     if (pid == 0) {
         ::close(pipefd[0]);
         TSharedMemoryKvs kvs;
-        kvs.lockForWrite();
+        kvs.lock();
         if (::write(pipefd[1], "L", 1) < 0) {  // notifies locked
             _exit(2);
         }
@@ -1163,7 +1163,7 @@ void TestSharedMemoryHash::testLockHeldByLiveProcess()
     TSharedMemoryKvs smhash;
     QElapsedTimer timer;
     timer.start();
-    smhash.lockForWrite();  // must wait until the holder unlocks
+    smhash.lock();  // must wait until the holder unlocks
     qint64 msecs = timer.elapsed();
     smhash.unlock();
     waitpid(pid, nullptr, 0);
@@ -1182,7 +1182,7 @@ static bool dieHoldingLock(Func func)
     pid_t pid = fork();
     if (pid == 0) {
         TSharedMemoryKvs kvs;
-        kvs.lockForWrite();
+        kvs.lock();
         func(kvs);
         _exit(0);  // dies without unlocking
     }

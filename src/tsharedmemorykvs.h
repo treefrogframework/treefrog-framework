@@ -76,8 +76,7 @@ public:
     void gc();
     float loadFactor() const;
     void rehash();
-    bool lockForRead();
-    bool lockForWrite();
+    bool lock();
     bool unlock();
 
     WriteLockingIterator begin();
@@ -99,6 +98,7 @@ private:
     TSharedMemoryKvs(Tf::KvsEngine engine);
     TSharedMemoryKvsDriver *driver();
     const TSharedMemoryKvsDriver *driver() const;
+    static hash_header_t *createHeader(TSharedMemoryKvsDriver *driver);
 
     TKvsDatabase::Handle &_database;
     hash_header_t *_h {nullptr};

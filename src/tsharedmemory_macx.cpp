@@ -20,7 +20,7 @@ static inline QByteArray semaphoreName(const QString &name)
 }
 
 
-bool TSharedMemory::initRwlock(header_t *) const
+bool TSharedMemory::initLock(header_t *) const
 {
     sem_t *sem = sem_open(semaphoreName(_name).data(), O_CREAT | O_EXCL, 0644, 1);
     if (sem == SEM_FAILED) {
@@ -39,13 +39,13 @@ bool TSharedMemory::initRwlock(header_t *) const
 }
 
 
-void TSharedMemory::releaseRwlock(header_t *) const
+void TSharedMemory::releaseLock(header_t *) const
 {
     sem_unlink(semaphoreName(_name).data());
 }
 
 
-bool TSharedMemory::lockForRead()
+bool TSharedMemory::lock()
 {
     // Use semaphore as a lock mechanism between processes.
     // PTHREAD_PROCESS_SHARED attribute is not supported on macos.
@@ -82,8 +82,8 @@ bool TSharedMemory::lockForRead()
     int res;
     while ((res = sem_timedwait(1000)) == 1) {
         if (header->lockcounter == cnt) {  // timeout and same counter
-            releaseRwlock(header);
-            initRwlock(header);
+            releaseLock(header);
+            initLock(header);
         }
     }
 
@@ -91,13 +91,6 @@ bool TSharedMemory::lockForRead()
         sem_close(sem);
     }
     return !res;
-}
-
-
-bool TSharedMemory::lockForWrite()
-{
-    // Same as lockForRead()
-    return lockForRead();
 }
 
 

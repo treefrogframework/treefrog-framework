@@ -93,13 +93,7 @@ size_t TSharedMemory::dataSize() const
 }
 
 
-bool TSharedMemory::lockForRead()
-{
-    return QSharedMemory::lock();
-}
-
-
-bool TSharedMemory::lockForWrite()
+bool TSharedMemory::lock()
 {
     return QSharedMemory::lock();
 }
@@ -111,11 +105,11 @@ bool TSharedMemory::unlock()
 }
 
 
-bool TSharedMemory::initRwlock(header_t *) const
+bool TSharedMemory::initLock(header_t *) const
 {
     return true;
 }
 
 
-void TSharedMemory::releaseRwlock(header_t *) const
+void TSharedMemory::releaseLock(header_t *) const
 {}

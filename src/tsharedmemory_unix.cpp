@@ -83,7 +83,7 @@ bool TSharedMemory::create(size_t size)
     }
 
     header = new (_ptr) header_t{};
-    initRwlock(header);
+    initLock(header);
 
     _size = size;
     tSystemDebug("SharedMemory created.  name:{} size:{}", _name, (qulonglong)_size);
@@ -103,7 +103,7 @@ error:
 
 void TSharedMemory::unlink()
 {
-    releaseRwlock((header_t *)_ptr);
+    releaseLock((header_t *)_ptr);
     shm_unlink(qUtf8Printable(_name));
     tSystemDebug("SharedMemory unlinked.  name:{}", _name);
 }

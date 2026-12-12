@@ -87,13 +87,22 @@ bool TSharedMemoryKvs::initialize(const QString &name, const QString &options)
     TSharedMemoryKvsDriver driver;
 
     driver.open(name, QString(), QString(), QString(), 0, options);
-    void *ptr = driver.malloc(sizeof(hash_header_t));
+    createHeader(&driver);
+    return true;
+}
+
+/*!
+  Creates the header and the hash table in the empty memory of the \a driver.
+*/
+hash_header_t *TSharedMemoryKvs::createHeader(TSharedMemoryKvsDriver *driver)
+{
+    void *ptr = driver->malloc(sizeof(hash_header_t));
     hash_header_t *header = new (ptr) hash_header_t{};  // Initialize with the default constructor
-    Q_ASSERT(header == (hash_header_t *)driver.origin());
-    ptr = driver.calloc(header->tableSize, sizeof(uintptr_t));
+    Q_ASSERT(header == (hash_header_t *)driver->origin());
+    ptr = driver->calloc(header->tableSize, sizeof(uintptr_t));
     header->setHashg(ptr);
     Q_ASSERT(ptr);
-    return true;
+    return header;
 }
 
 /*!
@@ -119,7 +128,7 @@ bool TSharedMemoryKvs::set(const QByteArray &key, const QByteArray &value, int s
     int64_t expires = Tf::getMSecsSinceEpoch() + (int64_t)seconds * 1000;
     ds << Bucket{key, value, expires};
 
-    lockForWrite();  // lock
+    lock();  // lock
 
     Bucket bucket;
     QByteArray buf;
@@ -148,8 +157,8 @@ bool TSharedMemoryKvs::set(const QByteArray &key, const QByteArray &value, int s
         }
 
         // checks key
-        int alcsize = driver()->allocSize(pbucket);
-        if (alcsize <= 0) {
+        uint alcsize = driver()->allocSize(pbucket);
+        if (alcsize == 0) {
             // error
             Q_ASSERT(0);
             ins = -1;  // does not insert into the corrupted table
@@ -223,8 +232,8 @@ uint TSharedMemoryKvs::find(const QByteArray &key, Bucket &bucket) const
         }
 
         if (pbucket != FREE) {
-            int alcsize = driver()->allocSize(pbucket);
-            if (alcsize <= 0) {
+            uint alcsize = driver()->allocSize(pbucket);
+            if (alcsize == 0) {
                 Q_ASSERT(0);
                 break;
             }
@@ -256,8 +265,8 @@ bool TSharedMemoryKvs::find(uint index, Bucket &bucket) const
         return false;
     }
 
-    int alcsize = driver()->allocSize(pbucket);
-    if (alcsize <= 0) {
+    uint alcsize = driver()->allocSize(pbucket);
+    if (alcsize == 0) {
         Q_ASSERT(0);
         return false;
     }
@@ -275,7 +284,7 @@ bool TSharedMemoryKvs::find(uint index, Bucket &bucket) const
 QByteArray TSharedMemoryKvs::get(const QByteArray &key)
 {
     Bucket bucket;
-    lockForRead();  // lock
+    lock();  // lock
     uint idx = find(key, bucket);
     unlock();  // unlock
     return (idx < tableSize() && bucket.expires > Tf::getMSecsSinceEpoch()) ? bucket.value : QByteArray();
@@ -288,7 +297,7 @@ QByteArray TSharedMemoryKvs::get(const QByteArray &key)
 bool TSharedMemoryKvs::remove(const QByteArray &key)
 {
     Bucket bucket;
-    lockForWrite();  // lock
+    lock();  // lock
     uint idx = find(key, bucket);
     remove(idx);
     unlock();  // unlock
@@ -334,7 +343,7 @@ float TSharedMemoryKvs::loadFactor() const
 */
 void TSharedMemoryKvs::clear()
 {
-    lockForWrite();  // lock
+    lock();  // lock
     for (uint i = 0; i < _h->tableSize; i++) {
         void *pbucket = _h->bucketPtr(i);
         if (pbucket == FREE) {
@@ -361,7 +370,7 @@ void TSharedMemoryKvs::gc()
         }
     }
 
-    lockForWrite();  // lock
+    lock();  // lock
     rehash();
     unlock();  // unlock
 }
@@ -404,8 +413,8 @@ void TSharedMemoryKvs::rehash()
             continue;
         }
 
-        int alcsize = driver()->allocSize(pbucket);
-        if (alcsize <= 0) {
+        uint alcsize = driver()->allocSize(pbucket);
+        if (alcsize == 0) {
             Q_ASSERT(0);
             continue;
         }
@@ -439,19 +448,19 @@ uint TSharedMemoryKvs::next(uint index) const
 }
 
 /*!
-  Locks the shared memory segment for reading by this process.
+  Locks the shared memory segment exclusively by this process.
+  If the previous owner of the lock died while holding it, all items
+  are removed since they may be inconsistent.
 */
-bool TSharedMemoryKvs::lockForRead()
+bool TSharedMemoryKvs::lock()
 {
-    return driver()->lockForRead();
-}
-
-/*!
-  Locks the shared memory segment for writing by this process.
-*/
-bool TSharedMemoryKvs::lockForWrite()
-{
-    return driver()->lockForWrite();
+    bool ret = driver()->lock();
+    if (ret && driver()->ownerDied()) {
+        // The allocator has been reset
+        tSystemWarn("Clears the KVS since the lock owner died");
+        createHeader(driver());
+    }
+    return ret;
 }
 
 /*!
@@ -535,7 +544,7 @@ TSharedMemoryKvs::WriteLockingIterator::WriteLockingIterator(TSharedMemoryKvs *h
     _hash(hash), _it(it)
 {
     if (_it < _hash->tableSize() || _it == (uint)-1) {
-        _hash->lockForWrite();
+        _hash->lock();
         _locked = true;
     }
 }

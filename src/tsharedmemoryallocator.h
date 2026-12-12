@@ -13,16 +13,16 @@ class T_CORE_EXPORT TSharedMemoryAllocator {
 public:
     virtual ~TSharedMemoryAllocator();
 
-    void *malloc(uint size);
+    void *malloc(size_t size);
     void *calloc(uint num, uint nsize);
-    void *realloc(void *ptr, uint size);
+    void *realloc(void *ptr, size_t size);
     void free(void *ptr);
     uint allocSize(const void *ptr) const;
     size_t mapSize() const;
     void *origin() const { return (void *)_origin; }
-    bool lockForRead();
-    bool lockForWrite();
+    bool lock();
     bool unlock();
+    bool ownerDied() const;
 
     // Internal use
     void summary() const;
@@ -40,7 +40,8 @@ private:
     TSharedMemoryAllocator(const QString &name);  // constructor
     char *sbrk(int64_t inc);
     void setbrk(bool initial = false);
-    Tf::alloc_header_t *free_block(uint size);
+    void reset();
+    Tf::alloc_header_t *free_block(size_t size);
 
     static Tf::alloc_header_t *merge(Tf::alloc_header_t *block, Tf::alloc_header_t *next);
     static Tf::alloc_header_t *divide(Tf::alloc_header_t *block, uint size);
