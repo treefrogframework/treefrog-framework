@@ -1,6 +1,9 @@
 #include <TfTest/TfTest>
 #include "tsharedmemoryallocator.h"
 #include "tglobal.h"
+#include <climits>
+#include <fstream>
+#include <string>
 
 
 class TestMalloc : public QObject
@@ -22,6 +25,11 @@ private slots:
     void testReuse1();
 
     void bench();
+
+    // Run after the others since a failure may break the allocator
+    void testHugeSize();
+    void testAllocWithinMapping();
+    void testAttachAfterShrink();
 };
 
 
@@ -229,6 +237,111 @@ void TestMalloc::testReuse1()
     QCOMPARE(alloc->countBlocks(), 0);
     QCOMPARE(alloc->countFreeBlocks(), 0);
     QCOMPARE(alloc->dataSegmentSize(), 0U);
+}
+
+
+void TestMalloc::testHugeSize()
+{
+    // Rounding up the size must not overflow
+    void *p1 = alloc->malloc(0xFFFFFFF0);
+    void *p2 = alloc->malloc(UINT_MAX);
+    alloc->free(p1);
+    alloc->free(p2);
+    QVERIFY(!p1);
+    QVERIFY(!p2);
+    QCOMPARE(alloc->countBlocks(), 0);
+    QCOMPARE(alloc->dataSegmentSize(), 0U);
+}
+
+
+#ifdef Q_OS_LINUX
+// Gets the address range of the mapping containing addr
+static bool mappingRange(const void *addr, quintptr &begin, quintptr &end)
+{
+    std::ifstream maps("/proc/self/maps");
+    std::string line;
+    const quintptr a = (quintptr)addr;
+
+    while (std::getline(maps, line)) {
+        unsigned long long b = 0, e = 0;
+        if (sscanf(line.c_str(), "%llx-%llx", &b, &e) == 2 && a >= b && a < e) {
+            begin = b;
+            end = e;
+            return true;
+        }
+    }
+    return false;
+}
+#endif
+
+
+void TestMalloc::testAllocWithinMapping()
+{
+    //
+    // Allocates memory until it is full; every block must be
+    // inside the mapped area.
+    //
+#ifndef Q_OS_LINUX
+    QSKIP("Linux only");
+#else
+    const QString name = "filltest.shm";
+    auto *allocator = TSharedMemoryAllocator::initialize(name, 1024 * 1024);
+    QVERIFY(allocator);
+
+    quintptr mapBegin = 0, mapEnd = 0;
+    QVERIFY(mappingRange(allocator->origin(), mapBegin, mapEnd));
+
+    QList<void *> ptrs;
+    quintptr maxEnd = 0;
+    for (uint size = 64 * 1024; size >= 32; size /= 2) {
+        while (void *p = allocator->malloc(size)) {
+            ptrs << p;
+            maxEnd = std::max(maxEnd, (quintptr)p + allocator->allocSize(p));
+        }
+    }
+
+    for (auto *p : ptrs) {
+        allocator->free(p);
+    }
+    int blocks = allocator->countBlocks();
+    delete allocator;
+    TSharedMemoryAllocator::unlink(name);
+
+    QVERIFY(ptrs.count() > 0);
+    QVERIFY2(maxEnd <= mapEnd, qPrintable(QString("exceeds the mapping by %1 bytes").arg(maxEnd - mapEnd)));
+    QCOMPARE(blocks, 0);
+#endif
+}
+
+
+void TestMalloc::testAttachAfterShrink()
+{
+    //
+    // A shared memory file left by a previous run with larger size
+    // must not break the data when another process attaches it.
+    //
+    const QString name = "shrinktest.shm";
+    auto *prev = TSharedMemoryAllocator::initialize(name, 2 * 1024 * 1024);
+    QVERIFY(prev);
+    delete prev;  // the file remains (not unlinked)
+
+    auto *creator = TSharedMemoryAllocator::initialize(name, 1024 * 1024);  // smaller size
+    QVERIFY(creator);
+    void *p = creator->malloc(100);
+    QVERIFY(p);
+    std::memset(p, 0x5A, 100);
+
+    auto *other = TSharedMemoryAllocator::attach(name);
+    QVERIFY(other);
+    int blocksCreator = creator->countBlocks();
+    int blocksOther = other->countBlocks();
+
+    delete other;
+    delete creator;
+    TSharedMemoryAllocator::unlink(name);
+
+    QCOMPARE(blocksOther, 1);  // must see the block allocated by the creator
+    QCOMPARE(blocksCreator, 1);
 }
 
 

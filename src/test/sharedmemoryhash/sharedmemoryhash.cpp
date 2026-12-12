@@ -31,6 +31,7 @@ private slots:
     void testUpdateAfterRemove();
     void testRandomOperations();
     void testExpireAndGc();
+    void testLongExpiry();
     void testCompareWithQMap();
     void testCompareIterator();
 
@@ -47,6 +48,9 @@ private slots:
     void benchRemoveInsert();
     void benchGetParallel_data();
     void benchGetParallel();
+
+    // Run at the end since it fills up the memory (and may crash)
+    void testRehashOutOfMemory();
 };
 
 
@@ -413,6 +417,30 @@ void TestSharedMemoryHash::testExpireAndGc()
 }
 
 
+void TestSharedMemoryHash::testLongExpiry()
+{
+    //
+    // Expiry longer than 24.8 days (INT_MAX msecs) must not overflow
+    //
+    TSharedMemoryKvs smhash;
+    uint num = smhash.count();
+
+    const QList<int> secondsList = {
+        30 * 24 * 3600,  // 30 days
+        365 * 24 * 3600,  // 1 year
+        INT_MAX,
+    };
+
+    for (int seconds : secondsList) {
+        auto key = QUuid::createUuid().toByteArray();
+        QVERIFY(smhash.set(key, "value", seconds));
+        QVERIFY2(smhash.get(key) == QByteArray("value"), qPrintable(QString("expired immediately: %1 secs").arg(seconds)));
+        QVERIFY(smhash.remove(key));
+    }
+    QCOMPARE(smhash.count(), num);
+}
+
+
 static void insert(uint count, float factor)
 {
     QByteArray key, value;
@@ -765,6 +793,63 @@ void TestSharedMemoryHash::benchGetParallel()
     QVERIFY(ok);
     smhash.clear();
 #endif
+}
+
+void TestSharedMemoryHash::testRehashOutOfMemory()
+{
+    //
+    // When the memory for a new hash table cannot be allocated in rehash,
+    // the KVS must keep working with the current table.
+    //
+    TSharedMemoryKvs smhash;
+    smhash.clear();
+
+    const uint tableSize = smhash.tableSize();
+    auto key = [](int i) { return QByteArray("key") + QByteArray::number(i); };
+
+    // Inserts items until the next insertion causes rehash
+    int num = 0;
+    while ((smhash.count() + 1) / (float)tableSize <= 0.8f) {
+        QVERIFY(smhash.set(key(num++), "v", 100));
+    }
+    QCOMPARE(smhash.tableSize(), tableSize);
+
+    // Fills up the memory by overwriting values of the first items,
+    // which does not change the number of items
+    constexpr int NUM_FILLERS = 300;
+    QVERIFY(num > NUM_FILLERS);
+    int filler = 0;
+    for (int size = 4 * 1024 * 1024; size >= 8 * 1024 && filler < NUM_FILLERS; size /= 2) {
+        const QByteArray value(size, 'x');
+        while (filler < NUM_FILLERS && smhash.set(key(filler), value, 100)) {
+            filler++;
+        }
+    }
+    QVERIFY2(filler < NUM_FILLERS, "memory not filled up");
+    QCOMPARE(smhash.count(), (uint)num);
+
+    // This insertion causes rehash, but no memory for a new table
+    bool ok = smhash.set("trigger", "v", 100);
+    QCOMPARE(smhash.count(), (uint)num + (ok ? 1 : 0));
+
+    // Checks that all items are still accessible
+    for (int i = 0; i < num; i++) {
+        auto val = smhash.get(key(i));
+        if (i < filler) {
+            QVERIFY(val.size() >= 8 * 1024);
+        } else {
+            QCOMPARE(val, QByteArray("v"));
+        }
+    }
+    if (ok) {
+        QCOMPARE(smhash.get("trigger"), QByteArray("v"));
+    }
+
+    smhash.clear();
+    QCOMPARE(smhash.count(), 0U);
+    QVERIFY(smhash.set("after", "v", 100));  // memory is available again
+    QCOMPARE(smhash.get("after"), QByteArray("v"));
+    smhash.clear();
 }
 
 TF_TEST_MAIN(TestSharedMemoryHash)
