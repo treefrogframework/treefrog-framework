@@ -27,6 +27,13 @@ struct alloc_table {
     void set_tail(Tf::alloc_header_t *p) { tailg = p ? (uintptr_t)p - (uintptr_t)this : 0; }
 };
 
+// Free bins
+//  bins 0..63 : 32-byte steps  (size < 2048)
+//  bins 64..  : 4 steps per power of two
+constexpr int NUM_32B_BINS = 64;
+constexpr int NUM_BINS = NUM_32B_BINS + (32 - 11) * 4;
+constexpr int BIN_MAP_SIZE = (NUM_BINS + 63) / 64;  // = 3
+
 // Program break header
 struct program_break_header_t {
     uintptr_t startg {0};
@@ -34,6 +41,8 @@ struct program_break_header_t {
     uintptr_t currentg {0};
     uint64_t checksum {0};
     alloc_table at;
+    uint64_t bin_map[BIN_MAP_SIZE] {0};  // bit set if the bin is not empty
+    uintptr_t free_bin_offsets[NUM_BINS] {0};  // offset of the first free block of each bin from this header
 
     char *start() { return (char *)this + startg; }
     char *end() { return (char *)this + endg; }
@@ -57,9 +66,94 @@ struct alloc_header_t {
     void set_prev(alloc_header_t *p) { prevg = p ? (uintptr_t)p - (uintptr_t)this : 0; }
 };
 
+// Links of a free block, stored in the payload area of the block
+struct free_links_t {
+    uintptr_t nextg {0};  // offset from the program break header
+    uintptr_t prevg {0};
+};
+
 } // namespace Tf
 
 const Tf::alloc_header_t INIT_HEADER;
+
+namespace {
+
+inline int binIndex(uint size)
+{
+    if (size < Tf::NUM_32B_BINS * 32) {
+        return size >> 5;
+    }
+    int lg = 31 - __builtin_clz(size);  // >= 11
+    return Tf::NUM_32B_BINS + (lg - 11) * 4 + ((size >> (lg - 2)) & 3);
+}
+
+// Returns the links stored in the payload of the free block
+inline Tf::free_links_t *freeLinks(Tf::alloc_header_t *block)
+{
+    return (Tf::free_links_t *)(block + 1);
+}
+
+inline Tf::alloc_header_t *fromOffset(Tf::program_break_header_t *pbh, uintptr_t g)
+{
+    return g ? (Tf::alloc_header_t *)((char *)pbh + g) : nullptr;
+}
+
+inline uintptr_t toOffset(Tf::program_break_header_t *pbh, Tf::alloc_header_t *block)
+{
+    return block ? (uintptr_t)block - (uintptr_t)pbh : 0;
+}
+
+// Inserts the free block into its bin
+void insertToBin(Tf::program_break_header_t *pbh, Tf::alloc_header_t *block)
+{
+    int idx = binIndex(block->size);
+    auto *lk = freeLinks(block);
+    lk->prevg = 0;
+    lk->nextg = pbh->free_bin_offsets[idx];
+    if (auto *head = fromOffset(pbh, pbh->free_bin_offsets[idx])) {
+        freeLinks(head)->prevg = toOffset(pbh, block);
+    }
+    pbh->free_bin_offsets[idx] = toOffset(pbh, block);
+    pbh->bin_map[idx >> 6] |= (1ULL << (idx & 63));
+}
+
+// Removes the free block from its bin
+void removeFromBin(Tf::program_break_header_t *pbh, Tf::alloc_header_t *block)
+{
+    int idx = binIndex(block->size);
+    auto *lk = freeLinks(block);
+    if (auto *prev = fromOffset(pbh, lk->prevg)) {
+        freeLinks(prev)->nextg = lk->nextg;
+    } else {
+        pbh->free_bin_offsets[idx] = lk->nextg;
+        if (!lk->nextg) {
+            pbh->bin_map[idx >> 6] &= ~(1ULL << (idx & 63));
+        }
+    }
+    if (auto *next = fromOffset(pbh, lk->nextg)) {
+        freeLinks(next)->prevg = lk->prevg;
+    }
+    lk->nextg = lk->prevg = 0;
+}
+
+// Returns the index of the first non-empty bin at or after idx, or -1
+int findNonEmptyBin(const Tf::program_break_header_t *pbh, int idx)
+{
+    int w = idx >> 6;
+    if (w >= Tf::BIN_MAP_SIZE) {
+        return -1;
+    }
+    uint64_t bits = pbh->bin_map[w] & (~0ULL << (idx & 63));
+    while (!bits) {
+        if (++w >= Tf::BIN_MAP_SIZE) {
+            return -1;
+        }
+        bits = pbh->bin_map[w];
+    }
+    return (w << 6) + __builtin_ctzll(bits);
+}
+
+}  // namespace
 
 
 TSharedMemoryAllocator *TSharedMemoryAllocator::initialize(const QString &name, size_t size)
@@ -164,24 +258,35 @@ Tf::alloc_header_t *TSharedMemoryAllocator::free_block(uint size)
     }
 
     Tf::alloc_header_t *p = nullptr;
-    Tf::alloc_header_t *cur = pb_header->alloc_head();
+    int idx = binIndex(size);
 
-    while (cur) {
-        if (cur->freed && cur->size >= size) {
-            if (size >= cur->size * 0.8) {
-                return cur;
-            }
-
-            if (!p || cur->size < p->size) {
+    if (idx >= Tf::NUM_32B_BINS) {
+        // Blocks in a large bin may be smaller than the requested size
+        for (auto *cur = fromOffset(pb_header, pb_header->free_bin_offsets[idx]); cur; cur = fromOffset(pb_header, freeLinks(cur)->nextg)) {
+            if (cur->size >= size) {
                 p = cur;
+                break;
             }
         }
-        cur = cur->next();
+        idx++;
     }
 
-    if (p && p->size - size > sizeof(Tf::alloc_header_t) * 10) {
+    if (!p) {
+        // Any block in the following bins is large enough
+        idx = findNonEmptyBin(pb_header, idx);
+        if (idx < 0) {
+            return nullptr;
+        }
+        p = fromOffset(pb_header, pb_header->free_bin_offsets[idx]);
+    }
+
+    removeFromBin(pb_header, p);
+
+    if (p->size - size > sizeof(Tf::alloc_header_t) * 10) {
         // If free space is more than 240 bytes
-        divide(p, size);
+        if (auto *rest = divide(p, size)) {
+            insertToBin(pb_header, rest);
+        }
     }
 
     return p;
@@ -256,63 +361,65 @@ void TSharedMemoryAllocator::free(void *ptr)
         return;
     }
 
-    while (ptr) {
-        if (ptr < pb_header->start() || ptr >= pb_header->end()) {
-            errno = ENOMEM;
-            Q_ASSERT(0);
-            return;
-        }
-
-        Tf::alloc_header_t *header = (Tf::alloc_header_t*)ptr - 1;
-
-        // checks ptr
-        if (header->rsv != CHECKDIGITS) {
-            errno = ENOMEM;
-            Q_ASSERT(0);
-            return;
-        }
-
-        // marks as free
-        if (!header->freed) {
-            header->freed = 1;
-            pb_header->at.used -= sizeof(Tf::alloc_header_t) + header->size;
-        }
-
-        if (header != pb_header->alloc_tail()) {
-            // next block
-            Tf::alloc_header_t *p = header->next();
-            if (p->freed) {
-                merge(header, p);
-            }
-
-            // prev block
-            p = header->prev();
-            if (p && p->freed) {
-                merge(p, header);
-            }
-
-            break;
-        }
-
-        // header of last block
-        Tf::alloc_header_t *prev = header->prev();
-        pb_header->at.set_tail(prev);
-
-        if (prev) {
-            prev->set_next(nullptr);
-        } else {
-            pb_header->at.set_head(nullptr);
-        }
-
-        // memory released
-        TSharedMemoryAllocator::sbrk(0 - (int64_t)header->size - (int64_t)sizeof(Tf::alloc_header_t));
-
-        // frees recursively
-        if (!prev || !prev->freed) {
-            break;
-        }
-        ptr = prev + 1;
+    if (ptr < pb_header->start() || ptr >= pb_header->end()) {
+        errno = ENOMEM;
+        Q_ASSERT(0);
+        return;
     }
+
+    Tf::alloc_header_t *header = (Tf::alloc_header_t*)ptr - 1;
+
+    // checks ptr
+    if (header->rsv != CHECKDIGITS) {
+        errno = ENOMEM;
+        Q_ASSERT(0);
+        return;
+    }
+
+    if (header->freed) {
+        // double free
+        return;
+    }
+
+    // marks as free
+    header->freed = 1;
+    pb_header->at.used -= sizeof(Tf::alloc_header_t) + header->size;
+
+    // merges with the next block
+    Tf::alloc_header_t *p = header->next();
+    if (p && p->freed) {
+        removeFromBin(pb_header, p);
+        if (p == pb_header->alloc_tail()) {
+            pb_header->at.set_tail(header);
+        }
+        merge(header, p);
+    }
+
+    // merges with the previous block
+    p = header->prev();
+    if (p && p->freed) {
+        removeFromBin(pb_header, p);
+        if (header == pb_header->alloc_tail()) {
+            pb_header->at.set_tail(p);
+        }
+        merge(p, header);
+        header = p;
+    }
+
+    if (header != pb_header->alloc_tail()) {
+        insertToBin(pb_header, header);
+        return;
+    }
+
+    // Releases the last block
+    Tf::alloc_header_t *prev = header->prev();
+    pb_header->at.set_tail(prev);
+    if (prev) {
+        prev->set_next(nullptr);
+    } else {
+        pb_header->at.set_head(nullptr);
+    }
+    TSharedMemoryAllocator::sbrk(0 - (int64_t)header->size - (int64_t)sizeof(Tf::alloc_header_t));
 }
 
 // Allocates size bytes and returns a pointer to the allocated memory

@@ -124,54 +124,82 @@ bool TSharedMemoryKvs::set(const QByteArray &key, const QByteArray &value, int s
     Bucket bucket;
     QByteArray buf;
     uint idx = index(key);
+    int found = -1;  // index of the key
+    int ins = -1;  // first reusable index
     bool ret = false;
 
-    for (uint i = 0; i < _h->tableSize; i++) {
+    // Searches the whole probe sequence for the key before inserting,
+    // or else a duplicate entry would be created behind a free slot.
+    for (uint i = 0; i < _h->tableSize; i++, idx = next(idx)) {
         void *pbucket = _h->bucketPtr(idx);
-        if (pbucket && pbucket != FREE) {
-            // checks key
-            int alcsize = driver()->allocSize(pbucket);
-            if (alcsize <= 0) {
-                // error
-                Q_ASSERT(0);
-                break;
+        if (!pbucket) {
+            // end of the probe sequence
+            if (ins < 0) {
+                ins = idx;
             }
-
-            buf.setRawData((char *)pbucket, alcsize);
-            QDataStream dsb(buf);
-            dsb >> bucket;
-
-            if (bucket.expires > Tf::getMSecsSinceEpoch() && bucket.key != key) {
-                idx = next(idx);
-                continue;
-            }
-
-            driver()->free(pbucket);
-            (_h->count)--;
-        }
-
-        // Inserts data
-        void *newbucket = driver()->malloc(data.size());
-        if (!newbucket) {
-            Tf::error("Not enough space/cannot allocate memory.  errno:{}", errno);
             break;
         }
 
-        std::memcpy(newbucket, data.data(), data.size());
-        _h->setBucketPtr(idx, newbucket);
-        (_h->count)++;
-
         if (pbucket == FREE) {
-            (_h->freeCount)--;
+            if (ins < 0) {
+                ins = idx;
+            }
+            continue;
         }
 
-        // Rehash
-        if (loadFactor() > 0.8) {
-            rehash();
+        // checks key
+        int alcsize = driver()->allocSize(pbucket);
+        if (alcsize <= 0) {
+            // error
+            Q_ASSERT(0);
+            ins = -1;  // does not insert into the corrupted table
+            break;
         }
 
-        ret = true;
-        break;
+        buf.setRawData((char *)pbucket, alcsize);
+        QDataStream dsb(buf);
+        dsb >> bucket;
+
+        if (bucket.key == key) {
+            found = idx;
+            break;
+        }
+
+        if (bucket.expires <= Tf::getMSecsSinceEpoch()) {
+            // Removes the expired item
+            remove(idx);
+            if (ins < 0) {
+                ins = idx;
+            }
+        }
+    }
+
+    if (found >= 0 || ins >= 0) {
+        // Inserts data
+        void *newbucket = driver()->malloc(data.size());
+        if (newbucket) {
+            std::memcpy(newbucket, data.data(), data.size());
+
+            if (found >= 0) {
+                // Overwrites
+                driver()->free(_h->bucketPtr(found));
+                _h->setBucketPtr(found, newbucket);
+            } else {
+                if (_h->bucketPtr(ins) == FREE) {
+                    (_h->freeCount)--;
+                }
+                _h->setBucketPtr(ins, newbucket);
+                (_h->count)++;
+
+                // Rehash
+                if (loadFactor() > 0.8) {
+                    rehash();
+                }
+            }
+            ret = true;
+        } else {
+            Tf::error("Not enough space/cannot allocate memory.  errno:{}", errno);
+        }
     }
 
     unlock();  // unlock
