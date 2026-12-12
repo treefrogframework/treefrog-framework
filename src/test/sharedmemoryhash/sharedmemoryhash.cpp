@@ -1,5 +1,6 @@
 #include <TfTest/TfTest>
 #include "tsharedmemorykvs.h"
+#include "tsharedmemorykvsdriver.h"
 #include "tglobal.h"
 #include <QElapsedTimer>
 #include <random>
@@ -32,6 +33,7 @@ private slots:
     void testRandomOperations();
     void testExpireAndGc();
     void testLongExpiry();
+    void testSetAfterAllExpired();
     void testCompareWithQMap();
     void testCompareIterator();
 
@@ -48,9 +50,26 @@ private slots:
     void benchRemoveInsert();
     void benchGetParallel_data();
     void benchGetParallel();
+    void benchGetLargeValue_data();
+    void benchGetLargeValue();
+    void benchGc_data();
+    void benchGc();
+    void benchSetMaxLatency_data();
+    void benchSetMaxLatency();
+    void benchMixedParallel_data();
+    void benchMixedParallel();
 
     // Run at the end since it fills up the memory (and may crash)
     void testRehashOutOfMemory();
+
+    // Run at the end since a failure may break the lock
+    void testLockHeldByDeadProcess();
+    void testLockHeldByLiveProcess();
+    void testClearedAfterWriterDied_data();
+    void testClearedAfterWriterDied();
+
+    // Run at the very end since it corrupts the hash table
+    void testRecoverFromCorruption();
 };
 
 
@@ -441,6 +460,33 @@ void TestSharedMemoryHash::testLongExpiry()
 }
 
 
+void TestSharedMemoryHash::testSetAfterAllExpired()
+{
+    //
+    // When the memory is full of expired items, a new item must be
+    // stored by reclaiming the memory of the expired items.
+    //
+    TSharedMemoryKvs smhash;
+    smhash.clear();
+
+    // Fills up the memory with items expiring in 1 second
+    const QByteArray value(64 * 1024, 'x');
+    int num = 0;
+    while (smhash.set(QByteArray("exp") + QByteArray::number(num), value, 1)) {
+        num++;
+    }
+    QVERIFY(num > 0);
+
+    Tf::msleep(1100);  // all items expire
+
+    // A larger value than the expired ones
+    const QByteArray large(4 * 1024 * 1024, 'y');
+    bool ok = smhash.set("new", large, 100);
+    smhash.clear();
+    QVERIFY2(ok, "memory of expired items not reclaimed");
+}
+
+
 static void insert(uint count, float factor)
 {
     QByteArray key, value;
@@ -795,6 +841,189 @@ void TestSharedMemoryHash::benchGetParallel()
 #endif
 }
 
+void TestSharedMemoryHash::benchGetLargeValue_data()
+{
+    QTest::addColumn<int>("valueSize");
+    QTest::addColumn<bool>("hit");
+    QTest::newRow("256B-hit") << 256 << true;
+    QTest::newRow("16KB-hit") << 16 * 1024 << true;
+    QTest::newRow("64KB-hit") << 64 * 1024 << true;
+    QTest::newRow("256B-miss") << 256 << false;
+    QTest::newRow("16KB-miss") << 16 * 1024 << false;
+    QTest::newRow("64KB-miss") << 64 * 1024 << false;
+}
+
+
+void TestSharedMemoryHash::benchGetLargeValue()
+{
+    //
+    // Gets with large values. The cost of a miss should not depend on
+    // the size of values, since no value needs to be read.
+    //
+    QFETCH(int, valueSize);
+    QFETCH(bool, hit);
+    constexpr int NUM = 3000;  // 3000 x 64KB = 192MB
+    std::mt19937 gen(valueSize);
+    QList<QByteArray> keys, missKeys;
+    const QByteArray value(valueSize, 'v');
+
+    TSharedMemoryKvs smhash;
+    smhash.clear();
+    for (int i = 0; i < NUM; i++) {
+        keys << randomBytes(gen, 20);
+        missKeys << randomBytes(gen, 20);
+        QVERIFY(smhash.set(keys[i], value, 3600));
+    }
+
+    const auto &targets = hit ? keys : missKeys;
+    qint64 total = 0;
+    QElapsedTimer timer;
+    timer.start();
+    for (int i = 0; i < NUM; i++) {
+        total += smhash.get(targets[i]).size();
+    }
+    setResult(timer.nsecsElapsed(), NUM);
+
+    QCOMPARE(total, hit ? (qint64)NUM * valueSize : 0);
+    smhash.clear();
+}
+
+
+void TestSharedMemoryHash::benchGc_data()
+{
+    QTest::addColumn<int>("num");
+    QTest::newRow("10k") << 10000;
+    QTest::newRow("100k") << 100000;
+    QTest::newRow("300k") << 300000;
+}
+
+
+void TestSharedMemoryHash::benchGc()
+{
+    //
+    // Time of one gc() call with no expired item (nsecs per call).
+    // Other processes cannot access the KVS during gc().
+    //
+    QFETCH(int, num);
+    const auto &d = benchData(num);
+    TSharedMemoryKvs smhash;
+    QVERIFY(fillKvs(smhash, d));
+
+    QElapsedTimer timer;
+    timer.start();
+    smhash.gc();
+    setResult(timer.nsecsElapsed(), 1);
+
+    QCOMPARE(smhash.count(), (uint)num);
+    smhash.clear();
+}
+
+
+void TestSharedMemoryHash::benchSetMaxLatency_data()
+{
+    QTest::addColumn<int>("num");
+    QTest::newRow("100k") << 100000;
+    QTest::newRow("300k") << 300000;
+}
+
+
+void TestSharedMemoryHash::benchSetMaxLatency()
+{
+    //
+    // The worst latency of one set() while inserting items
+    // (nsecs per call). Rehash makes a spike.
+    //
+    QFETCH(int, num);
+    const auto &d = benchData(num);
+    TSharedMemoryKvs smhash;
+    smhash.clear();
+
+    qint64 maxNsecs = 0;
+    QElapsedTimer timer;
+    for (int i = 0; i < num; i++) {
+        timer.start();
+        smhash.set(d.keys[i], d.values[i], 3600);
+        maxNsecs = std::max(maxNsecs, timer.nsecsElapsed());
+    }
+    setResult(maxNsecs, 1);
+
+    QCOMPARE(smhash.count(), (uint)num);
+    smhash.clear();
+}
+
+
+void TestSharedMemoryHash::benchMixedParallel_data()
+{
+    QTest::addColumn<int>("procs");
+    QTest::newRow("1proc") << 1;
+    QTest::newRow("2procs") << 2;
+    QTest::newRow("4procs") << 4;
+    QTest::newRow("8procs") << 8;
+}
+
+
+void TestSharedMemoryHash::benchMixedParallel()
+{
+    //
+    // 90% get and 10% set by multiple processes at the same time.
+    //  Result: wall-clock time / total operations of all processes
+    //
+#ifndef Q_OS_UNIX
+    QSKIP("fork() not supported");
+#else
+    QFETCH(int, procs);
+    constexpr int NUM = 100000;
+    const auto &d = benchData(NUM);
+    TSharedMemoryKvs smhash;
+    QVERIFY(fillKvs(smhash, d));
+
+    int pipefd[2];
+    QCOMPARE(pipe(pipefd), 0);
+
+    QList<pid_t> pids;
+    for (int p = 0; p < procs; p++) {
+        pid_t pid = fork();
+        if (pid == 0) {
+            char c;
+            ::close(pipefd[1]);
+            if (::read(pipefd[0], &c, 1) < 0) {  // waits for start
+                _exit(2);
+            }
+            TSharedMemoryKvs kvs;
+            for (int i = 0; i < NUM; i++) {
+                int idx = (i * 7 + p * 13) % NUM;
+                if (i % 10 == 0) {
+                    if (!kvs.set(d.keys[idx], d.values[idx], 3600)) {
+                        _exit(1);
+                    }
+                } else if (kvs.get(d.keys[idx]).size() != d.values[idx].size()) {
+                    _exit(1);
+                }
+            }
+            _exit(0);
+        }
+        QVERIFY(pid > 0);
+        pids << pid;
+    }
+
+    ::close(pipefd[0]);
+    QElapsedTimer timer;
+    timer.start();
+    ::close(pipefd[1]);  // starts all
+
+    bool ok = true;
+    for (pid_t pid : pids) {
+        int status = 0;
+        waitpid(pid, &status, 0);
+        ok &= (WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    }
+    setResult(timer.nsecsElapsed(), NUM * procs);
+    QVERIFY(ok);
+    smhash.clear();
+#endif
+}
+
+
 void TestSharedMemoryHash::testRehashOutOfMemory()
 {
     //
@@ -850,6 +1079,222 @@ void TestSharedMemoryHash::testRehashOutOfMemory()
     QVERIFY(smhash.set("after", "v", 100));  // memory is available again
     QCOMPARE(smhash.get("after"), QByteArray("v"));
     smhash.clear();
+}
+
+void TestSharedMemoryHash::testLockHeldByDeadProcess()
+{
+    //
+    // A process died while holding the write lock;
+    // the lock must be recovered.
+    //
+#ifndef Q_OS_UNIX
+    QSKIP("fork() not supported");
+#else
+    int pipefd[2];
+    QCOMPARE(pipe(pipefd), 0);
+
+    pid_t pid = fork();
+    if (pid == 0) {
+        ::close(pipefd[0]);
+        TSharedMemoryKvs kvs;
+        kvs.lockForWrite();
+        if (::write(pipefd[1], "L", 1) < 0) {  // notifies locked
+            _exit(2);
+        }
+        _exit(0);  // dies without unlocking
+    }
+    QVERIFY(pid > 0);
+    ::close(pipefd[1]);
+
+    char c;
+    QCOMPARE(::read(pipefd[0], &c, 1), (ssize_t)1);
+    ::close(pipefd[0]);
+    waitpid(pid, nullptr, 0);  // the holder has died
+
+    TSharedMemoryKvs smhash;
+    QElapsedTimer timer;
+    timer.start();
+    smhash.lockForWrite();
+    qint64 msecs = timer.elapsed();
+    smhash.unlock();
+
+    QVERIFY2(msecs < 5000, qPrintable(QString("lock not recovered for %1 msecs").arg(msecs)));
+
+    // The KVS works after the recovery
+    QVERIFY(smhash.set("afterdead", "v", 10));
+    QCOMPARE(smhash.get("afterdead"), QByteArray("v"));
+    QVERIFY(smhash.remove("afterdead"));
+#endif
+}
+
+
+void TestSharedMemoryHash::testLockHeldByLiveProcess()
+{
+    //
+    // A live process holds the write lock longer than 1 second;
+    // the lock must not be taken from it.
+    //
+#ifndef Q_OS_UNIX
+    QSKIP("fork() not supported");
+#else
+    constexpr int HOLD_MSECS = 2500;
+    int pipefd[2];
+    QCOMPARE(pipe(pipefd), 0);
+
+    pid_t pid = fork();
+    if (pid == 0) {
+        ::close(pipefd[0]);
+        TSharedMemoryKvs kvs;
+        kvs.lockForWrite();
+        if (::write(pipefd[1], "L", 1) < 0) {  // notifies locked
+            _exit(2);
+        }
+        Tf::msleep(HOLD_MSECS);  // e.g. a long gc() or rehash()
+        kvs.unlock();
+        _exit(0);
+    }
+    QVERIFY(pid > 0);
+    ::close(pipefd[1]);
+
+    char c;
+    QCOMPARE(::read(pipefd[0], &c, 1), (ssize_t)1);
+    ::close(pipefd[0]);
+
+    TSharedMemoryKvs smhash;
+    QElapsedTimer timer;
+    timer.start();
+    smhash.lockForWrite();  // must wait until the holder unlocks
+    qint64 msecs = timer.elapsed();
+    smhash.unlock();
+    waitpid(pid, nullptr, 0);
+
+    QVERIFY2(msecs >= HOLD_MSECS - 500, qPrintable(QString("lock taken from the holder after %1 msecs").arg(msecs)));
+#endif
+}
+
+
+#ifdef Q_OS_UNIX
+// Forks a child that takes the write lock, calls func and dies without unlocking.
+// Returns after the child has died.
+template <typename Func>
+static bool dieHoldingLock(Func func)
+{
+    pid_t pid = fork();
+    if (pid == 0) {
+        TSharedMemoryKvs kvs;
+        kvs.lockForWrite();
+        func(kvs);
+        _exit(0);  // dies without unlocking
+    }
+    if (pid < 0) {
+        return false;
+    }
+    int status = 0;
+    waitpid(pid, &status, 0);
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+#endif
+
+
+void TestSharedMemoryHash::testClearedAfterWriterDied_data()
+{
+    QTest::addColumn<bool>("readFirst");
+    QTest::newRow("get first") << true;
+    QTest::newRow("set first") << false;
+}
+
+
+void TestSharedMemoryHash::testClearedAfterWriterDied()
+{
+    //
+    // A process died while holding the write lock, so the data may be
+    // half-written. The next process taking the lock must clear the KVS.
+    //
+#ifndef Q_OS_UNIX
+    QSKIP("fork() not supported");
+#else
+    QFETCH(bool, readFirst);
+    constexpr int NUM = 100;
+    auto key = [](int i) { return QByteArray("died") + QByteArray::number(i); };
+
+    TSharedMemoryKvs smhash;
+    smhash.clear();
+    for (int i = 0; i < NUM; i++) {
+        QVERIFY(smhash.set(key(i), "v", 100));
+    }
+    QCOMPARE(smhash.count(), (uint)NUM);
+
+    QVERIFY(dieHoldingLock([](TSharedMemoryKvs &) {}));
+
+    // The first operation after the death takes the read or write lock
+    if (readFirst) {
+        QVERIFY(smhash.get(key(0)).isEmpty());
+    } else {
+        QVERIFY(smhash.set("first", "v", 100));
+    }
+
+    QCOMPARE(smhash.count(), readFirst ? 0U : 1U);
+    for (int i = 0; i < NUM; i++) {
+        QVERIFY(smhash.get(key(i)).isEmpty());
+    }
+
+    // The KVS works after the recovery
+    QVERIFY(smhash.set("afterdied", "v", 10));
+    QCOMPARE(smhash.get("afterdied"), QByteArray("v"));
+    smhash.clear();
+#endif
+}
+
+
+void TestSharedMemoryHash::testRecoverFromCorruption()
+{
+    //
+    // A process died while writing the hash table and left it broken.
+    // The following processes must not crash.
+    //
+#ifndef Q_OS_UNIX
+    QSKIP("fork() not supported");
+#else
+    TSharedMemoryKvs smhash;
+    smhash.clear();
+    for (int i = 0; i < 100; i++) {
+        QVERIFY(smhash.set(QByteArray::number(i), "v", 100));
+    }
+
+    QVERIFY(dieHoldingLock([](TSharedMemoryKvs &kvs) {
+        // Same layout as the beginning of hash_header_t in tsharedmemorykvs.cpp
+        struct header_t {
+            uintptr_t hashtg;
+            uint tableSize;
+        };
+
+        TSharedMemoryKvsDriver driver;
+        driver.open("tfcache.shm");
+        auto *header = (header_t *)driver.origin();
+        auto *table = (uintptr_t *)((char *)header + header->hashtg);
+        for (uint i = 0; i < kvs.tableSize(); i++) {
+            table[i] = (uintptr_t)1 << 40;  // points outside the mapping
+        }
+    }));
+
+    // Operates the KVS in a grandchild so that a crash does not stop this test
+    pid_t pid = fork();
+    if (pid == 0) {
+        alarm(10);  // in case of hang up
+        TSharedMemoryKvs kvs;
+        kvs.get("0");
+        bool ok = kvs.set("aftercorrupt", "v", 10) && kvs.get("aftercorrupt") == "v";
+        _exit(ok ? 0 : 1);
+    }
+    QVERIFY(pid > 0);
+
+    int status = 0;
+    waitpid(pid, &status, 0);
+    if (WIFSIGNALED(status)) {
+        QFAIL(qPrintable(QString("crashed by signal %1").arg(WTERMSIG(status))));
+    }
+    QVERIFY2(WIFEXITED(status) && WEXITSTATUS(status) == 0, "KVS does not work after the recovery");
+#endif
 }
 
 TF_TEST_MAIN(TestSharedMemoryHash)
