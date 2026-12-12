@@ -92,6 +92,7 @@ protected:
     uint index(const QByteArray &key) const;
     uint next(uint index) const;
     void remove(uint index);
+    uint removeExpired(uint skip);
 
 
 private:

@@ -186,6 +186,11 @@ bool TSharedMemoryKvs::set(const QByteArray &key, const QByteArray &value, int s
     if (found >= 0 || ins >= 0) {
         // Inserts data
         void *newbucket = driver()->malloc(data.size());
+        if (!newbucket && removeExpired(found) > 0) {
+            // Retries with the memory of the expired items
+            newbucket = driver()->malloc(data.size());
+        }
+
         if (newbucket) {
             std::memcpy(newbucket, data.data(), data.size());
 
@@ -302,6 +307,42 @@ bool TSharedMemoryKvs::remove(const QByteArray &key)
     remove(idx);
     unlock();  // unlock
     return (idx < tableSize());
+}
+
+
+/*!
+  Removes all the expired items except the item at \a skip.
+  Returns the number of the removed items.
+*/
+uint TSharedMemoryKvs::removeExpired(uint skip)
+{
+    Bucket bucket;
+    QByteArray buf;
+    uint removed = 0;
+
+    for (uint i = 0; i < _h->tableSize; i++) {
+        void *pbucket = _h->bucketPtr(i);
+        if (!pbucket || pbucket == FREE || i == skip) {
+            continue;
+        }
+
+        uint alcsize = driver()->allocSize(pbucket);
+        if (alcsize == 0) {
+            // error
+            Q_ASSERT(0);
+            continue;
+        }
+
+        buf.setRawData((char *)pbucket, alcsize);
+        QDataStream ds(buf);
+        ds >> bucket;
+
+        if (bucket.isExpired()) {
+            remove(i);
+            removed++;
+        }
+    }
+    return removed;
 }
 
 
