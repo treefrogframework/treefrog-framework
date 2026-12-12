@@ -59,6 +59,11 @@
 */
 
 /*!
+  \fn TSharedMemory::size_t dataSize() const;
+  Returns the size of the memory area that data() points to.
+*/
+
+/*!
   \fn bool TSharedMemory::lockForRead();
   Locks the shared memory segment for reading by this process.
 */

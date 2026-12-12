@@ -116,7 +116,7 @@ bool TSharedMemoryKvs::set(const QByteArray &key, const QByteArray &value, int s
 
     QByteArray data;
     QDataStream ds(&data, QIODevice::WriteOnly);
-    int64_t expires = Tf::getMSecsSinceEpoch() + seconds * 1000;
+    int64_t expires = Tf::getMSecsSinceEpoch() + (int64_t)seconds * 1000;
     ds << Bucket{key, value, expires};
 
     lockForWrite();  // lock
@@ -380,15 +380,21 @@ void TSharedMemoryKvs::rehash()
     QByteArray buf;
     uintptr_t *const oldt = _h->hashg();
     int oldsize = _h->tableSize;
+    uint newsize = oldsize;
 
     // Creates new table
     if (count() / (float)_h->tableSize > 0.5) {
-        _h->tableSize = oldsize * 2;  // new table size
+        newsize = oldsize * 2;  // new table size
     }
 
-    auto *ptr = driver()->calloc(_h->tableSize, sizeof(uintptr_t));
+    auto *ptr = driver()->calloc(newsize, sizeof(uintptr_t));
+    if (!ptr) {
+        // Keeps the current table
+        tSystemError("Not enough space for rehash.  table size:{}", newsize);
+        return;
+    }
+    _h->tableSize = newsize;
     _h->setHashg(ptr);
-    Q_ASSERT(ptr);
 
     for (int i = 0; i < oldsize; i++) {
         uintptr_t g = *(oldt + i);

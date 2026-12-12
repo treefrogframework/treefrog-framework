@@ -42,6 +42,10 @@ bool TSharedMemory::create(size_t size)
     header_t *header = nullptr;
     int flags = 0;
 
+    // Removes the existing one, which may have a different size and
+    // would be mapped with that size by the processes attaching it
+    shm_unlink(qUtf8Printable(_name));
+
     // Creates shared memory
     _fd = shm_open(qUtf8Printable(_name), O_CREAT | O_RDWR, S_IRUSR | S_IWUSR);
     if (_fd < 0) {
@@ -199,4 +203,10 @@ QString TSharedMemory::name() const
 size_t TSharedMemory::size() const
 {
     return _size;
+}
+
+
+size_t TSharedMemory::dataSize() const
+{
+    return (_size > sizeof(header_t)) ? _size - sizeof(header_t) : 0;
 }

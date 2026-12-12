@@ -87,6 +87,12 @@ size_t TSharedMemory::size() const
 }
 
 
+size_t TSharedMemory::dataSize() const
+{
+    return QSharedMemory::size();
+}
+
+
 bool TSharedMemory::lockForRead()
 {
     return QSharedMemory::lock();

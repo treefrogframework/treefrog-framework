@@ -25,13 +25,15 @@ public:
     const void *data() const;
     QString name() const;
     size_t size() const;
+    size_t dataSize() const;
 
     bool lockForRead();
     bool lockForWrite();
     bool unlock();
 
 private:
-    struct header_t {
+    // Aligned so that the data area following this header is aligned
+    struct alignas(16) header_t {
 #ifdef Q_OS_LINUX
         pthread_rwlock_t rwlock;
 #endif

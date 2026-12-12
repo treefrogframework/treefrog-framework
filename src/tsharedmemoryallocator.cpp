@@ -10,6 +10,7 @@
 #include "tsystemglobal.h"
 #include <cstring>
 #include <cerrno>
+#include <climits>
 
 constexpr ushort CHECKDIGITS = 0x08C0;
 
@@ -241,7 +242,7 @@ void TSharedMemoryAllocator::setbrk(bool initial)
         // new mmap
         std::memcpy(pb_header, &INIT_PB_HEADER, sizeof(Tf::program_break_header_t));
         pb_header->startg = pb_header->currentg = sizeof(Tf::program_break_header_t);
-        pb_header->endg = _sharedMemory->size();
+        pb_header->endg = _sharedMemory->dataSize();  // end of the area data() points to
         pb_header->checksum = (uint64_t)_sharedMemory->size() * (uint64_t)_sharedMemory->size();
     }
     tSystemDebug("checksum = {}", (qint64)pb_header->checksum);
@@ -426,6 +427,12 @@ void TSharedMemoryAllocator::free(void *ptr)
 void *TSharedMemoryAllocator::malloc(uint size)
 {
     if (!pb_header || !size) {
+        return nullptr;
+    }
+
+    if (size > UINT_MAX - 31) {
+        // too large to round up
+        errno = ENOMEM;
         return nullptr;
     }
 
