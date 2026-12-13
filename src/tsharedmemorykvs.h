@@ -86,7 +86,10 @@ public:
     void cleanup();
 
 protected:
-    uint find(const QByteArray &key, Bucket &bucket) const;
+    uint find(const QByteArray &key) const;
+    bool read(const QByteArray &key, int64_t now, QByteArray &value) const;
+    uint64_t readSeq() const;
+    bool verifySeq(uint64_t seq) const;
     bool find(uint index, Bucket &bucket) const;
     int searchIndex(int first);
     uint index(const QByteArray &key) const;

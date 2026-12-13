@@ -301,14 +301,19 @@ Tf::alloc_header_t *TSharedMemoryAllocator::free_block(size_t size)
 }
 
 
+/*!
+  Returns the size of the memory block pointed to by \a ptr, or 0 if
+  \a ptr does not point to a valid block. A reader without the lock may
+  pass a stale pointer to a freed or reused block, so this never asserts
+  and never reads outside the data area.
+*/
 uint TSharedMemoryAllocator::allocSize(const void *ptr) const
 {
     if (!pb_header || !ptr) {
         return 0;
     }
 
-    if (ptr < pb_header->start() || ptr >= pb_header->end()) {
-        Q_ASSERT(0);
+    if ((const char *)ptr < pb_header->start() + sizeof(Tf::alloc_header_t) || ptr >= pb_header->end()) {
         return 0;
     }
 
@@ -316,7 +321,11 @@ uint TSharedMemoryAllocator::allocSize(const void *ptr) const
 
     // checks ptr
     if (header->rsv != CHECKDIGITS) {
-        Q_ASSERT(0);
+        return 0;
+    }
+
+    // The block must be in the data area
+    if (header->size > (size_t)(pb_header->end() - (const char *)ptr)) {
         return 0;
     }
     return header->size;

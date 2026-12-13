@@ -11,11 +11,16 @@
 #include <TSystemGlobal>
 #include <QDataStream>
 #include <QtEndian>
+#include <atomic>
 #include <cstring>
 #include <utility>
+#if defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
+#include <immintrin.h>
+#endif
 
 
 const void *FREE = (void *)-1;
+constexpr int READ_RETRY_COUNT = 200;  // retries of a read without the lock
 
 namespace {
 
@@ -64,6 +69,43 @@ inline std::pair<QByteArray, int64_t> readKeyAndExpires(const char *bucket, uint
     return {QByteArray::fromRawData(bucket + sizeof(quint32), len), qFromBigEndian<qint64>(bucket + sizeof(quint32) + len)};
 }
 
+// Reads the value following the key and the expiration time in the
+// serialized bucket. Returns false if the bucket is broken.
+inline bool readValue(const char *bucket, uint alcsize, uint keyLength, QByteArray &value)
+{
+    size_t pos = sizeof(quint32) + keyLength + sizeof(qint64);
+    if (pos + sizeof(quint32) > alcsize) {
+        return false;
+    }
+    quint32 len = qFromBigEndian<quint32>(bucket + pos);
+    pos += sizeof(quint32);
+    if (len == 0xFFFFFFFF) {
+        value = QByteArray();  // null
+        return true;
+    }
+    if (pos + len > alcsize) {
+        return false;
+    }
+    value = QByteArray(bucket + pos, len);
+    return true;
+}
+
+// Loads the value written by another process without the lock
+template <typename T>
+inline T loadRelaxed(T &v)
+{
+    return std::atomic_ref<T>(v).load(std::memory_order_relaxed);
+}
+
+inline void cpuRelax()
+{
+#if defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
+    _mm_pause();
+#elif defined(__aarch64__)
+    asm volatile("yield");
+#endif
+}
+
 }  // namespace
 
 struct hash_header_t {
@@ -71,6 +113,7 @@ struct hash_header_t {
     uint tableSize {1024};
     uint count {0};
     uint freeCount {0};
+    uint64_t seq {0};  // sequence number for the readers without the lock; odd while being written
 
     uintptr_t *hashg() { return hashtg ? (uintptr_t *)((uintptr_t)this + hashtg) : nullptr; }
 
@@ -99,6 +142,13 @@ struct hash_header_t {
         }
     }
 };
+
+// The readers without the lock access these with std::atomic_ref in the
+// memory shared between processes; a non-lock-free atomic uses a lock
+// local to the process, which does not work there.
+static_assert(std::atomic_ref<uint64_t>::is_always_lock_free);
+static_assert(std::atomic_ref<uintptr_t>::is_always_lock_free);
+static_assert(std::atomic_ref<uint>::is_always_lock_free);
 
 /*!
   \class TSharedMemoryKvs
@@ -276,7 +326,7 @@ bool TSharedMemoryKvs::set(const QByteArray &key, const QByteArray &value, int s
 }
 
 
-uint TSharedMemoryKvs::find(const QByteArray &key, Bucket &bucket) const
+uint TSharedMemoryKvs::find(const QByteArray &key) const
 {
     if (key.isEmpty()) {
         return -1;
@@ -299,10 +349,7 @@ uint TSharedMemoryKvs::find(const QByteArray &key, Bucket &bucket) const
             }
 
             if (bkey == key) {
-                // Found; deserializes only this bucket
-                QByteArray buf = QByteArray::fromRawData((char *)pbucket, alcsize);
-                QDataStream ds(buf);
-                ds >> bucket;
+                // Found
                 return idx;
             }
         }
@@ -342,13 +389,80 @@ bool TSharedMemoryKvs::find(uint index, Bucket &bucket) const
  */
 QByteArray TSharedMemoryKvs::get(const QByteArray &key)
 {
-    Bucket bucket;
-    if (!lock()) {
-        return QByteArray();
+    QByteArray value;
+    if (key.isEmpty()) {
+        return value;
     }
-    uint idx = find(key, bucket);
+
+    const int64_t now = Tf::getMSecsSinceEpoch();
+
+    // Reads without the lock (seqlock), and retries if a writer has
+    // changed the data during the read
+    for (int i = 0; i < READ_RETRY_COUNT; i++) {
+        uint64_t seq = readSeq();
+        bool ok = read(key, now, value);
+        if (verifySeq(seq)) {
+            if (ok) {
+                return value;
+            }
+            break;  // broken data
+        }
+        cpuRelax();
+    }
+
+    // Falls back on the lock; a writer holds the lock long or died
+    value.clear();
+    if (!lock()) {
+        return value;
+    }
+    read(key, now, value);
     unlock();  // unlock
-    return (idx < tableSize() && bucket.expires > Tf::getMSecsSinceEpoch()) ? bucket.value : QByteArray();
+    return value;
+}
+
+/*!
+  Reads the value of the \a key into \a value. This is safe without the
+  lock, since every offset is checked to be in the shared memory; the
+  result may be inconsistent then. Returns false if the data is broken.
+*/
+bool TSharedMemoryKvs::read(const QByteArray &key, int64_t now, QByteArray &value) const
+{
+    value.clear();  // may hold an inconsistent value of the previous read
+
+    const uint tableSize = loadRelaxed(_h->tableSize);
+    const uintptr_t hashtg = loadRelaxed(_h->hashtg);
+    if (!tableSize || !hashtg) {
+        return false;
+    }
+
+    auto *table = (uintptr_t *)((char *)_h + hashtg);
+    if (driver()->allocSize(table) < (size_t)tableSize * sizeof(uintptr_t)) {
+        return false;
+    }
+
+    uint idx = qHash(key) % tableSize;
+    for (uint i = 0; i < tableSize; i++, idx = (idx + 1) % tableSize) {
+        uintptr_t g = loadRelaxed(table[idx]);
+        if (!g) {
+            return true;  // not found
+        }
+        if (g == (uintptr_t)FREE) {
+            continue;
+        }
+
+        const char *pbucket = (const char *)_h + g;
+        uint alcsize = driver()->allocSize(pbucket);
+        auto [bkey, bexpires] = readKeyAndExpires(pbucket, alcsize);
+        if (bkey.isNull()) {
+            return false;
+        }
+
+        if (bkey == key) {
+            // Found; reads the value in place
+            return (bexpires > now) ? readValue(pbucket, alcsize, bkey.size(), value) : true;
+        }
+    }
+    return true;
 }
 
 /*!
@@ -357,11 +471,10 @@ QByteArray TSharedMemoryKvs::get(const QByteArray &key)
  */
 bool TSharedMemoryKvs::remove(const QByteArray &key)
 {
-    Bucket bucket;
     if (!lock()) {
         return false;
     }
-    uint idx = find(key, bucket);
+    uint idx = find(key);
     remove(idx);
     unlock();  // unlock
     return (idx < tableSize());
@@ -548,13 +661,22 @@ uint TSharedMemoryKvs::next(uint index) const
 */
 bool TSharedMemoryKvs::lock()
 {
-    bool ret = driver()->lock();
-    if (ret && driver()->ownerDied()) {
+    if (!driver()->lock()) {
+        return false;
+    }
+
+    uint64_t s = _h->seq;  // odd if the owner died while writing
+    if (driver()->ownerDied()) {
         // The allocator has been reset
         tSystemWarn("Clears the KVS since the lock owner died");
         createHeader(driver());
     }
-    return ret;
+
+    // Makes the sequence number odd and larger, so that the readers
+    // without the lock retry
+    std::atomic_ref<uint64_t>(_h->seq).store((s + 1) | 1, std::memory_order_relaxed);
+    std::atomic_thread_fence(std::memory_order_release);
+    return true;
 }
 
 /*!
@@ -562,7 +684,30 @@ bool TSharedMemoryKvs::lock()
 */
 bool TSharedMemoryKvs::unlock()
 {
+    // Makes the sequence number even; the writing has finished
+    std::atomic_ref<uint64_t> seq(_h->seq);
+    seq.store(seq.load(std::memory_order_relaxed) + 1, std::memory_order_release);
     return driver()->unlock();
+}
+
+/*!
+  Returns the sequence number to start reading without the lock.
+  Pass it to verifySeq() after the reading.
+*/
+uint64_t TSharedMemoryKvs::readSeq() const
+{
+    return std::atomic_ref<uint64_t>(_h->seq).load(std::memory_order_acquire);
+}
+
+/*!
+  Returns true if the data read since readSeq() returned \a seq is
+  consistent, i.e. no writer was writing then; otherwise the reading
+  must be retried.
+*/
+bool TSharedMemoryKvs::verifySeq(uint64_t seq) const
+{
+    std::atomic_thread_fence(std::memory_order_acquire);
+    return !(seq & 1) && std::atomic_ref<uint64_t>(_h->seq).load(std::memory_order_relaxed) == seq;
 }
 
 /*!

@@ -37,6 +37,7 @@ private slots:
     void testSetAfterAllExpired();
     void testCompareWithQMap();
     void testCompareIterator();
+    void testConcurrentReadWrite();
 
     // Benchmarks (ns per operation)
     void benchSet_data();
@@ -1243,6 +1244,98 @@ void TestSharedMemoryHash::testClearedAfterWriterDied()
     // The KVS works after the recovery
     QVERIFY(smhash.set("afterdied", "v", 10));
     QCOMPARE(smhash.get("afterdied"), QByteArray("v"));
+    smhash.clear();
+#endif
+}
+
+
+// Value of the key at the version; its length varies with the version
+static QByteArray versionedValue(int key, int version)
+{
+    QByteArray value = "ck" + QByteArray::number(key) + ":" + QByteArray::number(version) + ":";
+    int len = 50 + (version * 37) % 3000;
+    value.append(len, (char)('a' + (key + version) % 26));
+    return value;
+}
+
+
+// Checks that the value is one of the versioned values of the key
+static bool isValidValue(int key, const QByteArray &value)
+{
+    QByteArray prefix = "ck" + QByteArray::number(key) + ":";
+    if (!value.startsWith(prefix)) {
+        return false;
+    }
+    int end = value.indexOf(':', prefix.length());
+    bool ok;
+    int version = value.mid(prefix.length(), end - prefix.length()).toInt(&ok);
+    return ok && value == versionedValue(key, version);
+}
+
+
+void TestSharedMemoryHash::testConcurrentReadWrite()
+{
+    //
+    // Readers read without the lock while writers set and remove the
+    // items. A reader must not get a torn value, mixing old and new data.
+    //
+#ifndef Q_OS_UNIX
+    QSKIP("fork() not supported");
+#else
+    constexpr int NUM_KEYS = 1000;
+    constexpr int WRITERS = 2;
+    constexpr int READERS = 4;
+    constexpr int MSECS = 1500;
+    auto key = [](int i) { return QByteArray("ck") + QByteArray::number(i); };
+
+    TSharedMemoryKvs smhash;
+    smhash.clear();
+    for (int i = 0; i < NUM_KEYS; i++) {
+        QVERIFY(smhash.set(key(i), versionedValue(i, 0), 100));
+    }
+
+    QList<pid_t> pids;
+    for (int p = 0; p < WRITERS + READERS; p++) {
+        pid_t pid = fork();
+        if (pid == 0) {
+            TSharedMemoryKvs kvs;
+            std::mt19937 gen(p);
+            QElapsedTimer timer;
+            timer.start();
+            int version = 0;
+            int hits = 0;
+
+            while (timer.elapsed() < MSECS) {
+                int k = gen() % NUM_KEYS;
+                if (p < WRITERS) {
+                    if (gen() % 10 == 0) {
+                        kvs.remove(key(k));
+                    } else {
+                        kvs.set(key(k), versionedValue(k, ++version), 100);
+                    }
+                } else {
+                    QByteArray value = kvs.get(key(k));
+                    if (!value.isEmpty()) {
+                        if (!isValidValue(k, value)) {
+                            _exit(1);  // torn value
+                        }
+                        hits++;
+                    }
+                }
+            }
+            _exit((p >= WRITERS && hits == 0) ? 2 : 0);
+        }
+        QVERIFY(pid > 0);
+        pids << pid;
+    }
+
+    for (int p = 0; p < pids.count(); p++) {
+        int status = 0;
+        waitpid(pids[p], &status, 0);
+        QVERIFY2(WIFEXITED(status), qPrintable(QString("process %1 crashed").arg(p)));
+        QVERIFY2(WEXITSTATUS(status) != 1, qPrintable(QString("process %1 got a torn value").arg(p)));
+        QVERIFY2(WEXITSTATUS(status) == 0, qPrintable(QString("process %1 got no value").arg(p)));
+    }
     smhash.clear();
 #endif
 }
