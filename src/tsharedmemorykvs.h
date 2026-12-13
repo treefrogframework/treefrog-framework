@@ -14,8 +14,8 @@ public:
     class Bucket {
     public:
         QByteArray key;
-        QByteArray value;
         qint64 expires {0};  // msecs since epoch
+        QByteArray value;
 
         bool isExpired() const
         {
@@ -31,13 +31,13 @@ public:
 
         friend QDataStream &operator<<(QDataStream &ds, const Bucket &bucket)
         {
-            ds << bucket.key << bucket.value << bucket.expires;
+            ds << bucket.key << bucket.expires << bucket.value;
             return ds;
         }
 
         friend QDataStream &operator>>(QDataStream &ds, Bucket &bucket)
         {
-            ds >> bucket.key >> bucket.value >> bucket.expires;
+            ds >> bucket.key >> bucket.expires >> bucket.value;
             return ds;
         }
     };

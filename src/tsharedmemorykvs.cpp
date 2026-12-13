@@ -10,10 +10,61 @@
 #include <TActionContext>
 #include <TSystemGlobal>
 #include <QDataStream>
+#include <QtEndian>
 #include <cstring>
+#include <utility>
 
 
 const void *FREE = (void *)-1;
+
+namespace {
+
+// Returns the size of the bucket serialized by QDataStream
+inline size_t serializedSize(const QByteArray &key, const QByteArray &value)
+{
+    // length + key, expires, length + value
+    return sizeof(quint32) + key.size() + sizeof(qint64) + sizeof(quint32) + value.size();
+}
+
+// Writes the byte array in the same format as QDataStream
+inline char *writeBytes(char *dst, const QByteArray &bytes)
+{
+    quint32 len = bytes.isNull() ? 0xFFFFFFFF : (quint32)bytes.size();
+    qToBigEndian(len, dst);
+    dst += sizeof(len);
+    if (!bytes.isEmpty()) {
+        std::memcpy(dst, bytes.constData(), bytes.size());
+        dst += bytes.size();
+    }
+    return dst;
+}
+
+// Writes the bucket into the memory block in the same format as QDataStream,
+// without copying it through a temporary buffer
+void serialize(char *dst, const QByteArray &key, const QByteArray &value, int64_t expires)
+{
+    dst = writeBytes(dst, key);
+    qToBigEndian((qint64)expires, dst);
+    dst += sizeof(qint64);
+    writeBytes(dst, value);
+}
+
+// Reads the key and the expiration time at the beginning of the serialized
+// bucket in place, without copying them nor reading the value.
+// Returns a null key if the bucket is broken.
+inline std::pair<QByteArray, int64_t> readKeyAndExpires(const char *bucket, uint alcsize)
+{
+    if (alcsize < sizeof(quint32)) {
+        return {};
+    }
+    quint32 len = qFromBigEndian<quint32>(bucket);
+    if (len == 0xFFFFFFFF || sizeof(quint32) + (size_t)len + sizeof(qint64) > alcsize) {
+        return {};
+    }
+    return {QByteArray::fromRawData(bucket + sizeof(quint32), len), qFromBigEndian<qint64>(bucket + sizeof(quint32) + len)};
+}
+
+}  // namespace
 
 struct hash_header_t {
     uintptr_t hashtg {0};
@@ -123,17 +174,14 @@ bool TSharedMemoryKvs::set(const QByteArray &key, const QByteArray &value, int s
         return false;
     }
 
-    QByteArray data;
-    QDataStream ds(&data, QIODevice::WriteOnly);
-    int64_t expires = Tf::getMSecsSinceEpoch() + (int64_t)seconds * 1000;
-    ds << Bucket{key, value, expires};
+    const int64_t now = Tf::getMSecsSinceEpoch();
+    const int64_t expires = now + (int64_t)seconds * 1000;
+    const size_t size = serializedSize(key, value);
 
     if (!lock()) {
         return false;
     }
 
-    Bucket bucket;
-    QByteArray buf;
     uint idx = index(key);
     int found = -1;  // index of the key
     int ins = -1;  // first reusable index
@@ -159,24 +207,20 @@ bool TSharedMemoryKvs::set(const QByteArray &key, const QByteArray &value, int s
         }
 
         // checks key
-        uint alcsize = driver()->allocSize(pbucket);
-        if (alcsize == 0) {
+        auto [bkey, bexpires] = readKeyAndExpires((const char *)pbucket, driver()->allocSize(pbucket));
+        if (bkey.isNull()) {
             // error
             Q_ASSERT(0);
             ins = -1;  // does not insert into the corrupted table
             break;
         }
 
-        buf.setRawData((char *)pbucket, alcsize);
-        QDataStream dsb(buf);
-        dsb >> bucket;
-
-        if (bucket.key == key) {
+        if (bkey == key) {
             found = idx;
             break;
         }
 
-        if (bucket.expires <= Tf::getMSecsSinceEpoch()) {
+        if (bexpires <= now) {
             // Removes the expired item
             remove(idx);
             if (ins < 0) {
@@ -187,14 +231,23 @@ bool TSharedMemoryKvs::set(const QByteArray &key, const QByteArray &value, int s
 
     if (found >= 0 || ins >= 0) {
         // Inserts data
-        void *newbucket = driver()->malloc(data.size());
+        void *newbucket = driver()->malloc(size);
         if (!newbucket && removeExpired(found) > 0) {
             // Retries with the memory of the expired items
-            newbucket = driver()->malloc(data.size());
+            newbucket = driver()->malloc(size);
         }
 
         if (newbucket) {
-            std::memcpy(newbucket, data.data(), data.size());
+            serialize((char *)newbucket, key, value, expires);
+#ifndef QT_NO_DEBUG
+            {
+                // Checks the format
+                QByteArray data;
+                QDataStream ds(&data, QIODevice::WriteOnly);
+                ds << Bucket{key, expires, value};
+                Q_ASSERT((size_t)data.size() == size && !std::memcmp(data.constData(), newbucket, size));
+            }
+#endif
 
             if (found >= 0) {
                 // Overwrites
@@ -230,7 +283,6 @@ uint TSharedMemoryKvs::find(const QByteArray &key, Bucket &bucket) const
     }
 
     uint idx = index(key);
-    QByteArray buf;
 
     for (uint i = 0; i < _h->tableSize; i++) {
         void *pbucket = _h->bucketPtr(idx);
@@ -240,17 +292,17 @@ uint TSharedMemoryKvs::find(const QByteArray &key, Bucket &bucket) const
 
         if (pbucket != FREE) {
             uint alcsize = driver()->allocSize(pbucket);
-            if (alcsize == 0) {
+            auto [bkey, _] = readKeyAndExpires((const char *)pbucket, alcsize);
+            if (bkey.isNull()) {
                 Q_ASSERT(0);
                 break;
             }
 
-            buf.setRawData((char *)pbucket, alcsize);
-            QDataStream ds(buf);
-            ds >> bucket;
-
-            if (bucket.key == key) {
-                // Found
+            if (bkey == key) {
+                // Found; deserializes only this bucket
+                QByteArray buf = QByteArray::fromRawData((char *)pbucket, alcsize);
+                QDataStream ds(buf);
+                ds >> bucket;
                 return idx;
             }
         }
@@ -322,8 +374,7 @@ bool TSharedMemoryKvs::remove(const QByteArray &key)
 */
 uint TSharedMemoryKvs::removeExpired(uint skip)
 {
-    Bucket bucket;
-    QByteArray buf;
+    const int64_t now = Tf::getMSecsSinceEpoch();
     uint removed = 0;
 
     for (uint i = 0; i < _h->tableSize; i++) {
@@ -332,18 +383,14 @@ uint TSharedMemoryKvs::removeExpired(uint skip)
             continue;
         }
 
-        uint alcsize = driver()->allocSize(pbucket);
-        if (alcsize == 0) {
+        auto [key, expires] = readKeyAndExpires((const char *)pbucket, driver()->allocSize(pbucket));
+        if (key.isNull()) {
             // error
             Q_ASSERT(0);
             continue;
         }
 
-        buf.setRawData((char *)pbucket, alcsize);
-        QDataStream ds(buf);
-        ds >> bucket;
-
-        if (bucket.isExpired()) {
+        if (expires <= now) {
             remove(i);
             removed++;
         }
@@ -436,8 +483,6 @@ void TSharedMemoryKvs::rehash()
         return;
     }
 
-    Bucket bucket;
-    QByteArray buf;
     uintptr_t *const oldt = _h->hashg();
     int oldsize = _h->tableSize;
     uint newsize = oldsize;
@@ -464,17 +509,13 @@ void TSharedMemoryKvs::rehash()
             continue;
         }
 
-        uint alcsize = driver()->allocSize(pbucket);
-        if (alcsize == 0) {
+        auto [key, _] = readKeyAndExpires((const char *)pbucket, driver()->allocSize(pbucket));  // key not copied
+        if (key.isNull()) {
             Q_ASSERT(0);
             continue;
         }
 
-        buf.setRawData((char *)pbucket, alcsize);
-        QDataStream ds(buf);
-        ds >> bucket;
-
-        int newidx = index(bucket.key);
+        int newidx = index(key);
         while (_h->bucketPtr(newidx)) {
             newidx = next(newidx);
         }
