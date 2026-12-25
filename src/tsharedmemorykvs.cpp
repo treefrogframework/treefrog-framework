@@ -17,6 +17,8 @@
 #if defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
 #include <immintrin.h>
 #endif
+#define XXH_INLINE_ALL
+#include <xxhash.h>
 
 
 const void *FREE = (void *)-1;
@@ -440,7 +442,7 @@ bool TSharedMemoryKvs::read(const QByteArray &key, int64_t now, QByteArray &valu
         return false;
     }
 
-    uint idx = qHash(key) % tableSize;
+    uint idx = XXH3_64bits(key.constData(), key.size()) % tableSize;
     for (uint i = 0; i < tableSize; i++, idx = (idx + 1) % tableSize) {
         uintptr_t g = loadRelaxed(table[idx]);
         if (!g) {
@@ -643,7 +645,7 @@ void TSharedMemoryKvs::rehash()
 
 uint TSharedMemoryKvs::index(const QByteArray &key) const
 {
-    return qHash(key) % _h->tableSize;
+    return XXH3_64bits(key.constData(), key.size()) % _h->tableSize;
 }
 
 
