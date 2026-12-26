@@ -38,18 +38,22 @@ namespace {
 void messageOutput(QtMsgType type, const QMessageLogContext &context, const QString &message)
 {
     QByteArray msg = message.toLocal8Bit();
+    // These are null in release builds of Qt
+    const char *file = context.file ? context.file : "";
+    const char *function = context.function ? context.function : "";
+
     switch (type) {
     case QtFatalMsg:
-        Tf::fatal("{} ({}:{} {})", msg.constData(), context.file, context.line, context.function);
+        Tf::fatal("{} ({}:{} {})", msg.constData(), file, context.line, function);
         break;
     case QtCriticalMsg:
-        Tf::error("{} ({}:{} {})", msg.constData(), context.file, context.line, context.function);
+        Tf::error("{} ({}:{} {})", msg.constData(), file, context.line, function);
         break;
     case QtWarningMsg:
-        Tf::warn("{} ({}:{} {})", msg.constData(), context.file, context.line, context.function);
+        Tf::warn("{} ({}:{} {})", msg.constData(), file, context.line, function);
         break;
     case QtDebugMsg:
-        Tf::debug("{} ({}:{} {})", msg.constData(), context.file, context.line, context.function);
+        Tf::debug("{} ({}:{} {})", msg.constData(), file, context.line, function);
         break;
     default:
         break;
