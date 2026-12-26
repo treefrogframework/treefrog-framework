@@ -3,7 +3,9 @@
 //
 #include <TfTest/TfTest>
 #include "turingserver.h"
+#include "client.h"
 #include <TActionController>
+#include <THttpUtility>
 #include <THttpRequest>
 #include <QDir>
 #include <QElapsedTimer>
@@ -16,7 +18,6 @@
 #include <thread>
 #include <vector>
 
-static int serverPort = 0;
 static int listenSocket = 0;
 static std::atomic<bool> flushFinished {false};
 static const QString RemoveFile = QDir::tempPath() + "/tf_uringserver_autoremove";
@@ -75,121 +76,14 @@ public slots:
     {
         QFile file(RemoveFile);
         if (file.open(QIODevice::WriteOnly)) {
-            file.write(QByteArray(100000, 'r'));
+            const int size = httpRequest().queryItemValue("s").toInt();
+            file.write(QByteArray((size > 0) ? size : 100000, 'r'));
             file.close();
         }
         sendFile(RemoveFile, "application/octet-stream", QString(), true);
     }
 };
 T_DEFINE_CONTROLLER(TestController)
-
-
-struct Response {
-    int status {0};  // 0 if disconnected or timed out
-    QByteArray header;
-    QByteArray body;
-};
-
-
-class Client {
-public:
-    explicit Client(int rcvbuf = 0)
-    {
-        _sd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
-        if (rcvbuf > 0) {
-            setsockopt(_sd, SOL_SOCKET, SO_RCVBUF, &rcvbuf, sizeof(rcvbuf));
-        }
-        timeval tv {5, 0};
-        setsockopt(_sd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-        sockaddr_in addr {};
-        addr.sin_family = AF_INET;
-        addr.sin_port = htons(serverPort);
-        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        if (_sd >= 0 && ::connect(_sd, (sockaddr *)&addr, sizeof(addr)) < 0) {
-            close();
-        }
-    }
-    ~Client() { close(); }
-
-    bool isOpen() const { return _sd >= 0; }
-    void close()
-    {
-        if (_sd >= 0) {
-            ::close(_sd);
-        }
-        _sd = -1;
-    }
-
-    void send(const QByteArray &data)
-    {
-        for (qsizetype len = 0; len < data.size();) {
-            auto n = ::send(_sd, data.data() + len, data.size() - len, MSG_NOSIGNAL);
-            if (n <= 0) {
-                break;
-            }
-            len += n;
-        }
-    }
-
-    Response receive(int delay = 0)
-    {
-        Response res;
-        qsizetype idx;
-        while ((idx = _buf.indexOf("\r\n\r\n")) < 0) {
-            if (recv() <= 0) {
-                return res;
-            }
-        }
-        res.header = _buf.left(idx + 2);
-        _buf.remove(0, idx + 4);
-        qsizetype pos = res.header.toLower().indexOf("content-length: ");
-        qsizetype len = 0;
-        if (pos >= 0) {
-            pos += 16;
-            len = res.header.mid(pos, res.header.indexOf('\r', pos) - pos).toLongLong();
-        }
-        while (_buf.size() < len) {
-            if (delay > 0) {
-                Tf::msleep(delay);
-            }
-            if (recv() <= 0) {
-                return res;
-            }
-        }
-        res.body = _buf.left(len);
-        _buf.remove(0, len);
-        res.status = res.header.mid(9, 3).toInt();
-        return res;
-    }
-
-    Response get(const QByteArray &path, const QByteArray &header = QByteArray(), int delay = 0)
-    {
-        send("GET " + path + " HTTP/1.1\r\nHost: x\r\n" + header + "\r\n");
-        return receive(delay);
-    }
-
-    // Returns true if the server closed the connection in time, without extra data
-    bool isClosed(int msecs = 1000)
-    {
-        QElapsedTimer timer;
-        timer.start();
-        return _buf.isEmpty() && recv() == 0 && timer.elapsed() < msecs;
-    }
-
-private:
-    ssize_t recv()
-    {
-        char tmp[65536];
-        auto n = ::recv(_sd, tmp, sizeof(tmp), 0);
-        if (n > 0) {
-            _buf.append(tmp, n);
-        }
-        return n;
-    }
-
-    int _sd {-1};
-    QByteArray _buf;
-};
 
 
 static int fdCount()
@@ -230,7 +124,10 @@ private slots:
     void largeResponse();
     void staticFiles();
     void staticFileLatency();
+    void lastModified();
+    void autoRemoveSmallFile();
     void slowReceiver();
+    void disconnectWhileSending();
     void concurrent();
     void listenBacklog();
     void connectionBurst();
@@ -376,6 +273,50 @@ void TestUringServer::staticFiles()
 
 
 // The body must be sent without waiting for an ACK of the header
+// The time zone of the test is not UTC, see main()
+void TestUringServer::lastModified()
+{
+    const QDateTime time = QDateTime::fromSecsSinceEpoch(1772675999);  // Thu, 05 Mar 2026 01:59:59 GMT
+    QFile file("public/f5.bin");
+    QVERIFY(file.open(QIODevice::ReadWrite));
+    QVERIFY(file.setFileTime(time, QFileDevice::FileModificationTime));
+    file.close();
+
+    // Does not depend on the local time zone, even if the time does not exist in it (DST)
+    const QByteArray tz = qgetenv("TZ");
+    qputenv("TZ", "America/New_York");
+    tzset();
+    QCOMPARE(THttpUtility::fromHttpDateTimeString("Sun, 08 Mar 2026 02:30:00 GMT").toSecsSinceEpoch(), 1772937000);
+    QCOMPARE(THttpUtility::toHttpDateTimeUTCString(QDateTime::fromSecsSinceEpoch(1772937000)), "Sun, 08 Mar 2026 02:30:00 GMT");
+    qputenv("TZ", tz);
+    tzset();
+
+    Client client;
+    auto res = client.get("/f5.bin");
+    QCOMPARE(res.status, 200);
+    QVERIFY2(res.header.contains("Last-Modified: Thu, 05 Mar 2026 01:59:59 GMT\r\n"), res.header.data());
+    const QByteArray date = res.header.mid(res.header.indexOf("\r\nDate: ") + 8, 29);
+    const int64_t secs = THttpUtility::fromHttpDateTimeString(date).toSecsSinceEpoch();
+    QVERIFY2(std::abs(secs - QDateTime::currentSecsSinceEpoch()) <= 2, date.data());
+
+    QCOMPARE(client.get("/f5.bin", "If-Modified-Since: Thu, 05 Mar 2026 01:59:59 GMT\r\n").status, 304);
+    QCOMPARE(client.get("/f5.bin", "If-Modified-Since: Thu, 5 Mar 2026 10:59:59 +0900\r\n").status, 304);  // The old format
+    QCOMPARE(client.get("/f5.bin", "If-Modified-Since: Thu, 05 Mar 2026 10:59:59 GMT\r\n").status, 200);
+    QCOMPARE(client.get("/f5.bin", "If-Modified-Since: invalid\r\n").status, 200);
+}
+
+
+void TestUringServer::autoRemoveSmallFile()
+{
+    Client client;
+    auto res = client.get("/test/removed?s=100");
+    QCOMPARE(res.status, 200);
+    QCOMPARE(res.body, QByteArray(100, 'r'));
+    QCOMPARE(client.get("/test/echo?s=a").status, 200);
+    QVERIFY(!QFile::exists(RemoveFile));
+}
+
+
 void TestUringServer::staticFileLatency()
 {
     Client client;
@@ -395,6 +336,19 @@ void TestUringServer::slowReceiver()
     QCOMPARE(res.status, 200);
     QVERIFY(res.body == fileData(1048577));
     QCOMPARE(client.get("/test/echo?s=a").body, QByteArray("[a]"));
+}
+
+
+void TestUringServer::disconnectWhileSending()
+{
+    // The process must not be terminated by SIGPIPE
+    for (int i = 0; i < 40; i++) {
+        Client client(4096);
+        client.send((i % 2) ? "GET /f8388608.bin HTTP/1.1\r\nHost: x\r\n\r\n" : "GET /test/big HTTP/1.1\r\nHost: x\r\n\r\n");
+        Tf::msleep(5 + i % 10);
+    }
+    Client client;
+    QCOMPARE(client.get("/test/echo?s=a").body, "[a]");
 }
 
 
@@ -761,6 +715,7 @@ void TestUringServer::shutdown()
 
 int main(int argc, char *argv[])
 {
+    qputenv("TZ", "Asia/Tokyo");
     TWebApplication app(argc, argv);
     QDir().mkpath("log");
     QFile::remove("log/access.log");

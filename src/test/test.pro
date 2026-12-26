@@ -10,7 +10,7 @@ unix {
   SUBDIRS += redis memcached
 }
 linux-* {
-  SUBDIRS += uringserver
+  SUBDIRS += uringserver threadserver
 }
 
 fwtests.target = test

@@ -34,8 +34,8 @@ public:
     static QString trimmedQuotes(const QString &string);
     static QByteArray timeZone();
     static QByteArray toHttpDateTimeString(const QDateTime &dateTime);
-    static QDateTime fromHttpDateTimeString(const QByteArray &localTime);
-    //static QByteArray toHttpDateTimeUTCString(const QDateTime &utc);
+    static QByteArray toHttpDateTimeUTCString(const QDateTime &dateTime);
+    static QDateTime fromHttpDateTimeString(const QByteArray &dateTime);
     static QDateTime fromHttpDateTimeUTCString(const QByteArray &utc);
     static QByteArray getUTCTimeString();
 

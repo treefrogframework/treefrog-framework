@@ -9,6 +9,7 @@
 
 class QIODevice;
 class QHostAddress;
+class THttpRequestHeader;
 class THttpResponseHeader;
 class THttpSocket;
 class THttpRequest;
@@ -33,6 +34,7 @@ public:
     THttpRequest &httpRequest() override { return *_httpRequest; }
     void flushResponse(TActionController *controller, bool immediate);
     static int keepAliveTimeout();
+    static bool isKeepAliveRequested(const THttpRequestHeader &header);
     static TActionContext *currentActionContext();
     static void setCurrentActionContext(TActionContext *context);
 

@@ -10,14 +10,7 @@
 #include <QMutexLocker>
 
 
-static bool isKeepAliveRequested(const THttpRequestHeader &header)
-{
-    const QByteArray connection = header.rawHeader(QByteArrayLiteral("Connection")).toLower();
-    if (header.majorVersion() < 1 || (header.majorVersion() == 1 && header.minorVersion() == 0)) {
-        return connection.contains("keep-alive");
-    }
-    return !connection.contains("close");
-}
+constexpr int64_t SMALL_FILE_LENGTH = 64 * 1024;
 
 
 void TActionContextRoutine::start(THttpRequest &request, const std::function<void(const Result &)> &flushed)
@@ -83,6 +76,18 @@ int64_t TActionContextRoutine::writeResponse(THttpResponseHeader &header, QIODev
             result.response += buf->buffer();
             bytes = result.response.length();
         } else if (auto *file = qobject_cast<QFile*>(body); file) {
+            if (file->size() <= SMALL_FILE_LENGTH) {
+                // Reads it here and sends it with the header, to reduce the work of the event loop
+                QFile smallFile(file->fileName());
+                if (smallFile.open(QIODevice::ReadOnly | QIODevice::Unbuffered)) {
+                    const QByteArray data = smallFile.read(SMALL_FILE_LENGTH + 1);
+                    if (data.size() == file->size()) {
+                        result.response += data;
+                        return result.response.length();
+                    }
+                }
+            }
+
             result.fileName = file->fileName();
             bytes += file->size();
             // Must not be removed in release() because it has not been sent yet

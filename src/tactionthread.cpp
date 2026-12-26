@@ -132,14 +132,15 @@ void TActionThread::run()
                 goto socket_cleanup;
             }
 
-            TActionContext::execute(request);
-
-            if (keepAliveTimeout() == 0) {
-                break;
-            }
-
+            _keepAlive = (keepAliveTimeout() > 0 && isKeepAliveRequested(request.header()));
             if (threadCount() >= _maxThreads && _maxThreads > 0) {
                 // Do not keep-alive
+                _keepAlive = false;
+            }
+
+            TActionContext::execute(request);
+
+            if (!_keepAlive) {
                 break;
             }
 
@@ -151,11 +152,13 @@ void TActionThread::run()
     } catch (ClientErrorException &e) {
         Tf::warn("Caught ClientErrorException: status code:{}", e.statusCode());
         tSystemWarn("Caught ClientErrorException: status code:{}", e.statusCode());
+        _keepAlive = false;
         THttpResponseHeader header;
         TActionContext::writeResponse((Tf::StatusCode)e.statusCode(), header);
     } catch (std::exception &e) {
         Tf::error("Caught Exception: {}", e.what());
         tSystemError("Caught Exception: {}", e.what());
+        _keepAlive = false;
         THttpResponseHeader header;
         TActionContext::writeResponse(Tf::StatusCode::InternalServerError, header);
     }
@@ -209,8 +212,14 @@ THttpRequest TActionThread::readRequest(THttpSocket *socket)
 
 int64_t TActionThread::writeResponse(THttpResponseHeader &header, QIODevice *body)
 {
-    if (keepAliveTimeout() > 0) {
+    if (immediateResponse) {
+        _keepAlive = false;  // Closed after the response
+    }
+
+    if (_keepAlive) {
         header.setRawHeader(QByteArrayLiteral("Connection"), QByteArrayLiteral("Keep-Alive"));
+    } else {
+        header.setRawHeader(QByteArrayLiteral("Connection"), QByteArrayLiteral("close"));
     }
     return _httpSocket->write(static_cast<THttpHeader *>(&header), body);
 }

@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <cstddef>
 #include <sys/eventfd.h>
@@ -417,7 +418,7 @@ TUringTask TUringCoroutine::start(int socketDescriptor)
 
         // ソケット受信
         QByteArray readBuffer = std::exchange(remaining, QByteArray());
-        TTemporaryFile fileBuffer;
+        std::optional<TTemporaryFile> fileBuffer;  // Created only if needed, because it accesses the file system
         THttpRequestHeader header;
         int errorStatus = 0;  // Status code of the error response
         bool received = !readBuffer.isEmpty();
@@ -500,13 +501,14 @@ TUringTask TUringCoroutine::start(int socketDescriptor)
 
                     if (header.contentLength() > READ_THRESHOLD_LENGTH || (header.contentLength() > 0 && header.contentType().trimmed().startsWith("multipart/form-data"))) {
                         // Writes to file buffer
-                        if (!fileBuffer.open()) {
-                            tSystemError("temporary file open error: {}  [{}:{}]", fileBuffer.fileTemplate(), __FILE__, __LINE__);
+                        fileBuffer.emplace();
+                        if (!fileBuffer->open()) {
+                            tSystemError("temporary file open error: {}  [{}:{}]", fileBuffer->fileTemplate(), __FILE__, __LINE__);
                             errorStatus = (int)Tf::StatusCode::InternalServerError;
                             break;
                         }
-                        tSystemDebug("fileBuffer name: {}", fileBuffer.fileName());
-                        fileBuffer.resize(0);  // truncate
+                        tSystemDebug("fileBuffer name: {}", fileBuffer->fileName());
+                        fileBuffer->resize(0);  // truncate
                     }
 
                     if (header.contentLength() > readBuffer.size() && isContinueExpected(header)) {
@@ -528,21 +530,21 @@ TUringTask TUringCoroutine::start(int socketDescriptor)
 
             // Splits off the data after the body
             const int64_t rest = header.contentLength() - readContentLength;
-            const int64_t bodySize = fileBuffer.isOpen() ? rest : header.contentLength();
+            const int64_t bodySize = fileBuffer ? rest : header.contentLength();
             if (readBuffer.size() > bodySize) {
                 remaining = readBuffer.mid(bodySize);
                 readBuffer.truncate(bodySize);
             }
 
             if (readBuffer.size() > 0) {
-                if (fileBuffer.isOpen()) {
+                if (fileBuffer) {
                     // Writes file buffer
                     int len = 0;
                     while (len < readBuffer.size()) {
-                        int written = co_await AsyncWrite(fileBuffer.handle(), readBuffer.data() + len, readBuffer.size() - len);
+                        int written = co_await AsyncWrite(fileBuffer->handle(), readBuffer.data() + len, readBuffer.size() - len);
                         if (written <= 0) {
                             // Error
-                            tSystemError("Write error fd:{} error:{}", fileBuffer.handle(), strerror(-written));
+                            tSystemError("Write error fd:{} error:{}", fileBuffer->handle(), strerror(-written));
                             co_return;
                         }
                         len += written;
@@ -561,9 +563,9 @@ TUringTask TUringCoroutine::start(int socketDescriptor)
         TActionContextRoutine::Result result;
         std::function<void(const TActionContextRoutine::Result &)> flushed;
         TThreadPoolAwaiter action([&] {
-            if (fileBuffer.isOpen()) {
-                fileBuffer.close();
-                THttpRequest request{header, fileBuffer.fileName(), self._peer, &routine};
+            if (fileBuffer) {
+                fileBuffer->close();
+                THttpRequest request{header, fileBuffer->fileName(), self._peer, &routine};
                 routine.start(request, flushed);
             } else {
                 THttpRequest request{header, readBuffer, self._peer, &routine};
