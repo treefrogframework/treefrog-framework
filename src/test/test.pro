@@ -7,7 +7,7 @@ SUBDIRS += buildtest stack queue forlist
 SUBDIRS += jscontext compression sqlitedb url malloc
 SUBDIRS += sharedmemory sharedmemoryhash sharedmemorymutex
 unix {
-  SUBDIRS += redis memcached
+  SUBDIRS += redis memcached mongodb
 }
 linux-* {
   SUBDIRS += uringserver threadserver

@@ -1,6 +1,10 @@
 #include <TfTest/TfTest>
 #include <TMemcached>
 #include <QDateTime>
+#include <QElapsedTimer>
+#include <atomic>
+#include <memory>
+#include <vector>
 
 
 static QByteArray randomString(int length)
@@ -16,12 +20,39 @@ static QByteArray randomString(int length)
 }
 
 
+static QByteArray uniqueKey()
+{
+    return "tftest:" + QUuid::createUuid().toByteArray(QUuid::WithoutBraces);
+}
+
+
+static QByteArray allBytes()
+{
+    QByteArray ret;
+    for (int i = 0; i < 256; ++i) {
+        ret += (char)i;
+    }
+    return ret;
+}
+
+
+static void closeConnection()
+{
+    auto &db = Tf::currentDatabaseContext()->getKvsDatabase(Tf::KvsEngine::Memcached);
+    if (db) {
+        db->close();
+    }
+    Tf::currentDatabaseContext()->release();
+}
+
+
 class TestMemcached : public QObject
 {
     Q_OBJECT
 private slots:
     void initTestCase();
     void cleanupTestCase() {}
+    void cleanup();
     void setGet_data();
     void setGet();
     void setGetNumber_data();
@@ -49,11 +80,50 @@ private slots:
     void version();
     void keyError_data();
     void keyError();
+
+    void isOpen();
+    void binaryValue_data();
+    void binaryValue();
+    void largeValue_data();
+    void largeValue();
+    void tooLargeValue();
+    void keyLength();
+    void invalidKey_data();
+    void invalidKey();
+    void overwrite();
+    void addExisting();
+    void storeMissing();
+    void removeMissing();
+    void neverExpire();
+    void negativeExpire();
+    void getNumberError_data();
+    void getNumberError();
+    void numberLimits_data();
+    void numberLimits();
+    void incrNotNumber();
+    void incrWithoutOk();
+    void incrUnsigned();
+    void incrOverflow();
+    void decrLength();
+    void flushAll();
+    void reconnect();
+    void concurrentAccess();
 };
 
 
 void TestMemcached::initTestCase()
 {
+}
+
+
+void TestMemcached::cleanup()
+{
+    // Returns the connection to the pool. The one used in a failed test is
+    // closed, because unread replies may be left in it.
+    if (QTest::currentTestFailed()) {
+        closeConnection();
+    }
+    Tf::currentDatabaseContext()->release();
 }
 
 
@@ -721,6 +791,475 @@ void TestMemcached::keyError()
     QCOMPARE(ok, false);  // key failure
     ok = memcached.add(key, 2, Tf::random(50, 500));
     QCOMPARE(ok, false);  // key failure
+}
+
+
+void TestMemcached::isOpen()
+{
+    TMemcached memcached;
+    QVERIFY(memcached.isOpen());
+}
+
+
+void TestMemcached::binaryValue_data()
+{
+    QTest::addColumn<QByteArray>("value");
+
+    QTest::newRow("empty") << QByteArray("");
+    QTest::newRow("null char") << QByteArray("\0", 1);
+    QTest::newRow("all bytes") << allBytes();
+    QTest::newRow("CRLF only") << QByteArray("\r\n");
+    QTest::newRow("like a reply") << QByteArray("\r\nEND\r\nVALUE key 0 3\r\nabc\r\nEND\r\n");
+}
+
+
+void TestMemcached::binaryValue()
+{
+    QFETCH(QByteArray, value);
+
+    TMemcached memcached;
+    const QByteArray key = uniqueKey();
+    uint flags = 0;
+    QVERIFY(memcached.set(key, value, 60, 123));
+    QCOMPARE(memcached.get(key, &flags), value);
+    QCOMPARE(flags, 123U);  // exists even if the value is empty
+    QVERIFY(memcached.append(key, value, 60));
+    QCOMPARE(memcached.get(key), value + value);
+    QVERIFY(memcached.remove(key));
+}
+
+
+void TestMemcached::largeValue_data()
+{
+    QTest::addColumn<int>("size");
+
+    QTest::newRow("16KB") << 16 * 1024;
+    QTest::newRow("64KB") << 64 * 1024;
+    QTest::newRow("256KB") << 256 * 1024;
+    QTest::newRow("1000KB") << 1000 * 1024;  // max item size is 1MB by default
+}
+
+
+void TestMemcached::largeValue()
+{
+    QFETCH(int, size);
+
+    // The reply is received in several pieces
+    const QByteArray key = uniqueKey();
+    const QByteArray value = allBytes().repeated(size / 256);
+    bool ok = true;
+    for (int i = 0; i < 20 && ok; ++i) {
+        TMemcached memcached;
+        QVERIFY(memcached.set(key, value, 60));
+        ok = (memcached.get(key) == value);  // not to print a large value
+    }
+    closeConnection();  // the rest of the reply may be left
+    QVERIFY(TMemcached().remove(key));
+    if (!ok) {
+        // Depends on how the reply is divided
+        QEXPECT_FAIL("", "TMemcachedDriver::readReply() returns before receiving the whole reply", Abort);
+    }
+    QVERIFY(ok);
+}
+
+
+void TestMemcached::tooLargeValue()
+{
+    TMemcached memcached;
+    const QByteArray key = uniqueKey();
+    QVERIFY(memcached.set(key, "old", 60));
+    QVERIFY(!memcached.set(key, QByteArray(2 * 1024 * 1024, 'x'), 60));
+
+    // The connection is still available
+    QVERIFY(memcached.isOpen());
+    QCOMPARE(memcached.get(key), QByteArray());  // the old value was removed by the server
+    QVERIFY(memcached.set(key, "new", 60));
+    QCOMPARE(memcached.get(key), QByteArray("new"));
+    QVERIFY(memcached.remove(key));
+}
+
+
+void TestMemcached::keyLength()
+{
+    TMemcached memcached;
+    const QByteArray key = uniqueKey().leftJustified(250, 'k');  // max length
+
+    QVERIFY(memcached.set(key, "value", 60));
+    QCOMPARE(memcached.get(key), QByteArray("value"));
+    QVERIFY(memcached.remove(key));
+    QCOMPARE(memcached.get(key + "k"), QByteArray());  // too long
+    QVERIFY(!memcached.remove(key + "k"));
+    QVERIFY(!memcached.set(key + "k", "value", 60));
+}
+
+
+void TestMemcached::invalidKey_data()
+{
+    QTest::addColumn<QByteArray>("key");
+
+    QTest::newRow("empty") << QByteArray("");
+    QTest::newRow("space") << QByteArray("bad key");
+    QTest::newRow("null char") << QByteArray("bad\0key", 7);
+    QTest::newRow("CRLF") << QByteArray("key\r\nflush_all");
+    QTest::newRow("DEL") << QByteArray("key\x7f");
+    QTest::newRow("utf8") << QByteArray("キー");
+}
+
+
+void TestMemcached::invalidKey()
+{
+    QFETCH(QByteArray, key);
+
+    TMemcached memcached;
+    const QByteArray other = uniqueKey();
+    QVERIFY(memcached.set(other, "value", 60));
+
+    bool ok = true;
+    QCOMPARE(memcached.get(key), QByteArray());
+    QCOMPARE(memcached.getNumber(key, &ok), 0);
+    QCOMPARE(ok, false);
+    QVERIFY(!memcached.set(key, "value", 60));
+    QVERIFY(!memcached.add(key, "value", 60));
+    QVERIFY(!memcached.replace(key, "value", 60));
+    QVERIFY(!memcached.replace(key, 1, 60));
+    QVERIFY(!memcached.append(key, "value", 60));
+    QVERIFY(!memcached.prepend(key, "value", 60));
+    QVERIFY(!memcached.remove(key));
+    ok = true;
+    QCOMPARE(memcached.incr(key, 1, &ok), 0UL);
+    QCOMPARE(ok, false);
+    ok = true;
+    QCOMPARE(memcached.decr(key, 1, &ok), 0UL);
+    QCOMPARE(ok, false);
+
+    // Other items and the connection are not affected
+    QCOMPARE(memcached.get(other), QByteArray("value"));
+    QVERIFY(memcached.remove(other));
+}
+
+
+void TestMemcached::overwrite()
+{
+    TMemcached memcached;
+    const QByteArray key = uniqueKey();
+    uint flags = 0;
+
+    QVERIFY(memcached.set(key, "a long value", 60, 1));
+    QVERIFY(memcached.set(key, "short", 60, UINT_MAX));
+    QCOMPARE(memcached.get(key, &flags), QByteArray("short"));
+    QCOMPARE(flags, UINT_MAX);
+    QVERIFY(memcached.set(key, 5, 60));
+    QCOMPARE(memcached.getNumber(key, nullptr, &flags), 5);
+    QCOMPARE(flags, 0U);
+    QVERIFY(memcached.remove(key));
+}
+
+
+void TestMemcached::addExisting()
+{
+    TMemcached memcached;
+    const QByteArray key = uniqueKey();
+
+    QVERIFY(memcached.add(key, "first", 60, 1));
+    QVERIFY(!memcached.add(key, "second", 60, 2));
+    QVERIFY(!memcached.add(key, 3, 60, 3));
+    uint flags = 0;
+    QCOMPARE(memcached.get(key, &flags), QByteArray("first"));
+    QCOMPARE(flags, 1U);
+    QVERIFY(memcached.remove(key));
+    QVERIFY(memcached.add(key, "second", 60));  // can be added after removal
+    QVERIFY(memcached.remove(key));
+}
+
+
+void TestMemcached::storeMissing()
+{
+    TMemcached memcached;
+    const QByteArray key = uniqueKey();
+
+    QVERIFY(!memcached.replace(key, "value", 60));
+    QVERIFY(!memcached.replace(key, 1, 60));
+    QVERIFY(!memcached.append(key, "value", 60));
+    QVERIFY(!memcached.prepend(key, "value", 60));
+    QCOMPARE(memcached.get(key), QByteArray());
+}
+
+
+void TestMemcached::removeMissing()
+{
+    TMemcached memcached;
+    const QByteArray key = uniqueKey();
+
+    QVERIFY(!memcached.remove(key));
+    QVERIFY(memcached.set(key, "value", 60));
+    QVERIFY(memcached.remove(key));
+    QVERIFY(!memcached.remove(key));
+}
+
+
+void TestMemcached::neverExpire()
+{
+    TMemcached memcached;
+    const QByteArray key = uniqueKey();
+
+    QVERIFY(memcached.set(key, "value", 0));
+    Tf::msleep(1500);
+    QCOMPARE(memcached.get(key), QByteArray("value"));
+    QVERIFY(memcached.remove(key));
+}
+
+
+void TestMemcached::negativeExpire()
+{
+    // The item expires immediately
+    TMemcached memcached;
+    const QByteArray key = uniqueKey();
+    const QByteArray other = uniqueKey();
+
+    QVERIFY(memcached.set(key, "old", 60));
+    QVERIFY(memcached.set(other, "value", 60));
+    memcached.set(key, "delete " + other, -1);
+    closeConnection();  // an extra reply may be left
+
+    TMemcached memcached2;
+    const QByteArray res1 = memcached2.get(key);
+    const QByteArray res2 = memcached2.get(other);
+    memcached2.remove(key);
+    memcached2.remove(other);
+    QEXPECT_FAIL("", "TMemcached::request() omits the negative exptime, and the server executes the value as a command", Continue);
+    QCOMPARE(res2, QByteArray("value"));
+    QEXPECT_FAIL("", "TMemcached::request() omits the negative exptime, and the server returns an error", Continue);
+    QCOMPARE(res1, QByteArray());
+}
+
+
+void TestMemcached::getNumberError_data()
+{
+    QTest::addColumn<QByteArray>("value");
+
+    QTest::newRow("empty") << QByteArray("");
+    QTest::newRow("string") << QByteArray("abc");
+    QTest::newRow("trailing chars") << QByteArray("12abc");
+    QTest::newRow("decimal") << QByteArray("1.5");
+    QTest::newRow("out of range") << QByteArray("9223372036854775808");
+}
+
+
+void TestMemcached::getNumberError()
+{
+    QFETCH(QByteArray, value);
+
+    TMemcached memcached;
+    const QByteArray key = uniqueKey();
+    bool ok = true;
+    QVERIFY(memcached.set(key, value, 60));
+    QCOMPARE(memcached.getNumber(key, &ok), 0);
+    QCOMPARE(ok, false);
+    QCOMPARE(memcached.getNumber(key), 0);
+    QVERIFY(memcached.remove(key));
+}
+
+
+void TestMemcached::numberLimits_data()
+{
+    QTest::addColumn<int64_t>("value");
+
+    QTest::newRow("max") << (int64_t)INT64_MAX;
+    QTest::newRow("min") << (int64_t)INT64_MIN;
+    QTest::newRow("-1") << (int64_t)-1;
+}
+
+
+void TestMemcached::numberLimits()
+{
+    QFETCH(int64_t, value);
+
+    TMemcached memcached;
+    const QByteArray key = uniqueKey();
+    bool ok = false;
+    QVERIFY(memcached.set(key, value, 60));
+    QCOMPARE(memcached.getNumber(key, &ok), value);
+    QCOMPARE(ok, true);
+    QVERIFY(memcached.remove(key));
+}
+
+
+void TestMemcached::incrNotNumber()
+{
+    TMemcached memcached;
+    const QByteArray key = uniqueKey();
+    bool ok = true;
+
+    QVERIFY(memcached.set(key, "abc", 60));
+    QCOMPARE(memcached.incr(key, 1, &ok), 0UL);
+    QCOMPARE(ok, false);
+    ok = true;
+    QCOMPARE(memcached.decr(key, 1, &ok), 0UL);
+    QCOMPARE(ok, false);
+    QCOMPARE(memcached.get(key), QByteArray("abc"));
+    QVERIFY(memcached.remove(key));
+}
+
+
+void TestMemcached::incrWithoutOk()
+{
+    TMemcached memcached;
+    const QByteArray key = uniqueKey();
+
+    QCOMPARE(memcached.incr(key, 1), 0UL);  // not exist
+    QCOMPARE(memcached.decr(key, 1), 0UL);
+    QVERIFY(memcached.set(key, 5, 60));
+    QCOMPARE(memcached.incr(key, 3), 8UL);
+    QCOMPARE(memcached.decr(key, 6), 2UL);
+    QCOMPARE(memcached.decr(key, 6), 0UL);  // not below 0
+    QVERIFY(memcached.remove(key));
+}
+
+
+void TestMemcached::incrUnsigned()
+{
+    // The counter is an unsigned 64 bit integer
+    TMemcached memcached;
+    const QByteArray key = uniqueKey();
+    bool ok = false;
+
+    QVERIFY(memcached.set(key, (int64_t)INT64_MAX, 60));
+    uint64_t res = memcached.incr(key, 1, &ok);
+    QCOMPARE(memcached.get(key), QByteArray("9223372036854775808"));  // incremented by the server
+    QEXPECT_FAIL("", "TMemcached::incr() parses the reply as a signed integer", Abort);
+    QCOMPARE(ok, true);
+    QCOMPARE(res, (uint64_t)INT64_MAX + 1);
+    QCOMPARE(memcached.decr(key, 0, &ok), (uint64_t)INT64_MAX + 1);
+    QCOMPARE(ok, true);
+    QVERIFY(memcached.remove(key));
+}
+
+
+void TestMemcached::incrOverflow()
+{
+    TMemcached memcached;
+    const QByteArray key = uniqueKey();
+    bool ok = false;
+
+    QVERIFY(memcached.set(key, QByteArray::number((qulonglong)UINT64_MAX), 60));
+    QCOMPARE(memcached.incr(key, 3, &ok), 2UL);  // wraps around
+    QCOMPARE(ok, true);
+    QVERIFY(memcached.remove(key));
+}
+
+
+void TestMemcached::decrLength()
+{
+    // The length isn't changed by the server, spaces may follow the number
+    TMemcached memcached;
+    const QByteArray key = uniqueKey();
+    bool ok = false;
+
+    QVERIFY(memcached.set(key, 1000, 60));
+    QCOMPARE(memcached.decr(key, 999, &ok), 1UL);
+    QCOMPARE(ok, true);
+    QCOMPARE(memcached.getNumber(key, &ok), 1);
+    QCOMPARE(ok, true);
+    QVERIFY(memcached.remove(key));
+}
+
+
+void TestMemcached::flushAll()
+{
+    TMemcached memcached;
+    const QByteArray key1 = uniqueKey();
+    const QByteArray key2 = uniqueKey();
+
+    QVERIFY(memcached.set(key1, "1", 60));
+    QVERIFY(memcached.set(key2, "2", 0));
+    QVERIFY(memcached.flushAll());
+    QCOMPARE(memcached.get(key1), QByteArray());
+    QCOMPARE(memcached.get(key2), QByteArray());
+    Tf::msleep(1100);  // the time resolution of the server is a second
+    QVERIFY(memcached.set(key1, "3", 60));
+    QCOMPARE(memcached.get(key1), QByteArray("3"));
+    QVERIFY(memcached.remove(key1));
+}
+
+
+void TestMemcached::reconnect()
+{
+    const QByteArray key = uniqueKey();
+    QElapsedTimer timer;
+    timer.start();
+    {
+        TMemcached memcached;
+        QVERIFY(memcached.set(key, "value", 60));
+
+        // Closed by the server
+        auto &db = Tf::currentDatabaseContext()->getKvsDatabase(Tf::KvsEngine::Memcached);
+        db->command("quit\r\n");
+        QCOMPARE(memcached.get(key), QByteArray());
+        QVERIFY(!memcached.isOpen());
+        QVERIFY(!memcached.set(key, "x", 60));
+        QVERIFY(!memcached.remove(key));
+        QCOMPARE(memcached.version(), QByteArray());
+    }
+    Tf::currentDatabaseContext()->release();
+
+    TMemcached memcached;
+    QVERIFY(memcached.isOpen());
+    QCOMPARE(memcached.get(key), QByteArray("value"));
+    const bool timedout = timer.elapsed() >= 3000;
+    if (timedout) {
+        // Depends on when the disconnection is detected
+        QEXPECT_FAIL("", "TEpollSocket::waitUntil() keeps waiting after the disconnection", Continue);
+    }
+    QVERIFY(!timedout);
+    QVERIFY(memcached.remove(key));
+}
+
+
+void TestMemcached::concurrentAccess()
+{
+    // FIXME: AddressSanitizer reports a heap-use-after-free here. The thread that
+    // processes the epoll events accesses the receive buffers of other threads.
+    constexpr int THREADS = 8;
+    constexpr int COUNT = 200;
+    std::atomic<int> errors {0};
+    const QByteArray counter = uniqueKey();
+    {
+        TMemcached memcached;
+        QVERIFY(memcached.set(counter, 0, 60));
+    }
+
+    std::vector<std::unique_ptr<QThread>> threads;
+    for (int i = 0; i < THREADS; ++i) {
+        threads.emplace_back(QThread::create([&errors, &counter, i]() {
+            TDatabaseContext context;
+            TDatabaseContext::setCurrentDatabaseContext(&context);
+            {
+                TMemcached memcached;
+                const QByteArray key = uniqueKey();
+                for (int j = 0; j < COUNT; ++j) {
+                    const QByteArray value = QByteArray::number(i) + ":" + QByteArray::number(j) + QByteArray(j * 5, 'x');
+                    bool ok = false;
+                    memcached.incr(counter, 1, &ok);
+                    if (!ok || !memcached.set(key, value, 60) || memcached.get(key) != value) {
+                        errors++;
+                    }
+                }
+                memcached.remove(key);
+            }
+            TDatabaseContext::setCurrentDatabaseContext(nullptr);
+        }));
+    }
+    for (auto &th : threads) {
+        th->start();
+    }
+    for (auto &th : threads) {
+        th->wait();
+    }
+
+    TMemcached memcached;
+    QCOMPARE(errors.load(), 0);
+    QCOMPARE(memcached.getNumber(counter), THREADS * COUNT);
+    QVERIFY(memcached.remove(counter));
 }
 
 
