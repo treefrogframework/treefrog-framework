@@ -13,6 +13,7 @@
 #include "turlroute.h"
 #include "turingcoroutine.h"
 #include "turingserver.h"
+#include "tthreadpoolawaiter.h"
 #include "tfcore_unix.h"
 #include <QElapsedTimer>
 #include <TActionWorker>
@@ -24,7 +25,11 @@
 
 constexpr int SEND_BUF_SIZE = 128 * 1024;
 constexpr int RECV_BUF_SIZE = 128 * 1024;
+constexpr int SHUTDOWN_TIMEOUT = 10 * 1000;  // msecs
 constexpr uint64_t UD_NOTIFY = 0xFF00000000000000ULL;
+constexpr uint64_t UD_ACCEPT_RETRY = 0xFE00000000000000ULL;
+constexpr uint64_t UD_LINK_TIMEOUT_BIT = 1;  // Added to the address of TAwaitBase
+static_assert(alignof(TAwaitBase) > UD_LINK_TIMEOUT_BIT);
 
 
 TUringServer *TUringServer::instance(int listeningSocket)
@@ -80,25 +85,29 @@ TUringServer::TUringServer(int listeningSocket, QObject *parent) :
     TApplicationServerBase(),
     _listenSocket(listeningSocket)
 {
-    io_uring_queue_init(8192, &_ring, 0);
+    int res = io_uring_queue_init(8192, &_ring, 0);
+    if (res < 0) {
+        tSystemError("io_uring_queue_init error: {} [{}:{}]", strerror(-res), __FILE__, __LINE__);
+        return;
+    }
+    _ringInitialized = true;
 
     // Event fd
     _notifyFd = eventfd(0, (EFD_NONBLOCK | EFD_CLOEXEC));
     if (_notifyFd < 0) {
         tSystemError("eventfd error: {} [{}:{}]", strerror(errno), __FILE__, __LINE__);
-        return;
     }
-
-    addNotifyEvent();
 }
 
 
 TUringServer::~TUringServer()
 {
-    if (_notifyFd > 0) {
+    if (_notifyFd >= 0) {
         tf_close(_notifyFd);
     }
-    io_uring_queue_exit(&_ring);
+    if (_ringInitialized) {
+        io_uring_queue_exit(&_ring);
+    }
 }
 
 
@@ -106,6 +115,11 @@ bool TUringServer::start(bool debugMode)
 {
     if (isRunning()) {
         return true;
+    }
+
+    if (!_ringInitialized || _notifyFd < 0) {
+        tSystemError("io_uring is not available. Check the kernel, sysctl 'kernel.io_uring_disabled' and seccomp of the container.");
+        return false;
     }
 
     // Loads libs
@@ -133,6 +147,10 @@ void TUringServer::run()
 {
     setDefferAcceptOption(_listenSocket);
 
+    // Must be added in this thread, because the kernel completes a request in the thread
+    // which submitted it. Otherwise the main thread is interrupted by every notification.
+    addNotifyEvent();
+
     TAwaitBase accepter;
     instance()->addAccept(_listenSocket, &accepter);
 
@@ -143,12 +161,9 @@ void TUringServer::run()
 
     std::optional<TUringCoroutine*> gcco;
     std::optional<std::coroutine_handle<TUringTask::promise_type>> cohandle;
+    QElapsedTimer stopTimer;
 
-    while (!_stopped) {
-        while ((gcco = _garbage.pop())) {
-            delete *gcco;
-        }
-
+    for (;;) {
         // Resume handlers
         cohandle = _resumeHandlers.pop();
         if (cohandle) {
@@ -160,6 +175,37 @@ void TUringServer::run()
                     cohandle->resume();
                 }
             } while ((cohandle = _resumeHandlers.pop()));
+        }
+
+        // Closes the finished connections before waiting, including ones finished by the above handlers
+        while ((gcco = _garbage.pop())) {
+            _coroutines.erase(*gcco);
+            delete *gcco;
+        }
+
+        if (_stopped) [[unlikely]] {
+            if (!stopTimer.isValid()) {
+                // Accepts no more, and waits for the requests in progress
+                stopTimer.start();
+                ts = { .tv_sec = 0, .tv_nsec = 200'000'000 };
+                cancelAccept(&accepter);
+                for (auto *coro : _coroutines) {
+                    coro->closeIfWaitingRequest();
+                }
+            }
+
+            if (_coroutines.empty()) {
+                break;
+            }
+
+            if (stopTimer.hasExpired(SHUTDOWN_TIMEOUT)) {
+                tSystemWarn("Shutdown timed out. Aborts {} connections.", _coroutines.size());
+                break;
+            }
+        }
+
+        if (io_uring_sq_ready(&_ring) > 0) [[unlikely]] {
+            submit();  // Retries the requests which could not be submitted
         }
 
         io_uring_cqe *cqe = nullptr;
@@ -192,7 +238,15 @@ void TUringServer::run()
                 continue;
             }
 
-            auto *await = static_cast<TAwaitBase*>(user_data);
+            if (user_data == (void*)UD_ACCEPT_RETRY) [[unlikely]] {
+                if (!_stopped) {
+                    addAccept(_listenSocket, &accepter);
+                }
+                continue;
+            }
+
+            const bool linkTimeout = (uint64_t)user_data & UD_LINK_TIMEOUT_BIT;
+            auto *await = reinterpret_cast<TAwaitBase*>((uint64_t)user_data & ~UD_LINK_TIMEOUT_BIT);
             if (await == &accepter) {
                 // Accepts
                 if (cqe->res >= 0) {
@@ -200,10 +254,14 @@ void TUringServer::run()
                     int fd = cqe->res;
                     setBufferOption(fd);
                     auto *coro = new TUringCoroutine(fd);
+                    _coroutines.insert(coro);
                     coro->start();
+                    if (_stopped) [[unlikely]] {
+                        coro->closeIfWaitingRequest();
+                    }
                     await->clear();  // clear
                 } else {
-                    int err = -cqe->res;
+                    const int err = -cqe->res;
                     switch (err) {
                     case EAGAIN:
                     case ECONNABORTED:
@@ -214,33 +272,35 @@ void TUringServer::run()
                     case EBADF:
                     case ENOTSOCK:
                         tSystemError("Listen socket invalid, terminating.  error: {}", strerror(err));
-                        stop();
-                        break;
+                        Tf::app()->exit(1);  // stop() is called in the main thread
+                        continue;
                     default:
-                        tSystemError("Accept error: {}\n", strerror(err));
-                        stop();
-                        break;
+                        // Temporary error such as EMFILE, accepts again after a while
+                        tSystemError("Accept error: {}", strerror(err));
+                        addAcceptRetryTimer();
+                        continue;
                     }
                 }
 
-                if (!(cqe->flags & IORING_CQE_F_MORE)) {
-                    if (addAccept(_listenSocket, &accepter) < 0) {
-                        tSystemError("addAccept error: {}", strerror(errno));
-                    }
+                if (!(cqe->flags & IORING_CQE_F_MORE) && !_stopped) {
+                    addAccept(_listenSocket, &accepter);
                 }
             } else {
                 tSystemDebug("cqe->res:{}  cqe->flags: {}", cqe->res, cqe->flags);
-                if (cqe->flags != IORING_CQE_F_MORE) [[likely]] {
-                    if (!await->_cqeres && !await->_cqeflags) {
-                        await->_cqeres = cqe->res;
-                        await->_cqeflags = cqe->flags;
-                    }
+                if (linkTimeout) {
+                    await->_timedout = (cqe->res == -ETIME);
+                } else if (!(cqe->flags & IORING_CQE_F_NOTIF)) {
+                    await->_cqeres = cqe->res;
+                }
 
+                // Another CQE follows if IORING_CQE_F_MORE is set, i.e. the notification of zerocopy send
+                if (!(cqe->flags & IORING_CQE_F_MORE)) [[likely]] {
                     if (--await->_sqecounter == 0 && await->_handle && !await->_handle.done()) {
-                        if (await->completed()) {
+                        if (await->_timedout && await->_cqeres == -ECANCELED) {
+                            await->_cqeres = -ETIME;
+                        }
+                        if (await->advance()) {
                             await->_handle.resume();
-                        } else {
-                            await->iterate();
                         }
                     }
                 }
@@ -251,28 +311,117 @@ void TUringServer::run()
 
 void TUringServer::addNotifyEvent()
 {
-    if (_notifyFd <= 0) {
+    if (_notifyFd < 0) {
         tSystemError("nofify fd error  [{}:{}]", __FILE__, __LINE__);
         return;
     }
 
-    io_uring_sqe *sqe = io_uring_get_sqe(&_ring);
+    io_uring_sqe *sqe = getSqe();
     if (!sqe) {
-        tSystemError("io_uring_get_sqe error: {} [{}:{}]", strerror(errno), __FILE__, __LINE__);
         return;
     }
 
     io_uring_prep_poll_multishot(sqe, _notifyFd, POLL_IN);
     io_uring_sqe_set_data(sqe, (void*)UD_NOTIFY);
-    io_uring_submit(&_ring);
+    submit();
+}
+
+
+void TUringServer::addAcceptRetryTimer()
+{
+    static __kernel_timespec ts = { .tv_sec = 0, .tv_nsec = 100'000'000 };  // 100 msecs
+
+    io_uring_sqe *sqe = getSqe();
+    if (!sqe) {
+        return;
+    }
+
+    io_uring_prep_timeout(sqe, &ts, 0, 0);
+    io_uring_sqe_set_data(sqe, (void*)UD_ACCEPT_RETRY);
+    submit();
+}
+
+
+void TUringServer::cancelAccept(TAwaitBase *await)
+{
+    io_uring_sqe *sqe = getSqe();
+    if (!sqe) {
+        return;
+    }
+
+    io_uring_prep_cancel(sqe, await, 0);
+    io_uring_sqe_set_data(sqe, nullptr);  // Ignores the result
+    submit();
+}
+
+//
+// Returns a SQE. Guarantees that 'count' SQEs are available in succession.
+//
+io_uring_sqe *TUringServer::getSqe(uint count) const
+{
+    if (io_uring_sq_space_left(&_ring) < count) [[unlikely]] {
+        submit();
+        if (io_uring_sq_space_left(&_ring) < count) {
+            tSystemError("Submission queue is full  [{}:{}]", __FILE__, __LINE__);
+            return nullptr;
+        }
+    }
+    return io_uring_get_sqe(&_ring);
+}
+
+//
+// Submits the requests. If it fails, the requests remain in the submission queue
+// and are submitted later, so the callers must not treat it as an error of the request.
+//
+int TUringServer::submit() const
+{
+    int res = io_uring_submit(&_ring);
+    if (res < 0) [[unlikely]] {
+        tSystemWarn("io_uring_submit error: {}", strerror(-res));
+    }
+    return 0;
+}
+
+//
+// Links a timeout to the request 'sqe'
+//
+int TUringServer::addLinkTimeout(io_uring_sqe *sqe, int msecs, TAwaitBase *await) const
+{
+    io_uring_sqe *timeout = getSqe();
+    if (!timeout) {
+        return -1;
+    }
+
+    sqe->flags |= IOSQE_IO_LINK;
+    await->_timeout = { .tv_sec = msecs / 1000, .tv_nsec = (msecs % 1000) * 1'000'000 };
+    await->_sqecounter++;
+    io_uring_prep_link_timeout(timeout, &await->_timeout, 0);
+    io_uring_sqe_set_data64(timeout, (uint64_t)await | UD_LINK_TIMEOUT_BIT);
+    return 0;
 }
 
 
 void TUringServer::stop()
 {
-    _stopped = true;
+    if (_stopped.exchange(true)) {
+        return;
+    }
+
     if (isRunning()) {
-        QThread::wait(10000);
+        // Wakes up the event loop
+        int64_t one = 1;
+        if (tf_write(_notifyFd, &one, sizeof(one)) < 0) {
+            tSystemError("write error: {}.  fd:{} [{}:{}]", strerror(errno), _notifyFd, __FILE__, __LINE__);
+        }
+        QThread::wait();  // Finishes in SHUTDOWN_TIMEOUT
+    }
+
+    if (!ThreadPool::globalInstance().stop(1000)) {
+        // The action is using the libraries and the global objects, so they can not be released
+        tSystemError("Action did not finish in time. Exits without cleanup.");
+        Tf::releaseAppLoggers();
+        Tf::releaseSystemLogger();
+        ::_exit(1);
     }
     TStaticReleaseThread::exec();
 }
@@ -294,9 +443,8 @@ bool TUringServer::isAutoReloadingEnabled()
 //
 int TUringServer::addAccept(int fd, TAwaitBase* await) const
 {
-    io_uring_sqe *sqe = io_uring_get_sqe(&_ring);
+    io_uring_sqe *sqe = getSqe();
     if (!sqe) {
-        tSystemError("io_uring_get_sqe error: {} [{}:{}]", strerror(errno), __FILE__, __LINE__);
         return -1;
     }
 
@@ -305,17 +453,16 @@ int TUringServer::addAccept(int fd, TAwaitBase* await) const
         await->clear();
         io_uring_sqe_set_data(sqe, await);
     }
-    return io_uring_submit(&_ring);
+    return submit();
 }
 
 //
-// Prepare a recv request
+// Prepare a recv request. The timeout requires 'await'.
 //
 int TUringServer::addRecv(int fd, void* buf, size_t len, int msecs, TAwaitBase* await) const
 {
-    io_uring_sqe *sqe = io_uring_get_sqe(&_ring);
+    io_uring_sqe *sqe = getSqe(2);
     if (!sqe) {
-        tSystemError("io_uring_get_sqe error: {} [{}:{}]", strerror(errno), __FILE__, __LINE__);
         return -1;
     }
 
@@ -325,39 +472,27 @@ int TUringServer::addRecv(int fd, void* buf, size_t len, int msecs, TAwaitBase* 
         io_uring_sqe_set_data(sqe, await);
     }
 
-    if (msecs > 0) {
-        sqe->flags |= IOSQE_IO_LINK;
-        io_uring_sqe *sqe2 = io_uring_get_sqe(&_ring);
-        if (!sqe2) {
-            tSystemError("io_uring_get_sqe error: {} [{}:{}]", strerror(errno), __FILE__, __LINE__);
-            return -1;
-        }
-        __kernel_timespec ts = { .tv_sec  = msecs / 1000, .tv_nsec = (msecs % 1000) * 1'000'000 };
-        io_uring_prep_link_timeout(sqe2, &ts, 0);
-        if (await) {
-            await->_sqecounter++;
-            io_uring_sqe_set_data(sqe2, await);
-        }
+    if (msecs > 0 && await) {
+        addLinkTimeout(sqe, msecs, await);
     }
-    return io_uring_submit(&_ring);
+    return submit();
 }
 
 //
 // Prepare a send request
 //
-int TUringServer::addSend(int fd, const void* buf, size_t len, TAwaitBase* await) const
+int TUringServer::addSend(int fd, const void* buf, size_t len, int flags, TAwaitBase* await) const
 {
-    io_uring_sqe *sqe = io_uring_get_sqe(&_ring);
+    io_uring_sqe *sqe = getSqe();
     if (!sqe) {
-        tSystemError("io_uring_get_sqe error: {} [{}:{}]", strerror(errno), __FILE__, __LINE__);
         return -1;
     }
-    io_uring_prep_send(sqe, fd, buf, len, 0);
+    io_uring_prep_send(sqe, fd, buf, len, flags);
     if (await) {
         await->clear();
         io_uring_sqe_set_data(sqe, await);
     }
-    return io_uring_submit(&_ring);
+    return submit();
 }
 
 //
@@ -365,9 +500,8 @@ int TUringServer::addSend(int fd, const void* buf, size_t len, TAwaitBase* await
 //
 int TUringServer::addSendZc(int fd, const void* buf, size_t len, TAwaitBase* await) const
 {
-    io_uring_sqe *sqe = io_uring_get_sqe(&_ring);
+    io_uring_sqe *sqe = getSqe();
     if (!sqe) {
-        tSystemError("io_uring_get_sqe error: {} [{}:{}]", strerror(errno), __FILE__, __LINE__);
         return -1;
     }
     io_uring_prep_send_zc(sqe, fd, buf, len, 0, 0);
@@ -375,44 +509,35 @@ int TUringServer::addSendZc(int fd, const void* buf, size_t len, TAwaitBase* awa
         await->clear();
         io_uring_sqe_set_data(sqe, await);
     }
-    return io_uring_submit(&_ring);
+    return submit();
 }
 
 
-int TUringServer::addSendFile(int sd, int fd, int offset, size_t len, int pipefd[2], TAwaitBase* await) const
+//
+// Prepare a splice request. Specify -1 to offin if fdIn is a pipe.
+//
+int TUringServer::addSplice(int fdin, int64_t offin, int fdout, size_t len, uint flags, TAwaitBase *await) const
 {
-    io_uring_sqe *sqe = io_uring_get_sqe(&_ring);
+    io_uring_sqe *sqe = getSqe();
     if (!sqe) {
-        tSystemError("io_uring_get_sqe error: {} [{}:{}]", strerror(errno), __FILE__, __LINE__);
         return -1;
     }
 
-    io_uring_prep_splice(sqe, fd, offset, pipefd[1], -1, len, SPLICE_F_MOVE | SPLICE_F_MORE);
+    io_uring_prep_splice(sqe, fdin, offin, fdout, -1, len, flags);
     if (await) {
         await->clear();
         io_uring_sqe_set_data(sqe, await);
     }
-
-    io_uring_sqe *sqe2 = io_uring_get_sqe(&_ring);
-    if (!sqe2) {
-        tSystemError("io_uring_get_sqe error: {} [{}:{}]", strerror(errno), __FILE__, __LINE__);
-        return -1;
-    }
-
-    io_uring_prep_splice(sqe2, pipefd[0], -1, sd, -1, len, SPLICE_F_MOVE | SPLICE_F_MORE);
-    if (await) {
-        await->_sqecounter++;
-        io_uring_sqe_set_data(sqe2, await);
-    }
-    return io_uring_submit(&_ring);
+    return submit();
 }
 
-
-int TUringServer::addPoll(int sd, unsigned int poll_mask, TAwaitBase *await) const
+//
+// Prepare a poll request. The timeout requires 'await'.
+//
+int TUringServer::addPoll(int sd, uint poll_mask, int msecs, TAwaitBase *await) const
 {
-    io_uring_sqe *sqe = io_uring_get_sqe(&_ring);
+    io_uring_sqe *sqe = getSqe(2);
     if (!sqe) {
-        tSystemError("io_uring_get_sqe error: {} [{}:{}]", strerror(errno), __FILE__, __LINE__);
         return -1;
     }
 
@@ -421,7 +546,11 @@ int TUringServer::addPoll(int sd, unsigned int poll_mask, TAwaitBase *await) con
         await->clear();
         io_uring_sqe_set_data(sqe, await);
     }
-    return io_uring_submit(&_ring);
+
+    if (msecs > 0 && await) {
+        addLinkTimeout(sqe, msecs, await);
+    }
+    return submit();
 }
 
 //
@@ -429,9 +558,8 @@ int TUringServer::addPoll(int sd, unsigned int poll_mask, TAwaitBase *await) con
 //
 int TUringServer::addWrite(int fd, const void* buf, size_t len, TAwaitBase* await) const
 {
-    io_uring_sqe *sqe = io_uring_get_sqe(&_ring);
+    io_uring_sqe *sqe = getSqe();
     if (!sqe) {
-        tSystemError("io_uring_get_sqe error: {} [{}:{}]", strerror(errno), __FILE__, __LINE__);
         return -1;
     }
     io_uring_prep_write(sqe, fd, buf, len, -1);
@@ -439,7 +567,7 @@ int TUringServer::addWrite(int fd, const void* buf, size_t len, TAwaitBase* awai
         await->clear();
         io_uring_sqe_set_data(sqe, await);
     }
-    return io_uring_submit(&_ring);
+    return submit();
 }
 
 //

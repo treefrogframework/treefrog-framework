@@ -1,6 +1,7 @@
 #pragma once
 #include "turingserver.h"
 #include "tfcore.h"
+#include <chrono>
 #include <coroutine>
 #include <functional>
 #include <optional>
@@ -22,8 +23,29 @@ public:
 
     void setMaxThreadCount(size_t count)
     {
-        _maxCount = std::max(_maxCount, count);
+        _maxCount = std::max(count, (size_t)1);
         _workers.reserve(_maxCount);
+    }
+
+    // Stops the workers. The tasks in the queue are discarded. Returns false if
+    // a running task did not finish in time.
+    bool stop(int msecs)
+    {
+        {
+            std::lock_guard locker {_mutexTasks};
+            _stopping = true;
+        }
+        _queueTaskCount.release(_workers.size());
+
+        const auto limit = std::chrono::steady_clock::now() + std::chrono::milliseconds(msecs);
+        while (_runningCount > 0) {
+            if (std::chrono::steady_clock::now() >= limit) {
+                return false;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        _workers.clear();  // Joins
+        return true;
     }
 
     static ThreadPool &globalInstance()
@@ -37,8 +59,6 @@ public:
         if (_stopping.load(std::memory_order_relaxed)) {
             return;
         }
-
-        _capacityCount.acquire();  // Waits until the queue has free space
 
         std::lock_guard locker {_mutexTasks};  // Locks mutex
 
@@ -54,6 +74,11 @@ public:
                     while (!_stopping.load(std::memory_order_relaxed)) {
                         _mutexTasks.lock();
 
+                        if (_stopping.load(std::memory_order_relaxed)) {
+                            _mutexTasks.unlock();
+                            break;
+                        }
+
                         if (_tasks.empty()) {
                             _idleCount++;
                             _mutexTasks.unlock();
@@ -63,13 +88,14 @@ public:
                         } else {
                             task = std::move(_tasks.front());
                             _tasks.pop();
-                            _capacityCount.release();  // Notify that space has become available in queue
+                            _runningCount++;
                         }
 
                         _mutexTasks.unlock();
 
                         // Executes
                         task();
+                        _runningCount--;
                     }
                 });
             } catch (...) {
@@ -89,12 +115,12 @@ private:
 
 private:
     size_t _maxCount {4};
-    std::vector<std::jthread> _workers {4};
-    std::queue<std::function<void()>> _tasks;
+    std::vector<std::jthread> _workers;
+    std::queue<std::function<void()>> _tasks;  // A connection has one task at most
     std::mutex _mutexTasks;
     std::counting_semaphore<INT_MAX> _queueTaskCount {0};  // Queue task count
-    std::counting_semaphore<256> _capacityCount {256};  // Queue capacity count (max:256)
     std::atomic<size_t> _idleCount {0};
+    std::atomic<int> _runningCount {0};
     std::atomic<bool> _stopping {false};
 };
 
