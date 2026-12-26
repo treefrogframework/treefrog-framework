@@ -9,6 +9,36 @@
 #include <vector>
 #include <queue>
 #include <exception>
+#include <mutex>
+#include <cerrno>
+#include <semaphore.h>
+
+
+// Semaphore that wakes only one waiting thread per release. The release() of
+// std::counting_semaphore in libstdc++ wakes all the waiting threads.
+class TPosixSemaphore {
+public:
+    TPosixSemaphore() { sem_init(&_sem, 0, 0); }
+    ~TPosixSemaphore() { sem_destroy(&_sem); }
+
+    void acquire()
+    {
+        while (sem_wait(&_sem) < 0 && errno == EINTR) { }
+    }
+
+    void release(size_t count = 1)
+    {
+        for (size_t i = 0; i < count; i++) {
+            sem_post(&_sem);
+        }
+    }
+
+private:
+    sem_t _sem;
+
+    T_DISABLE_COPY(TPosixSemaphore)
+    T_DISABLE_MOVE(TPosixSemaphore)
+};
 
 
 class ThreadPool
@@ -60,10 +90,9 @@ public:
             return;
         }
 
-        std::lock_guard locker {_mutexTasks};  // Locks mutex
+        std::unique_lock locker {_mutexTasks};  // Locks mutex
 
         _tasks.push(std::move(func));
-        _queueTaskCount.release();  // Increments and notify when a task is added
 
         if (_tasks.size() > _idleCount && _workers.size() < _maxCount) {
             try {
@@ -101,9 +130,12 @@ public:
             } catch (...) {
                 tSystemError("Thread create error  [{}:{}]", __FILE__, __LINE__);
                 Tf::fatal("Thread create error  [{}:{}]", __FILE__, __LINE__);
-                return;
             }
         }
+
+        // Notifies after unlocking, otherwise the woken thread waits for the mutex again
+        locker.unlock();
+        _queueTaskCount.release();
     }
 
 private:
@@ -118,7 +150,7 @@ private:
     std::vector<std::jthread> _workers;
     std::queue<std::function<void()>> _tasks;  // A connection has one task at most
     std::mutex _mutexTasks;
-    std::counting_semaphore<INT_MAX> _queueTaskCount {0};  // Queue task count
+    TPosixSemaphore _queueTaskCount;  // Queue task count
     std::atomic<size_t> _idleCount {0};
     std::atomic<int> _runningCount {0};
     std::atomic<bool> _stopping {false};

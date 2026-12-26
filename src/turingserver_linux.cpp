@@ -26,6 +26,7 @@
 constexpr int SEND_BUF_SIZE = 128 * 1024;
 constexpr int RECV_BUF_SIZE = 128 * 1024;
 constexpr int SHUTDOWN_TIMEOUT = 10 * 1000;  // msecs
+constexpr int MAX_ACCEPTS_AT_ONCE = 128;
 constexpr uint64_t UD_NOTIFY = 0xFF00000000000000ULL;
 constexpr uint64_t UD_ACCEPT_RETRY = 0xFE00000000000000ULL;
 constexpr uint64_t UD_LINK_TIMEOUT_BIT = 1;  // Added to the address of TAwaitBase
@@ -52,6 +53,15 @@ static void setDefferAcceptOption(int fd)
     res = setsockopt(fd, IPPROTO_TCP, TCP_DEFER_ACCEPT, (char *)&flag, sizeof(flag));
     if (res < 0) {
         tSystemWarn("setsockopt error [TCP_DEFER_ACCEPT] fd:{}", fd);
+    }
+}
+
+
+static void setNonBlocking(int fd)
+{
+    int flags = ::fcntl(fd, F_GETFL);
+    if (flags < 0 || ::fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0) {
+        tSystemWarn("fcntl error [O_NONBLOCK] fd:{}", fd);
     }
 }
 
@@ -146,6 +156,7 @@ bool TUringServer::start(bool debugMode)
 void TUringServer::run()
 {
     setDefferAcceptOption(_listenSocket);
+    setNonBlocking(_listenSocket);  // for tf_accept4()
 
     // Must be added in this thread, because the kernel completes a request in the thread
     // which submitted it. Otherwise the main thread is interrupted by every notification.
@@ -182,6 +193,7 @@ void TUringServer::run()
                 stopTimer.start();
                 ts = { .tv_sec = 0, .tv_nsec = 200'000'000 };
                 cancelAccept(&accepter);
+                submit();  // The loop may end without waiting
                 for (auto *coroutine : _coroutines) {
                     coroutine->closeIfWaitingRequest();
                 }
@@ -197,16 +209,14 @@ void TUringServer::run()
             }
         }
 
-        if (io_uring_sq_ready(&_ring) > 0) [[unlikely]] {
-            submit();  // Retries the requests which could not be submitted
-        }
-
+        // Submits all the requests added so far and waits for completions by one system call.
+        // If the submission fails, the requests remain in the queue and are submitted next time.
         io_uring_cqe *cqe = nullptr;
-        int res = io_uring_wait_cqe_timeout(&_ring, &cqe, &ts);
-        Tf::ScopeExitFunction seen([&]{ if (cqe) io_uring_cqe_seen(&_ring, cqe); });
+        int res = io_uring_submit_and_wait_timeout(&_ring, &cqe, 1, &ts, nullptr);
 
-        if (res < 0 || !cqe) [[unlikely]] {
-            if (res == -EINTR || res == -EAGAIN) {
+        if (!io_uring_cq_ready(&_ring)) [[unlikely]] {
+            // Returns the number of the submitted requests if timed out after submitting
+            if (res >= 0 || res == -EINTR) {
                 continue;
             }
 
@@ -218,84 +228,116 @@ void TUringServer::run()
                 continue;
             }
 
-            tSystemError("io_uring_wait_cqe error: {}", strerror(-res));
+            if (res == -EAGAIN || res == -EBUSY) {
+                // Out of resources temporarily
+                tSystemWarn("io_uring_submit_and_wait error: {}", strerror(-res));
+                Tf::msleep(1);
+                continue;
+            }
+
+            tSystemError("io_uring_submit_and_wait error: {}", strerror(-res));
             break;
         }
 
-        void *user_data = io_uring_cqe_get_data(cqe);
-        if (user_data) [[likely]] {
-            if (user_data == (void*)UD_NOTIFY) [[unlikely]] {
-                if (!(cqe->flags & IORING_CQE_F_MORE)) {
-                    addNotifyEvent();
+        // Handles all the completions which have arrived
+        uint head;
+        uint count = 0;
+        io_uring_for_each_cqe(&_ring, head, cqe) {
+            count++;
+            handleCqe(cqe, &accepter);
+        }
+        io_uring_cq_advance(&_ring, count);
+    }
+}
+
+
+void TUringServer::handleCqe(const io_uring_cqe *cqe, TAwaitBase *accepter)
+{
+    void *user_data = io_uring_cqe_get_data(cqe);
+    if (!user_data) [[unlikely]] {
+        return;
+    }
+
+    if (user_data == (void*)UD_NOTIFY) [[unlikely]] {
+        if (!(cqe->flags & IORING_CQE_F_MORE)) {
+            addNotifyEvent();
+        }
+        return;
+    }
+
+    if (user_data == (void*)UD_ACCEPT_RETRY) [[unlikely]] {
+        if (!_stopped) {
+            addAccept(_listenSocket, accepter);
+        }
+        return;
+    }
+
+    const bool linkTimeout = (uint64_t)user_data & UD_LINK_TIMEOUT_BIT;
+    auto *await = reinterpret_cast<TAwaitBase*>((uint64_t)user_data & ~UD_LINK_TIMEOUT_BIT);
+    if (await == accepter) {
+        // Accepts
+        if (cqe->res >= 0) {
+            // Starts coroutine
+            int fd = cqe->res;
+            int count = 0;
+            do {
+                setBufferOption(fd);
+                TUringCoroutine::start(fd);
+                if (_stopped || ++count >= MAX_ACCEPTS_AT_ONCE) {
+                    break;
                 }
-                continue;
+                // Accepts the other waiting connections too, because the next completion of accept
+                // is handled after all the other completions. An error is handled by addAccept().
+                fd = tf_accept4(_listenSocket, nullptr, nullptr, (SOCK_CLOEXEC | SOCK_NONBLOCK));
+            } while (fd >= 0);
+            await->clear();  // clear
+        } else {
+            const int err = -cqe->res;
+            switch (err) {
+            case EAGAIN:
+            case ECONNABORTED:
+            case ECANCELED:
+                // ignore
+                break;
+            case EINVAL:
+            case EBADF:
+            case ENOTSOCK:
+                tSystemError("Listen socket invalid, terminating.  error: {}", strerror(err));
+                Tf::app()->exit(1);  // stop() is called in the main thread
+                return;
+            default:
+                // Temporary error such as EMFILE, accepts again after a while
+                tSystemError("Accept error: {}", strerror(err));
+                addAcceptRetryTimer();
+                return;
             }
+        }
 
-            if (user_data == (void*)UD_ACCEPT_RETRY) [[unlikely]] {
-                if (!_stopped) {
-                    addAccept(_listenSocket, &accepter);
-                }
-                continue;
-            }
+        if (!(cqe->flags & IORING_CQE_F_MORE) && !_stopped) {
+            addAccept(_listenSocket, accepter);
+        }
+    } else {
+        tSystemDebug("cqe->res:{}  cqe->flags: {}", cqe->res, cqe->flags);
+        if (linkTimeout) {
+            await->_timedout = (cqe->res == -ETIME);
+        } else if (!(cqe->flags & IORING_CQE_F_NOTIF)) {
+            await->_cqeres = cqe->res;
+        }
 
-            const bool linkTimeout = (uint64_t)user_data & UD_LINK_TIMEOUT_BIT;
-            auto *await = reinterpret_cast<TAwaitBase*>((uint64_t)user_data & ~UD_LINK_TIMEOUT_BIT);
-            if (await == &accepter) {
-                // Accepts
-                if (cqe->res >= 0) {
-                    // Starts coroutine
-                    int fd = cqe->res;
-                    setBufferOption(fd);
-                    TUringCoroutine::start(fd);
-                    await->clear();  // clear
-                } else {
-                    const int err = -cqe->res;
-                    switch (err) {
-                    case EAGAIN:
-                    case ECONNABORTED:
-                    case ECANCELED:
-                        // ignore
-                        break;
-                    case EINVAL:
-                    case EBADF:
-                    case ENOTSOCK:
-                        tSystemError("Listen socket invalid, terminating.  error: {}", strerror(err));
-                        Tf::app()->exit(1);  // stop() is called in the main thread
-                        continue;
-                    default:
-                        // Temporary error such as EMFILE, accepts again after a while
-                        tSystemError("Accept error: {}", strerror(err));
-                        addAcceptRetryTimer();
-                        continue;
-                    }
+        // Another CQE follows if IORING_CQE_F_MORE is set, i.e. the notification of zerocopy send
+        if (!(cqe->flags & IORING_CQE_F_MORE)) [[likely]] {
+            if (--await->_sqecounter == 0 && await->_handle && !await->_handle.done()) {
+                if (await->_timedout && await->_cqeres == -ECANCELED) {
+                    await->_cqeres = -ETIME;
                 }
-
-                if (!(cqe->flags & IORING_CQE_F_MORE) && !_stopped) {
-                    addAccept(_listenSocket, &accepter);
-                }
-            } else {
-                tSystemDebug("cqe->res:{}  cqe->flags: {}", cqe->res, cqe->flags);
-                if (linkTimeout) {
-                    await->_timedout = (cqe->res == -ETIME);
-                } else if (!(cqe->flags & IORING_CQE_F_NOTIF)) {
-                    await->_cqeres = cqe->res;
-                }
-
-                // Another CQE follows if IORING_CQE_F_MORE is set, i.e. the notification of zerocopy send
-                if (!(cqe->flags & IORING_CQE_F_MORE)) [[likely]] {
-                    if (--await->_sqecounter == 0 && await->_handle && !await->_handle.done()) {
-                        if (await->_timedout && await->_cqeres == -ECANCELED) {
-                            await->_cqeres = -ETIME;
-                        }
-                        if (await->advance()) {
-                            await->_handle.resume();
-                        }
-                    }
+                if (await->advance()) {
+                    await->_handle.resume();
                 }
             }
         }
     }
 }
+
 
 void TUringServer::addNotifyEvent()
 {
@@ -311,7 +353,6 @@ void TUringServer::addNotifyEvent()
 
     io_uring_prep_poll_multishot(sqe, _notifyFd, POLL_IN);
     io_uring_sqe_set_data(sqe, (void*)UD_NOTIFY);
-    submit();
 }
 
 
@@ -326,7 +367,6 @@ void TUringServer::addAcceptRetryTimer()
 
     io_uring_prep_timeout(sqe, &ts, 0, 0);
     io_uring_sqe_set_data(sqe, (void*)UD_ACCEPT_RETRY);
-    submit();
 }
 
 
@@ -339,7 +379,6 @@ void TUringServer::cancelAccept(TAwaitBase *await)
 
     io_uring_prep_cancel(sqe, await, 0);
     io_uring_sqe_set_data(sqe, nullptr);  // Ignores the result
-    submit();
 }
 
 //
@@ -358,16 +397,15 @@ io_uring_sqe *TUringServer::getSqe(uint count) const
 }
 
 //
-// Submits the requests. If it fails, the requests remain in the submission queue
-// and are submitted later, so the callers must not treat it as an error of the request.
+// Submits the requests immediately. Usually not needed, because the event loop submits
+// them. If it fails, they remain in the submission queue and are submitted later.
 //
-int TUringServer::submit() const
+void TUringServer::submit() const
 {
     int res = io_uring_submit(&_ring);
     if (res < 0) [[unlikely]] {
         tSystemWarn("io_uring_submit error: {}", strerror(-res));
     }
-    return 0;
 }
 
 //
@@ -441,7 +479,7 @@ int TUringServer::addAccept(int fd, TAwaitBase* await) const
         await->clear();
         io_uring_sqe_set_data(sqe, await);
     }
-    return submit();
+    return 0;
 }
 
 //
@@ -463,7 +501,7 @@ int TUringServer::addRecv(int fd, void* buf, size_t len, int msecs, TAwaitBase* 
     if (msecs > 0 && await) {
         addLinkTimeout(sqe, msecs, await);
     }
-    return submit();
+    return 0;
 }
 
 //
@@ -480,7 +518,7 @@ int TUringServer::addSend(int fd, const void* buf, size_t len, int flags, TAwait
         await->clear();
         io_uring_sqe_set_data(sqe, await);
     }
-    return submit();
+    return 0;
 }
 
 //
@@ -497,7 +535,7 @@ int TUringServer::addSendZc(int fd, const void* buf, size_t len, TAwaitBase* awa
         await->clear();
         io_uring_sqe_set_data(sqe, await);
     }
-    return submit();
+    return 0;
 }
 
 
@@ -516,7 +554,7 @@ int TUringServer::addSplice(int fdin, int64_t offin, int fdout, size_t len, uint
         await->clear();
         io_uring_sqe_set_data(sqe, await);
     }
-    return submit();
+    return 0;
 }
 
 //
@@ -538,7 +576,7 @@ int TUringServer::addPoll(int sd, uint poll_mask, int msecs, TAwaitBase *await) 
     if (msecs > 0 && await) {
         addLinkTimeout(sqe, msecs, await);
     }
-    return submit();
+    return 0;
 }
 
 //
@@ -555,7 +593,7 @@ int TUringServer::addWrite(int fd, const void* buf, size_t len, TAwaitBase* awai
         await->clear();
         io_uring_sqe_set_data(sqe, await);
     }
-    return submit();
+    return 0;
 }
 
 //

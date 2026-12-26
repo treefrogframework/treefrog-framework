@@ -77,8 +77,10 @@ public:
     bool isStopping() const { return _stopped; }
     static TUringServer *instance(int listeningSocket = 0);
 
-    // The following functions return a negative value only if the request was not
-    // added. Otherwise its CQE always arrives, so 'await' must be alive until then.
+    // The following functions only add a request, which the event loop submits later.
+    // Must be called in the event loop thread. They return a negative value only if the
+    // request was not added. Otherwise its CQE always arrives, so 'await' and the data
+    // must be alive until then.
     int addAccept(int sd, TAwaitBase *await = nullptr) const;
     int addRecv(int sd, void *buf, size_t len, int msecs = 0, TAwaitBase *await = nullptr) const;
     int addSend(int sd, const void* buf, size_t len, int flags = 0, TAwaitBase *await = nullptr) const;
@@ -97,7 +99,8 @@ protected:
 private:
     io_uring_sqe *getSqe(uint count = 1) const;
     int addLinkTimeout(io_uring_sqe *sqe, int msecs, TAwaitBase *await) const;
-    int submit() const;
+    void submit() const;
+    void handleCqe(const io_uring_cqe *cqe, TAwaitBase *accepter);
 
     mutable io_uring _ring {};
     bool _ringInitialized {false};

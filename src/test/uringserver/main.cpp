@@ -9,6 +9,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <arpa/inet.h>
+#include <netinet/tcp.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
 #include <atomic>
@@ -16,6 +17,7 @@
 #include <vector>
 
 static int serverPort = 0;
+static int listenSocket = 0;
 static std::atomic<bool> flushFinished {false};
 static const QString RemoveFile = QDir::tempPath() + "/tf_uringserver_autoremove";
 
@@ -230,6 +232,8 @@ private slots:
     void staticFileLatency();
     void slowReceiver();
     void concurrent();
+    void listenBacklog();
+    void connectionBurst();
     void autoRemove();
     void requestBody_data();
     void requestBody();
@@ -412,6 +416,40 @@ void TestUringServer::concurrent()
         }
     }
     QCOMPARE(errors.load(), 0);
+}
+
+
+// The default of QTcpServer is 50, too small for a burst of connections
+void TestUringServer::listenBacklog()
+{
+    QFile file("/proc/sys/net/core/somaxconn");
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const int somaxconn = file.readAll().trimmed().toInt();
+
+    tcp_info info {};
+    socklen_t len = sizeof(info);
+    QCOMPARE(getsockopt(listenSocket, IPPROTO_TCP, TCP_INFO, &info, &len), 0);
+    QCOMPARE((int)info.tcpi_sacked, std::min(somaxconn, SOMAXCONN));  // backlog if listening
+}
+
+
+// More connections at a time than the server accepts at once
+void TestUringServer::connectionBurst()
+{
+    std::vector<std::unique_ptr<Client>> clients;
+    for (int i = 0; i < 300; i++) {
+        clients.push_back(std::make_unique<Client>());
+        QVERIFY(clients.back()->isOpen());
+    }
+
+    for (int n = 0; n < 3; n++) {
+        for (int i = 0; i < (int)clients.size(); i++) {
+            clients[i]->send("GET /test/echo?s=" + QByteArray::number(i * 10 + n) + " HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        }
+        for (int i = 0; i < (int)clients.size(); i++) {
+            QCOMPARE(clients[i]->receive().body, "[" + QByteArray::number(i * 10 + n) + "]");
+        }
+    }
 }
 
 
@@ -732,6 +770,7 @@ int main(int argc, char *argv[])
     app.setDatabaseEnvironment("test");
 
     int sd = TApplicationServerBase::nativeListen(QHostAddress::LocalHost, 0);
+    listenSocket = sd;
     sockaddr_in addr {};
     socklen_t len = sizeof(addr);
     if (sd <= 0 || ::getsockname(sd, (sockaddr *)&addr, &len) < 0) {
