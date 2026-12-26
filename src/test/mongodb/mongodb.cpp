@@ -7,6 +7,7 @@
 #include <TMongoQuery>
 #include <QDateTime>
 #include <QSet>
+#include <QTcpServer>
 #include <QTcpSocket>
 #include <atomic>
 #include <memory>
@@ -156,6 +157,8 @@ private slots:
     void removeById();
     void driver();
     void driverPort();
+    void driverUserName_data();
+    void driverUserName();
 
     // TMongoObject, TMongoODMapper
     void collectionName();
@@ -172,11 +175,13 @@ private slots:
     void mapperCriteria();
     void mapperArrayCriteria();
     void mapperLogicalCriteria();
+    void mapperNotCriteria();
     void mapperSameProperty();
     void mapperSortLimit();
     void mapperCount();
     void mapperUpdateAll();
     void mapperRemoveAll();
+    void mapperRemoveAllNot();
     void concurrentAccess();
 
 private:
@@ -870,6 +875,31 @@ void TestMongodb::driverPort()
     }
 }
 
+
+void TestMongodb::driverUserName_data()
+{
+    QTest::addColumn<QString>("user");
+    QTest::addColumn<QString>("password");
+
+    QTest::newRow("no user") << "" << "";
+    QTest::newRow("user") << "user" << "";
+    QTest::newRow("user and password") << "user" << "password";
+}
+
+
+void TestMongodb::driverUserName()
+{
+    QFETCH(QString, user);
+    QFETCH(QString, password);
+
+    // Checks if the driver connects to the specified host
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    TMongoDriver driver;
+    driver.open("treefrog_test", user, password, "127.0.0.1", server.serverPort(), "connectTimeoutMS=300&serverSelectionTimeoutMS=300");
+    QVERIFY(server.waitForNewConnection(1000));
+}
+
 ///---------------------------------------------------
 
 void TestMongodb::collectionName()
@@ -1152,6 +1182,32 @@ void TestMongodb::mapperLogicalCriteria()
 }
 
 
+void TestMongodb::mapperNotCriteria()
+{
+    createBlogs();
+    const TCriteria title(BlogObject::Title, "b");
+    const TCriteria large(BlogObject::Point, TMongo::GreaterEqual, 4);
+    const TCriteria small(BlogObject::Point, TMongo::LessEqual, 2);
+
+    QCOMPARE(findTitles(!title), QStringList({"a", "c", "d", "e"}));
+    QCOMPARE(findTitles(!large), QStringList({"a", "b", "c"}));
+    QCOMPARE(findTitles(!!large), QStringList({"d", "e"}));
+    QCOMPARE(findTitles(!TCriteria(BlogObject::Tags, TMongo::Size, 0)), QStringList({"b", "c", "d", "e"}));
+
+    // Combined criteria
+    QCOMPARE(findTitles(!(title && small)), QStringList({"a", "c", "d", "e"}));
+    QCOMPARE(findTitles(!(small && title)), QStringList({"a", "c", "d", "e"}));
+    QCOMPARE(findTitles(!(title || large)), QStringList({"a", "c"}));
+    QCOMPARE(findTitles(!title && small), QStringList({"a"}));
+    QCOMPARE(findTitles(small && !title), QStringList({"a"}));
+    QCOMPARE(findTitles(!small && !large), QStringList({"c"}));
+    QCOMPARE(findTitles(!small || title), QStringList({"b", "c", "d", "e"}));
+
+    TMongoODMapper<BlogObject> mapper;
+    QCOMPARE(mapper.findCount(!title), 4);
+}
+
+
 void TestMongodb::mapperSameProperty()
 {
     // Two conditions for a property
@@ -1229,6 +1285,16 @@ void TestMongodb::mapperRemoveAll()
     QCOMPARE(mapper.findCount(), 3);
     QCOMPARE(mapper.removeAll(), 3);
     QCOMPARE(mapper.findCount(), 0);
+}
+
+
+void TestMongodb::mapperRemoveAllNot()
+{
+    // Removes all but 'b'
+    createBlogs();
+    TMongoODMapper<BlogObject> mapper;
+    QCOMPARE(mapper.removeAll(!TCriteria(BlogObject::Title, "b")), 4);
+    QCOMPARE(findTitles(TCriteria()), QStringList({"b"}));
 }
 
 

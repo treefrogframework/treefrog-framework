@@ -1,5 +1,6 @@
 #include <TfTest/TfTest>
 #include <TMemcached>
+#include <TMemcachedDriver>
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <atomic>
@@ -107,6 +108,7 @@ private slots:
     void decrLength();
     void flushAll();
     void reconnect();
+    void connectToUnknownHost();
     void concurrentAccess();
 };
 
@@ -1202,6 +1204,15 @@ void TestMemcached::reconnect()
     QCOMPARE(memcached.get(key), QByteArray("value"));
     QVERIFY(timer.elapsed() < 3000);  // no command waits for the timeout
     QVERIFY(memcached.remove(key));
+}
+
+
+void TestMemcached::connectToUnknownHost()
+{
+    // Must not connect to the server on this machine
+    TMemcachedDriver driver;
+    QVERIFY(!driver.open("", "", "", "unknown-host.invalid", 0, ""));
+    QVERIFY(!driver.isOpen());
 }
 
 

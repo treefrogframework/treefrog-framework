@@ -1,7 +1,10 @@
 #include "ttcpsocket.h"
 #include "tepollsocket.h"
 #include "tsystemglobal.h"
+#include <QElapsedTimer>
+#include <QHostInfo>
 #include <TWebApplication>
+#include <algorithm>
 
 namespace {
 
@@ -34,6 +37,7 @@ int TTcpSocket::socketDescriptor() const
 
 bool TTcpSocket::setSocketOption(int level, int optname, int val)
 {
+    _options.append({level, optname, val});  // For the sockets created later
     return _esocket->setSocketOption(level, optname, val);
 }
 
@@ -45,8 +49,47 @@ void TTcpSocket::connectToHost(const QString &hostName, uint16_t port)
         return;
     }
 
-    _esocket->setAutoDelete(false);
-    _esocket->connectToHost(QHostAddress(hostName), port);
+    QHostAddress address;
+    if (address.setAddress(hostName)) {
+        _addresses = {address};
+    } else {
+        // Resolves the name, IPv4 addresses first
+        const QHostInfo info = QHostInfo::fromName(hostName);
+        _addresses = info.addresses();
+        std::stable_partition(_addresses.begin(), _addresses.end(), [](const QHostAddress &addr) {
+            return addr.protocol() == QAbstractSocket::IPv4Protocol;
+        });
+
+        if (_addresses.isEmpty()) {
+            tSystemError("Host not found: {}  {}", hostName, info.errorString());
+            return;
+        }
+    }
+
+    _port = port;
+    connectToNextAddress();
+}
+
+// Starts connecting to the next address, skipping the ones failed immediately
+void TTcpSocket::connectToNextAddress()
+{
+    do {
+        const QHostAddress address = _addresses.takeFirst();
+        const bool ipv6 = (address.protocol() == QAbstractSocket::IPv6Protocol);
+
+        if (_connecting || ipv6) {
+            // The socket is unusable for the address
+            delete _esocket;
+            _esocket = new TEpollSocket(usesEpoll(), (ipv6 ? AF_INET6 : AF_INET));
+            for (auto &opt : _options) {
+                _esocket->setSocketOption(opt.level, opt.name, opt.value);
+            }
+        }
+
+        _connecting = true;
+        _esocket->setAutoDelete(false);
+        _esocket->connectToHost(address, _port);
+    } while (state() == Tf::SocketState::Unconnected && !_addresses.isEmpty());
 }
 
 
@@ -63,11 +106,22 @@ bool TTcpSocket::waitForConnected(int msecs)
         return false;
     }
 
-    if (state() == Tf::SocketState::Connected) {
-        return true;
-    }
+    QElapsedTimer elapsed;
+    elapsed.start();
 
-    return waitUntil((bool (TEpollSocket::*)())&TEpollSocket::isConnected, msecs);
+    while (state() != Tf::SocketState::Connected) {
+        // Shares the rest of the time among the addresses
+        const int ms = std::max(msecs - (int)elapsed.elapsed(), 0) / (_addresses.count() + 1);
+        if (state() == Tf::SocketState::Connecting && waitUntil((bool (TEpollSocket::*)())&TEpollSocket::isConnected, ms)) {
+            break;
+        }
+
+        if (_addresses.isEmpty()) {
+            return false;
+        }
+        connectToNextAddress();
+    }
+    return true;
 }
 
 

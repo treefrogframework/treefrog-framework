@@ -323,7 +323,13 @@ const TCriteria TCriteria::operator||(const TCriteria &criteria) const
 */
 const TCriteria TCriteria::operator!() const
 {
-    TCriteria cri(*this);
+    if (isEmpty()) {
+        return *this;
+    }
+
+    // Holds the whole of this criteria, which may be combined or negated
+    TCriteria cri;
+    cri.cri1 = QVariant::fromValue(*this);
     cri.logiOp = Not;
     return cri;
 }

@@ -3,7 +3,7 @@ CONFIG  += testcase
 SUBDIRS  = htmlescape httpheader htmlparser
 SUBDIRS += mailmessage multipartformdata  smtpmailer viewhelper paginator
 SUBDIRS += fieldnametovariablename rand urlrouter urlrouter2
-SUBDIRS += buildtest stack queue forlist
+SUBDIRS += buildtest stack queue forlist criteria
 SUBDIRS += jscontext compression sqlitedb url malloc
 SUBDIRS += sharedmemory sharedmemoryhash sharedmemorymutex
 unix {

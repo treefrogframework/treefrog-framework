@@ -144,8 +144,8 @@ QByteArray TRedisDriver::parseBulkString(bool *ok)
                 str = (len > 0) ? _buffer.mid(_pos, len) : QByteArray("");  // empty string, not null
                 _pos += 2 + len;
             } else {
-                *ok = false;
-                tSystemWarn("Invalid length: {}  [{}:{}]", len, __FILE__, __LINE__);
+                *ok = false;  // Not received yet
+                tSystemDebug("Bulk string not fully received yet: {}/{} bytes", (qint64)_buffer.length() - _pos, len + 2);
             }
         }
     }

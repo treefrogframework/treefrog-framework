@@ -98,6 +98,7 @@ private slots:
     void commandError();
     void flushDb();
     void reconnect();
+    void connectToUnknownHost();
     void concurrentAccess();
 };
 
@@ -987,6 +988,15 @@ void TestRedis::reconnect()
     QCOMPARE(redis.get(key), QByteArray("value"));
     QVERIFY(timer.elapsed() < 3000);  // no command waits for the timeout
     QVERIFY(redis.del(key));
+}
+
+
+void TestRedis::connectToUnknownHost()
+{
+    // Must not connect to the server on this machine
+    TRedisDriver driver;
+    QVERIFY(!driver.open("", "", "", "unknown-host.invalid", 0, ""));
+    QVERIFY(!driver.isOpen());
 }
 
 

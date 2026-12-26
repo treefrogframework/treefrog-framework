@@ -36,6 +36,7 @@ bool TMemcachedDriver::open(const QString &, const QString &, const QString &, c
     _port = (port == 0) ? DEFAULT_PORT : port;
     tSystemDebug("memcached open host:{}  port:{}", _host, _port);
 
+    delete _client;  // Disconnected one
     _client = new TTcpSocket;
     _client->setSocketOption(IPPROTO_TCP, TCP_NODELAY, 1);
     _client->connectToHost(_host, _port);

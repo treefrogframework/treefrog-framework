@@ -370,7 +370,9 @@ inline QString TCriteriaConverter<T>::concat(const QString &s1, TCriteria::Logic
         break;
 
     case TCriteria::Not:
-        string = QLatin1String("(NOT ") + s1 + QLatin1Char(')');
+        if (!s1.isEmpty()) {
+            string = QLatin1String("(NOT (") + s1 + QLatin1String("))");
+        }
         break;
 
     default:

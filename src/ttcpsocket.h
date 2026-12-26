@@ -1,4 +1,6 @@
 #pragma once
+#include <QHostAddress>
+#include <QList>
 #include <QString>
 #include <TGlobal>
 
@@ -28,5 +30,17 @@ protected:
     bool waitUntil(bool (TEpollSocket::*method)(), int msecs);
 
 private:
+    struct SocketOption {
+        int level {0};
+        int name {0};
+        int value {0};
+    };
+
+    void connectToNextAddress();
+
     TEpollSocket *_esocket {nullptr};
+    QList<SocketOption> _options;
+    QList<QHostAddress> _addresses;  // Not tried to connect yet
+    uint16_t _port {0};
+    bool _connecting {false};  // True if the socket has been used to connect
 };

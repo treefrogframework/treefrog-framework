@@ -45,8 +45,8 @@ bool TMongoDriver::open(const QString &db, const QString &user, const QString &p
         if (!password.isEmpty()) {
             uri += ':';
             uri += password;
-            uri += '@';
         }
+        uri += '@';
     }
     uri += (host.isEmpty()) ? QStringLiteral("127.0.0.1") : host;
     // Not appended if the host has a port, a scheme or multiple hosts

@@ -150,7 +150,15 @@ int TMultiplexingServer::processEvents(int maxMilliSeconds)
         } else {
             if (TEpoll::instance()->canSend()) {
                 if (sock->state() == Tf::SocketState::Connecting) {
-                    sock->_state = Tf::SocketState::Connected;
+                    int err = 0;
+                    socklen_t len = sizeof(err);
+                    if (getsockopt(cltfd, SOL_SOCKET, SO_ERROR, &err, &len) < 0 || err) {
+                        tSystemError("Failed connect : sd:{}  errno:{}", cltfd, err);
+                        TEpoll::instance()->deletePoll(sock);
+                        sock->close();
+                    } else {
+                        sock->_state = Tf::SocketState::Connected;
+                    }
                     continue;
                 }
 

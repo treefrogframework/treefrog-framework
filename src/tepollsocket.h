@@ -5,6 +5,7 @@
 #include <QHostAddress>
 #include <QMutex>
 #include <QQueue>
+#include <sys/socket.h>
 
 class TSendBuffer;
 class THttpHeader;
@@ -17,7 +18,7 @@ class QFileInfo;
 
 class T_CORE_EXPORT TEpollSocket {
 public:
-    explicit TEpollSocket(bool registering = true);
+    explicit TEpollSocket(bool registering = true, int family = AF_INET);
     TEpollSocket(int socketDescriptor, Tf::SocketState state, const QHostAddress &peerAddress);
     virtual ~TEpollSocket();
 

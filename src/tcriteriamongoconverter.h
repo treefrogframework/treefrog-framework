@@ -174,11 +174,19 @@ inline QString TCriteriaMongoConverter<T>::propertyName(int property)
 template <class T>
 inline QVariantMap TCriteriaMongoConverter<T>::join(const QVariantMap &v1, TCriteria::LogicalOperator op, const QVariantMap &v2)
 {
+    QVariantMap ret;
+
+    if (op == TCriteria::Not) {
+        if (!v1.isEmpty()) {
+            ret.insert("$nor", QVariantList({v1}));
+        }
+        return ret;
+    }
+
     if (op == TCriteria::None || v2.isEmpty()) {
         return v1;
     }
 
-    QVariantMap ret;
     if (op == TCriteria::And) {
         bool conflict = false;
         for (auto it = v1.begin(); it != v1.end() && !conflict; ++it) {
@@ -186,7 +194,7 @@ inline QVariantMap TCriteriaMongoConverter<T>::join(const QVariantMap &v1, TCrit
         }
 
         if (conflict) {
-            // Conditions for the same property, or multiple '$or'
+            // Conditions for the same property, or multiple '$or' or '$nor'
             ret.insert("$and", QVariantList({v1, v2}));
         } else {
             ret = v2;

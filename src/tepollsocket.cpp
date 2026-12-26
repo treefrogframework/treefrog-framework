@@ -96,10 +96,10 @@ void TEpollSocket::initBuffer(int socketDescriptor)
   Constructor. If \a registering is false, the socket isn't registered in TEpoll
   and is used only by the thread owning it; use pollUntil() to wait for events.
 */
-TEpollSocket::TEpollSocket(bool registering) :
+TEpollSocket::TEpollSocket(bool registering, int family) :
     _registered(registering)
 {
-    _socket = ::socket(AF_INET, (SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK), 0);
+    _socket = ::socket(family, (SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK), 0);
     tSystemDebug("TEpollSocket  socket:{}", _socket);
     if (_registered) {
         socketManager.insert(this);

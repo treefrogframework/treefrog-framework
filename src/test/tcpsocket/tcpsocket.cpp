@@ -1,11 +1,13 @@
 #include <TfTest/TfTest>
 #include "ttcpsocket.h"
 #include <QElapsedTimer>
+#include <QHostInfo>
 #include <arpa/inet.h>
 #include <atomic>
 #include <functional>
 #include <memory>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <sys/socket.h>
 #include <thread>
 #include <unistd.h>
@@ -15,17 +17,26 @@
 // Server with blocking sockets
 class Server {
 public:
-    Server()
+    // Listens on the loopback address of IPv4 or IPv6
+    explicit Server(int family = AF_INET)
     {
-        _fd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
-        sockaddr_in addr {};
-        addr.sin_family = AF_INET;
-        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        socklen_t len = sizeof(addr);
-        if (::bind(_fd, (sockaddr *)&addr, len) < 0 || ::listen(_fd, 64) < 0 || ::getsockname(_fd, (sockaddr *)&addr, &len) < 0) {
+        _fd = ::socket(family, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        sockaddr_in addr4 {};
+        addr4.sin_family = AF_INET;
+        addr4.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        sockaddr_in6 addr6 {};
+        addr6.sin6_family = AF_INET6;
+        addr6.sin6_addr = in6addr_loopback;
+        sockaddr *addr = (family == AF_INET6) ? (sockaddr *)&addr6 : (sockaddr *)&addr4;
+        socklen_t len = (family == AF_INET6) ? sizeof(addr6) : sizeof(addr4);
+
+        if (::bind(_fd, addr, len) < 0 || ::listen(_fd, 64) < 0 || ::getsockname(_fd, addr, &len) < 0) {
+            if (family == AF_INET6) {
+                return;  // IPv6 not available
+            }
             qFatal("Failed to start the server");
         }
-        _port = ntohs(addr.sin_port);
+        _port = ntohs((family == AF_INET6) ? addr6.sin6_port : addr4.sin_port);
     }
     ~Server() { ::close(_fd); }
 
@@ -68,6 +79,10 @@ private slots:
     void sendReceive();
     void receivePartially();
     void connectionRefused();
+    void connectByHostName();
+    void connectToUnknownHost();
+    void connectToIPv6();
+    void connectToNextAddress();
     void receiveTimeout();
     void disconnectedWhileWaiting();
     void disconnectedAfterData();
@@ -157,6 +172,72 @@ void TestTcpSocket::connectionRefused()
     bool res = (socket.state() != Tf::SocketState::Unconnected) && socket.waitForConnected(1000);
     QCOMPARE(res, false);
     QVERIFY(socket.state() != Tf::SocketState::Connected);
+}
+
+
+void TestTcpSocket::connectByHostName()
+{
+    Server server;
+    TTcpSocket socket;
+    socket.connectToHost("localhost", server.port());
+    QVERIFY(socket.waitForConnected(1000));
+    int fd = server.accept();
+    sendAll(fd, "hello");
+    QCOMPARE(receive(socket, 5), QByteArray("hello"));
+    ::close(fd);
+}
+
+
+void TestTcpSocket::connectToUnknownHost()
+{
+    // Must not connect to this machine
+    Server server;
+    TTcpSocket socket;
+    socket.connectToHost("unknown-host.invalid", server.port());
+    QVERIFY(!socket.waitForConnected(1000));
+    QCOMPARE(socket.state(), Tf::SocketState::Unconnected);
+}
+
+
+void TestTcpSocket::connectToIPv6()
+{
+    Server server(AF_INET6);
+    if (!server.port()) {
+        QSKIP("IPv6 not available");
+    }
+
+    TTcpSocket socket;
+    socket.connectToHost("::1", server.port());
+    QVERIFY(socket.waitForConnected(1000));
+    int fd = server.accept();
+    sendAll(fd, "hello");
+    QCOMPARE(receive(socket, 5), QByteArray("hello"));
+    ::close(fd);
+}
+
+
+void TestTcpSocket::connectToNextAddress()
+{
+    // The server listens on only one of the addresses of the host
+    Server server(AF_INET6);
+    if (!server.port() || !QHostInfo::fromName("localhost").addresses().contains(QHostAddress(QHostAddress::LocalHostIPv6))) {
+        QSKIP("localhost has no IPv6 address");
+    }
+
+    TTcpSocket socket;
+    QVERIFY(socket.setSocketOption(IPPROTO_TCP, TCP_NODELAY, 1));
+    socket.connectToHost("localhost", server.port());
+    QVERIFY(socket.waitForConnected(2000));
+    int fd = server.accept();
+    sendAll(fd, "hello");
+    QCOMPARE(receive(socket, 5), QByteArray("hello"));
+
+    // The option is kept
+    int val = 0;
+    socklen_t len = sizeof(val);
+    QCOMPARE(::getsockopt(socket.socketDescriptor(), IPPROTO_TCP, TCP_NODELAY, &val, &len), 0);
+    QVERIFY(val);
+    ::close(fd);
 }
 
 
