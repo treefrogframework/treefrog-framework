@@ -116,9 +116,7 @@ protected:
 
 private:
     enum WebSocketTaskType {
-        SendTextTo = 0,
-        SendBinaryTo,
-        SendCloseTo,
+        SendCloseTo = 0,
         PublishText,
         PublishBinary,
     };

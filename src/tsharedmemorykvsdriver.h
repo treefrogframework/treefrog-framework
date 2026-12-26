@@ -32,7 +32,7 @@ public:
     bool ownerDied() const;
 
 private:
-    static void initialize(const QString &db, const QString &options);
+    bool create(const QString &db, const QString &options);
     void cleanup();
 
     QString _name;

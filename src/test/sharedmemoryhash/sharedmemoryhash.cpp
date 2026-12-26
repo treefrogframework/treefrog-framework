@@ -1,6 +1,7 @@
 #include <TfTest/TfTest>
 #include "tsharedmemorykvs.h"
 #include "tsharedmemorykvsdriver.h"
+#include "tsharedmemoryallocator.h"
 #include "tglobal.h"
 #include <QElapsedTimer>
 #include <random>
@@ -20,6 +21,9 @@ class TestSharedMemoryHash : public QObject
 private slots:
     void initTestCase();
     void cleanupTestCase();
+#ifdef Q_OS_UNIX
+    void testInitializeConcurrently();
+#endif
     void testAlloc1_data();
     void testAlloc1();
     void testAlloc2_data();
@@ -102,7 +106,19 @@ static QByteArray randomBytes(std::mt19937 &gen, int length)
 
 void TestSharedMemoryHash::initTestCase()
 {
-    TSharedMemoryKvs::initialize("tfcache.shm", "MEMORY_SIZE=512M");
+    // Must not crash before the initialization, and must be available after it
+    TSharedMemoryAllocator::unlink("tfcache.shm");
+    for (int i = 0; i < 300; i++) {  // More than the pooled connections
+        TSharedMemoryKvs kvs;
+        QVERIFY(!kvs.set(ckey, "value", 10));
+        QVERIFY(kvs.get(ckey).isEmpty());
+        QVERIFY(!kvs.remove(ckey));
+        QCOMPARE(kvs.count(), 0U);
+        kvs.clear();
+        kvs.gc();
+    }
+
+    QVERIFY(TSharedMemoryKvs::initialize("tfcache.shm", "MEMORY_SIZE=512M"));
 
     TSharedMemoryKvs smhash;
     smhash.clear();
@@ -116,6 +132,43 @@ void TestSharedMemoryHash::cleanupTestCase()
     TSharedMemoryKvs smhash;
     smhash.cleanup();
 }
+
+#ifdef Q_OS_UNIX
+// Some processes create the shared memory of the same name while the others attach it
+void TestSharedMemoryHash::testInitializeConcurrently()
+{
+    const QString name = "tfinittest.shm";
+    QList<pid_t> children;
+
+    for (int i = 0; i < 8; i++) {
+        pid_t pid = ::fork();
+        QVERIFY(pid >= 0);
+        if (!pid) {
+            bool ok = true;
+            int attached = 0;
+            for (int n = 0; n < 2000 && ok; n++) {
+                if (i < 4) {
+                    ok = TSharedMemoryKvs::initialize(name, "MEMORY_SIZE=1M");
+                } else if (auto *allocator = TSharedMemoryAllocator::attach(name); allocator) {
+                    attached++;
+                    ok = (allocator->lock() && allocator->unlock());
+                    delete allocator;
+                }
+            }
+            ::_exit(ok ? 0 : 1);
+        }
+        children << pid;
+    }
+
+    for (auto pid : children) {
+        int status = -1;
+        QCOMPARE(::waitpid(pid, &status, 0), pid);
+        QCOMPARE(status, 0);
+    }
+    TSharedMemoryAllocator::unlink(name);
+}
+#endif
+
 
 void TestSharedMemoryHash::testAlloc1_data()
 {

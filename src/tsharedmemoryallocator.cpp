@@ -8,6 +8,7 @@
 #include "tsharedmemoryallocator.h"
 #include "tsharedmemory.h"
 #include "tsystemglobal.h"
+#include <atomic>
 #include <cstring>
 #include <cerrno>
 #include <climits>
@@ -162,9 +163,7 @@ TSharedMemoryAllocator *TSharedMemoryAllocator::initialize(const QString &name, 
 {
     auto *instance = new TSharedMemoryAllocator(name);
 
-    if (instance->_sharedMemory->create(size)) {
-        instance->setbrk(true);
-    } else {
+    if (!instance->_sharedMemory->create(size) || !instance->setbrk(true)) {
         delete instance;
         instance = nullptr;
     }
@@ -176,9 +175,7 @@ TSharedMemoryAllocator *TSharedMemoryAllocator::attach(const QString &name)
 {
     auto *instance = new TSharedMemoryAllocator(name);
 
-    if (instance->_sharedMemory->attach()) {
-        instance->setbrk(false);
-    } else {
+    if (!instance->_sharedMemory->attach() || !instance->setbrk(false)) {
         delete instance;
         instance = nullptr;
     }
@@ -225,11 +222,15 @@ char *TSharedMemoryAllocator::sbrk(int64_t inc)
 
 
 // Sets memory space
-// Return: the origin pointer of data area
-void TSharedMemoryAllocator::setbrk(bool initial)
+// Returns false if the memory has not been initialized by the creator yet
+bool TSharedMemoryAllocator::setbrk(bool initial)
 {
     if (pb_header) {
-        return;
+        return true;
+    }
+
+    if (_sharedMemory->dataSize() < sizeof(Tf::program_break_header_t)) {
+        return false;
     }
 
     pb_header = (Tf::program_break_header_t *)_sharedMemory->data();
@@ -237,13 +238,18 @@ void TSharedMemoryAllocator::setbrk(bool initial)
 
     // Checks checksum
     uint64_t ck = (uint64_t)_sharedMemory->size() * (uint64_t)_sharedMemory->size();
-    if (initial || pb_header->checksum != ck || !ck) {
+    if (initial) {
         // new mmap
         reset();
+    } else if (std::atomic_ref<uint64_t>(pb_header->checksum).load(std::memory_order_acquire) != ck) {
+        // Must not initialize it here, because the creator is doing it
+        pb_header = nullptr;
+        return false;
     }
     tSystemDebug("checksum = {}", (qint64)pb_header->checksum);
 
     _origin = pb_header->start() + sizeof(Tf::alloc_header_t);
+    return true;
 }
 
 // Releases all blocks; initializes the program break header
@@ -254,7 +260,9 @@ void TSharedMemoryAllocator::reset()
     std::memcpy(pb_header, &INIT_PB_HEADER, sizeof(Tf::program_break_header_t));
     pb_header->startg = pb_header->currentg = sizeof(Tf::program_break_header_t);
     pb_header->endg = _sharedMemory->dataSize();  // end of the area data() points to
-    pb_header->checksum = (uint64_t)_sharedMemory->size() * (uint64_t)_sharedMemory->size();
+    // Must be the last, means that the memory has been initialized
+    uint64_t ck = (uint64_t)_sharedMemory->size() * (uint64_t)_sharedMemory->size();
+    std::atomic_ref<uint64_t>(pb_header->checksum).store(ck, std::memory_order_release);
 }
 
 

@@ -121,7 +121,7 @@ struct hash_header_t {
 
     void setHashg(void *p)
     {
-        hashtg = p ? (uintptr_t)p - (uintptr_t)this : 0;
+        std::atomic_ref<uintptr_t>(hashtg).store(p ? (uintptr_t)p - (uintptr_t)this : 0, std::memory_order_release);
     }
 
     void *bucketPtr(uint index)
@@ -165,14 +165,14 @@ static_assert(std::atomic_ref<uint>::is_always_lock_free);
 TSharedMemoryKvs::TSharedMemoryKvs() :
     _database(Tf::currentDatabaseContext()->getKvsDatabase(Tf::KvsEngine::SharedMemory))
 {
-    _h = (hash_header_t *)driver()->origin();
+    _h = findHeader(driver());
 }
 
 
 TSharedMemoryKvs::TSharedMemoryKvs(Tf::KvsEngine engine) :
     _database(Tf::currentDatabaseContext()->getKvsDatabase(engine))
 {
-    _h = (hash_header_t *)driver()->origin();
+    _h = findHeader(driver());
 }
 
 /*!
@@ -186,12 +186,28 @@ TSharedMemoryKvs::~TSharedMemoryKvs()
 */
 bool TSharedMemoryKvs::initialize(const QString &name, const QString &options)
 {
-    TSharedMemoryKvsDriver::initialize(name, options);
     TSharedMemoryKvsDriver driver;
 
-    driver.open(name, QString(), QString(), QString(), 0, options);
-    createHeader(&driver);
+    // Uses the created memory without attaching it by the name, which may
+    // have been replaced by another process
+    if (!driver.create(name, options) || !createHeader(&driver)) {
+        tSystemError("Failed to initialize the shared memory KVS.  name:{}", name);
+        return false;
+    }
     return true;
+}
+
+/*!
+  Returns the header in the memory of the \a driver, or null if the memory is
+  not available, e.g. it has not been initialized by the server of ID 0 yet.
+*/
+hash_header_t *TSharedMemoryKvs::findHeader(TSharedMemoryKvsDriver *driver)
+{
+    auto *header = driver ? (hash_header_t *)driver->origin() : nullptr;
+    if (header && !std::atomic_ref<uintptr_t>(header->hashtg).load(std::memory_order_acquire)) {
+        header = nullptr;  // Being initialized
+    }
+    return header;
 }
 
 /*!
@@ -200,12 +216,15 @@ bool TSharedMemoryKvs::initialize(const QString &name, const QString &options)
 hash_header_t *TSharedMemoryKvs::createHeader(TSharedMemoryKvsDriver *driver)
 {
     void *ptr = driver->malloc(sizeof(hash_header_t));
+    if (!ptr) {
+        return nullptr;
+    }
+
     hash_header_t *header = new (ptr) hash_header_t{};  // Initialize with the default constructor
     Q_ASSERT(header == (hash_header_t *)driver->origin());
     ptr = driver->calloc(header->tableSize, sizeof(uintptr_t));
-    header->setHashg(ptr);
-    Q_ASSERT(ptr);
-    return header;
+    header->setHashg(ptr);  // Must be the last, see findHeader()
+    return ptr ? header : nullptr;
 }
 
 /*!
@@ -213,7 +232,9 @@ hash_header_t *TSharedMemoryKvs::createHeader(TSharedMemoryKvsDriver *driver)
 */
 void TSharedMemoryKvs::cleanup()
 {
-    driver()->cleanup();
+    if (driver()) {
+        driver()->cleanup();
+    }
 }
 
 /*!
@@ -392,7 +413,7 @@ bool TSharedMemoryKvs::find(uint index, Bucket &bucket) const
 QByteArray TSharedMemoryKvs::get(const QByteArray &key)
 {
     QByteArray value;
-    if (key.isEmpty()) {
+    if (!_h || key.isEmpty()) {
         return value;
     }
 
@@ -532,19 +553,19 @@ void TSharedMemoryKvs::remove(uint index)
 */
 uint TSharedMemoryKvs::count() const
 {
-    return _h->count;
+    return _h ? _h->count : 0;
 }
 
 
 uint TSharedMemoryKvs::tableSize() const
 {
-    return _h->tableSize;
+    return _h ? _h->tableSize : 0;
 }
 
 
 float TSharedMemoryKvs::loadFactor() const
 {
-    return (count() + _h->freeCount) / (float)_h->tableSize;
+    return _h ? (count() + _h->freeCount) / (float)_h->tableSize : 0;
 }
 
 /*!
@@ -658,12 +679,13 @@ uint TSharedMemoryKvs::next(uint index) const
   Locks the shared memory segment exclusively by this process.
   If the previous owner of the lock died while holding it, all items
   are removed since they may be inconsistent. Returns false if the lock
-  cannot be taken, e.g. this thread already holds it; then the caller
+  cannot be taken, e.g. this thread already holds it, or the shared
+  memory has not been initialized; then the caller
   must not access the KVS nor unlock it.
 */
 bool TSharedMemoryKvs::lock()
 {
-    if (!driver()->lock()) {
+    if (!_h || !driver()->lock()) {
         return false;
     }
 
@@ -686,6 +708,10 @@ bool TSharedMemoryKvs::lock()
 */
 bool TSharedMemoryKvs::unlock()
 {
+    if (!_h) {
+        return false;
+    }
+
     // Makes the sequence number even; the writing has finished
     std::atomic_ref<uint64_t> seq(_h->seq);
     seq.store(seq.load(std::memory_order_relaxed) + 1, std::memory_order_release);

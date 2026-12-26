@@ -351,22 +351,6 @@ void TActionContext::flushResponse(TActionController *controller, bool immediate
             const QVariant &taskData = task.second;
 
             switch (task.first) {
-            case TActionController::SendTextTo: {
-                lst = taskData.toList();
-                TAbstractWebSocket *websocket = TAbstractWebSocket::searchWebSocket(lst[0].toInt());
-                if (websocket) {
-                    websocket->sendText(lst[1].toString());
-                }
-            } break;
-
-            case TActionController::SendBinaryTo: {
-                lst = taskData.toList();
-                TAbstractWebSocket *websocket = TAbstractWebSocket::searchWebSocket(lst[0].toInt());
-                if (websocket) {
-                    websocket->sendBinary(lst[1].toByteArray());
-                }
-            } break;
-
             case TActionController::SendCloseTo: {
                 lst = taskData.toList();
                 TAbstractWebSocket *websocket = TAbstractWebSocket::searchWebSocket(lst[0].toInt());
