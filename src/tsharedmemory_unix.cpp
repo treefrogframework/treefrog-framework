@@ -42,12 +42,19 @@ bool TSharedMemory::create(size_t size)
     header_t *header = nullptr;
     int flags = 0;
 
-    // Removes the existing one, which may have a different size and
-    // would be mapped with that size by the processes attaching it
-    shm_unlink(qUtf8Printable(_name));
+    // Creates shared memory. O_EXCL is needed not to share a new one with
+    // another process creating it at the same time.
+    for (int i = 0; i < 100; i++) {
+        // Removes the existing one, which may have a different size and
+        // would be mapped with that size by the processes attaching it
+        shm_unlink(qUtf8Printable(_name));
 
-    // Creates shared memory
-    _fd = shm_open(qUtf8Printable(_name), O_CREAT | O_RDWR, S_IRUSR | S_IWUSR);
+        _fd = shm_open(qUtf8Printable(_name), O_CREAT | O_EXCL | O_RDWR, S_IRUSR | S_IWUSR);
+        if (_fd >= 0 || errno != EEXIST) {
+            break;
+        }
+    }
+
     if (_fd < 0) {
         // error
         tSystemError("SharedMemory shm_open error.  name:{} size:{} errno:{} [{}:{}]", _name, (qulonglong)size, errno, __FILE__, __LINE__);
@@ -123,8 +130,8 @@ bool TSharedMemory::attach()
         if (errno != ENOENT) {
             // error
             tSystemError("SharedMemory shm_open error.  name:{} errno:{} [{}:{}]", _name, errno, __FILE__, __LINE__);
-            goto error;
         }
+        goto error;
     }
 
     flags = fcntl(_fd, F_GETFD);
@@ -136,6 +143,11 @@ bool TSharedMemory::attach()
     if (fstat(_fd, &st) < 0) {
         // error
         tSystemError("SharedMemory fstat error.  name:{} errno:{} [{}:{}]", _name, errno, __FILE__, __LINE__);
+        goto error;
+    }
+
+    if ((size_t)st.st_size < sizeof(header_t)) {
+        // Being created by another process
         goto error;
     }
 

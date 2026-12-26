@@ -211,6 +211,12 @@ void TActionContext::execute(THttpRequest &request)
                 tSystemDebug("canonicalPath : {}", canonicalPath);
 
                 if (fi.isFile() && fi.isReadable()) {
+                    // Gets it in UTC, because the conversion to local time takes a lock shared by all threads
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+                    const QDateTime lastModified = fi.lastModified(QTimeZone::UTC);
+#else
+                    const QDateTime lastModified = fi.lastModified();
+#endif
                     // Check "If-Modified-Since" header for caching
                     bool sendfile = true;
                     QByteArray ifModifiedSince = reqHeader.rawHeader(QByteArrayLiteral("If-Modified-Since"));
@@ -218,13 +224,13 @@ void TActionContext::execute(THttpRequest &request)
                     if (!ifModifiedSince.isEmpty()) {
                         QDateTime dt = THttpUtility::fromHttpDateTimeString(ifModifiedSince);
                         if (dt.isValid()) {
-                            sendfile = (dt.toMSecsSinceEpoch() / 1000 != fi.lastModified().toMSecsSinceEpoch() / 1000);
+                            sendfile = (dt.toMSecsSinceEpoch() / 1000 != lastModified.toMSecsSinceEpoch() / 1000);
                         }
                     }
 
                     if (sendfile) {
                         // Sends a request file
-                        responseHeader.setRawHeader(QByteArrayLiteral("Last-Modified"), THttpUtility::toHttpDateTimeString(fi.lastModified()));
+                        responseHeader.setRawHeader(QByteArrayLiteral("Last-Modified"), THttpUtility::toHttpDateTimeUTCString(lastModified));
                         QByteArray type = Tf::app()->internetMediaType(fi.suffix());
                         responseBytes = writeResponse(Tf::StatusCode::OK, responseHeader, type, &reqPath, reqPath.size());
                     } else {
@@ -307,6 +313,7 @@ void TActionContext::flushResponse(TActionController *controller, bool immediate
         return;
     }
 
+    immediateResponse = immediate;
     autoRemoveFiles << controller->_autoRemoveFiles;  // Adds auto-remove files
 
     // Post filter
@@ -344,22 +351,6 @@ void TActionContext::flushResponse(TActionController *controller, bool immediate
             const QVariant &taskData = task.second;
 
             switch (task.first) {
-            case TActionController::SendTextTo: {
-                lst = taskData.toList();
-                TAbstractWebSocket *websocket = TAbstractWebSocket::searchWebSocket(lst[0].toInt());
-                if (websocket) {
-                    websocket->sendText(lst[1].toString());
-                }
-            } break;
-
-            case TActionController::SendBinaryTo: {
-                lst = taskData.toList();
-                TAbstractWebSocket *websocket = TAbstractWebSocket::searchWebSocket(lst[0].toInt());
-                if (websocket) {
-                    websocket->sendBinary(lst[1].toByteArray());
-                }
-            } break;
-
             case TActionController::SendCloseTo: {
                 lst = taskData.toList();
                 TAbstractWebSocket *websocket = TAbstractWebSocket::searchWebSocket(lst[0].toInt());
@@ -510,6 +501,19 @@ int TActionContext::keepAliveTimeout()
         return std::max(timeout, 0);
     }();
     return keepAliveTimeout;
+}
+
+/*!
+  Returns true if the client requests to keep the connection after the
+  response.
+*/
+bool TActionContext::isKeepAliveRequested(const THttpRequestHeader &header)
+{
+    const QByteArray connection = header.rawHeader(QByteArrayLiteral("Connection")).toLower();
+    if (header.majorVersion() < 1 || (header.majorVersion() == 1 && header.minorVersion() == 0)) {
+        return connection.contains("keep-alive");
+    }
+    return !connection.contains("close");
 }
 
 

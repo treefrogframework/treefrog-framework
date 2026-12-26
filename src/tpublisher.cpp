@@ -12,6 +12,7 @@
 #include <TWebApplication>
 #ifdef Q_OS_LINUX
 #include "tepollwebsocket.h"
+#include "turingwebsocket.h"
 #endif
 #include <QMutex>
 #include <QSet>
@@ -191,7 +192,7 @@ QObject *TPublisher::castToObject(TAbstractWebSocket *socket)
 
     case TWebApplication::MultiProcessingModule::Uring:
 #ifdef Q_OS_LINUX
-        tFatal("TODO TODO TODO");
+        obj = dynamic_cast<TUringWebSocket *>(socket);
 #else
         tFatal("Unsupported MPM: uring");
 #endif
@@ -236,6 +237,7 @@ void TPublisher::publish(const QString &topic, const QByteArray &binary, TAbstra
 void TPublisher::receiveSystemBus()
 {
     const auto messages = TSystemBus::instance()->recvAll();
+    QMutexLocker locker(&mutex);
 
     for (auto &msg : messages) {
         switch (msg.opCode()) {

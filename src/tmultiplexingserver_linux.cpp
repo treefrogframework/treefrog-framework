@@ -108,6 +108,11 @@ bool TMultiplexingServer::start(bool debugMode)
     TSqlDatabasePool::instance();
     TKvsDatabasePool::instance();
 
+    if (Tf::app()->maxNumberOfAppServers() > 1) {
+        // The system bus needs the event loop of the main thread to publish to other processes
+        TPublisher::instance();
+    }
+
     TStaticInitializeThread::exec();
     QThread::start();
     return true;
@@ -189,7 +194,7 @@ int TMultiplexingServer::processEvents(int maxMilliSeconds)
         auto set = _garbageSockets;
         for (auto ptr : set) {
             if (!ptr->isProcessing()) {
-                delete ptr;  // Remove it from garbageSockets-set in the destructor
+                ptr->release();  // Removes it from garbageSockets-set
             }
         }
     }
@@ -247,6 +252,7 @@ void TMultiplexingServer::stop()
     if (!stopped.exchange(true)) {
         if (isRunning()) {
             QThread::wait(10000);
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);  // Deletes the closed WebSockets
         }
         TStaticReleaseThread::exec();
     }

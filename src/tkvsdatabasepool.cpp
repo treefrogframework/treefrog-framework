@@ -209,6 +209,7 @@ TKvsDatabase::Handle TKvsDatabasePool::database(Tf::KvsEngine engine)
         if (!(*dbptr)->open()) {
             Tf::error("KVS Database open error. Invalid database settings, or maximum number of KVS connection exceeded.");
             tSystemError("KVS database open error: {}", (*dbptr)->connectionName());
+            stack.push(std::move(*dbptr));  // Opens it again next time
             return TKvsDatabase::Handle();
         }
 

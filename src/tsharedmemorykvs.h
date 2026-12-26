@@ -103,6 +103,7 @@ private:
     TSharedMemoryKvsDriver *driver();
     const TSharedMemoryKvsDriver *driver() const;
     static hash_header_t *createHeader(TSharedMemoryKvsDriver *driver);
+    static hash_header_t *findHeader(TSharedMemoryKvsDriver *driver);
 
     TKvsDatabase::Handle &_database;
     hash_header_t *_h {nullptr};

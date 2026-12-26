@@ -11,14 +11,13 @@
 #include <QMap>
 #include <QUrl>
 #include <QStringEncoder>
-#include <chrono>
 #include <format>
+#include <string>
 
 #if defined(Q_OS_WIN)
 #include <qt_windows.h>
-#else
-#include <ctime>
 #endif
+#include <ctime>
 
 constexpr auto HTTP_DATE_TIME_FORMAT = "ddd, d MMM yyyy hh:mm:ss";
 
@@ -372,6 +371,23 @@ QByteArray THttpUtility::timeZone()
     return tz;
 }
 
+// Formats in the IMF-fixdate of RFC 9110. Does not use strftime(), whose names depend on the locale.
+static QByteArray formatHttpDateTime(std::time_t time)
+{
+    static const char *const DAY[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+    static const char *const MONTH[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+
+    std::tm tm {};
+#if defined(Q_OS_WIN)
+    gmtime_s(&tm, &time);
+#else
+    gmtime_r(&time, &tm);
+#endif
+    const std::string str = std::format("{}, {:02} {} {:04} {:02}:{:02}:{:02} GMT", DAY[tm.tm_wday], tm.tm_mday,
+        MONTH[tm.tm_mon], tm.tm_year + 1900, tm.tm_hour, tm.tm_min, tm.tm_sec);
+    return QByteArray(str.data(), str.size());
+}
+
 /*!
   Returns a byte array for Date field of an HTTP header, containing
   the datetime equivalent of \a localTime.
@@ -398,28 +414,46 @@ QByteArray THttpUtility::toHttpDateTimeString(const QDateTime &dateTime)
 }
 
 /*!
-  Parses the HTTP datetime array given in \a localTime and returns
-  the datetime.
+  Parses the HTTP datetime array given in \a dateTime, whose time zone is
+  "GMT" or an offset such as "+0900", and returns the datetime as local time.
 */
-QDateTime THttpUtility::fromHttpDateTimeString(const QByteArray &localTime)
+QDateTime THttpUtility::fromHttpDateTimeString(const QByteArray &dateTime)
 {
-    QByteArray tz = localTime.mid(localTime.length() - 5).trimmed();
-    if (!tz.contains("GMT") && tz != timeZone()) {
-        Tf::warn("Time zone not match: {}", (const char *)tz.data());
+    // Parses the date and the time separately, because the time may not exist as local time (DST)
+    const QByteArrayList parts = dateTime.trimmed().split(' ');
+    if (parts.count() != 6) {
+        return QDateTime();
     }
-    return QLocale(QLocale::C).toDateTime(localTime.left(localTime.lastIndexOf(' ')), HTTP_DATE_TIME_FORMAT);
+    const QByteArray &tz = parts[5];
+    const QDate date = QLocale(QLocale::C).toDate(QString::fromLatin1(parts.mid(0, 4).join(' ')), "ddd, d MMM yyyy");
+    const QTime time = QTime::fromString(QString::fromLatin1(parts[4]), "hh:mm:ss");
+    if (!date.isValid() || !time.isValid()) {
+        return QDateTime();
+    }
+
+    int64_t offset = 0;  // secs
+    if (tz != "GMT") {
+        bool ok = false;
+        const int hhmm = tz.mid(1).toInt(&ok);
+        if (tz.length() != 5 || (tz[0] != '+' && tz[0] != '-') || !ok) {
+            Tf::warn("Invalid time zone: {}", tz.data());
+            return QDateTime();
+        }
+        offset = (hhmm / 100 * 60 + hhmm % 100) * 60 * (tz[0] == '-' ? -1 : 1);
+    }
+
+    const int64_t secs = QDate(1970, 1, 1).daysTo(date) * 86400 + time.msecsSinceStartOfDay() / 1000;
+    return QDateTime::fromSecsSinceEpoch(secs - offset);
 }
 
 /*!
-  Returns a byte array for Date field of an HTTP header, containing
-  the UTC datetime equivalent of \a utc.
+  Returns a byte array for a date field of an HTTP header, such as
+  Last-Modified, containing the GMT datetime equivalent of \a dateTime.
 */
-// QByteArray THttpUtility::toHttpDateTimeUTCString(const QDateTime &utc)
-// {
-//     QByteArray d = QLocale(QLocale::C).toString(utc, HTTP_DATE_TIME_FORMAT).toLatin1();
-//     d += " +0000";
-//     return d;
-// }
+QByteArray THttpUtility::toHttpDateTimeUTCString(const QDateTime &dateTime)
+{
+    return formatHttpDateTime(dateTime.toSecsSinceEpoch());
+}
 
 /*!
   Parses the UTC datetime array given in \a utc and returns
@@ -436,69 +470,14 @@ QDateTime THttpUtility::fromHttpDateTimeUTCString(const QByteArray &utc)
 
 QByteArray THttpUtility::getUTCTimeString()
 {
-#if 0
-    static const char *DAY[] = {"Sun, ", "Mon, ", "Tue, ", "Wed, ", "Thu, ", "Fri, ", "Sat, "};
-    static const char *MONTH[] = {"Jan ", "Feb ", "Mar ", "Apr ", "May ", "Jun ", "Jul ", "Aug ", "Sep ", "Oct ", "Nov ", "Dec "};
+    // Formats once a second
+    thread_local std::time_t lastTime = -1;
+    thread_local QByteArray lastString;
 
-    QByteArray utcTime;
-    utcTime.reserve(31);
-
-#if defined(Q_OS_WIN)
-    SYSTEMTIME st;
-    std::memset(&st, 0, sizeof(SYSTEMTIME));
-    GetSystemTime(&st);
-    utcTime += DAY[st.wDayOfWeek];
-    utcTime += QByteArray::number(st.wDay).rightJustified(2, '0');
-    utcTime += ' ';
-    utcTime += MONTH[st.wMonth - 1];
-    utcTime += QByteArray::number(st.wYear);
-    utcTime += ' ';
-    utcTime += QByteArray::number(st.wHour).rightJustified(2, '0');
-    utcTime += ':';
-    utcTime += QByteArray::number(st.wMinute).rightJustified(2, '0');
-    utcTime += ':';
-    utcTime += QByteArray::number(st.wSecond).rightJustified(2, '0');
-    utcTime += " GMT";
-#elif defined(Q_OS_UNIX)
-    time_t gtime = 0;
-    tm *t = 0;
-    time(&gtime);
-#if defined(_POSIX_THREAD_SAFE_FUNCTIONS)
-    tzset();
-    tm res;
-    t = gmtime_r(&gtime, &res);
-#else
-    t = gmtime(&gtime);
-#endif  // _POSIX_THREAD_SAFE_FUNCTIONS
-    utcTime += DAY[t->tm_wday];
-    utcTime += QByteArray::number(t->tm_mday).rightJustified(2, '0');
-    utcTime += ' ';
-    utcTime += MONTH[t->tm_mon];
-    utcTime += QByteArray::number(t->tm_year + 1900);
-    utcTime += ' ';
-    utcTime += QByteArray::number(t->tm_hour).rightJustified(2, '0');
-    utcTime += ':';
-    utcTime += QByteArray::number(t->tm_min).rightJustified(2, '0');
-    utcTime += ':';
-    utcTime += QByteArray::number(t->tm_sec).rightJustified(2, '0');
-    utcTime += " GMT";
-#endif  // Q_OS_UNIX
-
-    return utcTime;
-#else
-    auto now = std::chrono::system_clock::now();
-    std::time_t t = std::chrono::system_clock::to_time_t(now);
-
-    std::tm tm{};
-#if defined(Q_OS_WIN)
-    gmtime_s(&tm, &t);
-#else
-    gmtime_r(&t, &tm);
-#endif
-    QByteArray buf;
-    buf.reserve(31);
-    int len = std::strftime(buf.data(), 31, "%a, %d %b %Y %H:%M:%S GMT", &tm);
-    buf.resize(len);
-    return buf;
-#endif
+    const std::time_t now = std::time(nullptr);
+    if (now != lastTime) {
+        lastString = formatHttpDateTime(now);
+        lastTime = now;
+    }
+    return lastString;
 }

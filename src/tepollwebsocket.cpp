@@ -8,6 +8,7 @@
 #include "tepollwebsocket.h"
 #include "tdispatcher.h"
 #include "tepoll.h"
+#include "tpublisher.h"
 #include "turlroute.h"
 #include "twebsocketframe.h"
 #include "twebsocketworker.h"
@@ -39,8 +40,17 @@ TEpollWebSocket::TEpollWebSocket(int socketDescriptor, const QHostAddress &addre
 
 TEpollWebSocket::~TEpollWebSocket()
 {
-    socketManager.remove(socketDescriptor());
+    TPublisher::instance()->unsubscribeFromAll(this);
     tSystemDebug("~TEpollWebSocket  [{:#x}]", (quintptr)this);
+}
+
+
+// The main thread may be publishing to this object, so it must be deleted in that thread
+void TEpollWebSocket::release()
+{
+    socketManager.removeIf([this](auto it) { return it.value() == this; });
+    unregister();
+    deleteLater();
 }
 
 

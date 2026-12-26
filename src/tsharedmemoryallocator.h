@@ -39,7 +39,7 @@ public:
 private:
     TSharedMemoryAllocator(const QString &name);  // constructor
     char *sbrk(int64_t inc);
-    void setbrk(bool initial = false);
+    bool setbrk(bool initial = false);
     void reset();
     Tf::alloc_header_t *free_block(size_t size);
 

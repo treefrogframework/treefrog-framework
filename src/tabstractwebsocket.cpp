@@ -119,6 +119,7 @@ void TAbstractWebSocket::stopKeepAlive()
     QMutexLocker locker(&mutexData);
 
     if (keepAliveTimer) {
+        keepAliveTimer->setInterval(0);  // Not restarted by renewKeepAlive()
         QMetaObject::invokeMethod(keepAliveTimer, "stop", Qt::QueuedConnection);
     }
 }
@@ -329,20 +330,14 @@ int TAbstractWebSocket::parse(QByteArray &recvData)
                 }
             }
 
-            // In case of control frame, moves forward after previous control frames
+            // In case of control frame, moves forward before the fragmented frames of an incomplete message
             if (pfrm->isControlFrame()) {
-                if (websocketFrames().count() >= 2) {
-                    TWebSocketFrame frm = websocketFrames().takeLast();
-                    QMutableListIterator<TWebSocketFrame> it(websocketFrames());
-                    while (it.hasNext()) {
-                        TWebSocketFrame &f = it.next();
-                        if (!f.isControlFrame()) {
-                            break;
-                        }
-                    }
-
-                    it.insert(frm);
+                TWebSocketFrame frm = websocketFrames().takeLast();
+                qsizetype idx = websocketFrames().count();
+                while (idx > 0 && !websocketFrames()[idx - 1].isControlFrame() && !websocketFrames()[idx - 1].isFinalFrame()) {
+                    idx--;
                 }
+                websocketFrames().insert(idx, frm);
             }
 
             if (!ds.atEnd()) {
@@ -396,8 +391,7 @@ TAbstractWebSocket *TAbstractWebSocket::searchWebSocket(int sid)
 
     case TWebApplication::MultiProcessingModule::Uring:
 #ifdef Q_OS_LINUX
-        tFatal("Todo implementation");
-        // TODO TODO
+        tSystemWarn("Sending to other WebSocket is not supported by MPM uring yet");
 #else
         tFatal("Unsupported MPM: uring");
 #endif

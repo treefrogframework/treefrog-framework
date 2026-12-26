@@ -9,6 +9,9 @@ SUBDIRS += sharedmemory sharedmemoryhash sharedmemorymutex
 unix {
   SUBDIRS += redis memcached
 }
+linux-* {
+  SUBDIRS += uringserver threadserver
+}
 
 fwtests.target = test
 fwtests.commands = make check
