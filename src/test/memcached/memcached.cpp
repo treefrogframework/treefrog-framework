@@ -853,12 +853,7 @@ void TestMemcached::largeValue()
         QVERIFY(memcached.set(key, value, 60));
         ok = (memcached.get(key) == value);  // not to print a large value
     }
-    closeConnection();  // the rest of the reply may be left
     QVERIFY(TMemcached().remove(key));
-    if (!ok) {
-        // Depends on how the reply is divided
-        QEXPECT_FAIL("", "TMemcachedDriver::readReply() returns before receiving the whole reply", Abort);
-    }
     QVERIFY(ok);
 }
 
@@ -889,7 +884,14 @@ void TestMemcached::keyLength()
     QVERIFY(memcached.remove(key));
     QCOMPARE(memcached.get(key + "k"), QByteArray());  // too long
     QVERIFY(!memcached.remove(key + "k"));
-    QVERIFY(!memcached.set(key + "k", "value", 60));
+
+    // The value must not be executed as a command
+    const QByteArray other = uniqueKey();
+    QVERIFY(memcached.set(other, "value", 60));
+    QVERIFY(!memcached.set(key + "k", "delete " + other, 60));
+    QVERIFY(!memcached.add(key + "k", "delete " + other, 60));
+    QCOMPARE(memcached.get(other), QByteArray("value"));
+    QVERIFY(memcached.remove(other));
 }
 
 
@@ -1018,18 +1020,12 @@ void TestMemcached::negativeExpire()
 
     QVERIFY(memcached.set(key, "old", 60));
     QVERIFY(memcached.set(other, "value", 60));
-    memcached.set(key, "delete " + other, -1);
-    closeConnection();  // an extra reply may be left
-
-    TMemcached memcached2;
-    const QByteArray res1 = memcached2.get(key);
-    const QByteArray res2 = memcached2.get(other);
-    memcached2.remove(key);
-    memcached2.remove(other);
-    QEXPECT_FAIL("", "TMemcached::request() omits the negative exptime, and the server executes the value as a command", Continue);
-    QCOMPARE(res2, QByteArray("value"));
-    QEXPECT_FAIL("", "TMemcached::request() omits the negative exptime, and the server returns an error", Continue);
-    QCOMPARE(res1, QByteArray());
+    QVERIFY(memcached.set(key, "delete " + other, -1));
+    QCOMPARE(memcached.get(key), QByteArray());
+    QCOMPARE(memcached.get(other), QByteArray("value"));  // the value isn't executed as a command
+    QVERIFY(memcached.add(key, 1, -1));
+    QCOMPARE(memcached.get(key), QByteArray());
+    QVERIFY(memcached.remove(other));
 }
 
 
@@ -1126,7 +1122,6 @@ void TestMemcached::incrUnsigned()
     QVERIFY(memcached.set(key, (int64_t)INT64_MAX, 60));
     uint64_t res = memcached.incr(key, 1, &ok);
     QCOMPARE(memcached.get(key), QByteArray("9223372036854775808"));  // incremented by the server
-    QEXPECT_FAIL("", "TMemcached::incr() parses the reply as a signed integer", Abort);
     QCOMPARE(ok, true);
     QCOMPARE(res, (uint64_t)INT64_MAX + 1);
     QCOMPARE(memcached.decr(key, 0, &ok), (uint64_t)INT64_MAX + 1);
@@ -1205,20 +1200,13 @@ void TestMemcached::reconnect()
     TMemcached memcached;
     QVERIFY(memcached.isOpen());
     QCOMPARE(memcached.get(key), QByteArray("value"));
-    const bool timedout = timer.elapsed() >= 3000;
-    if (timedout) {
-        // Depends on when the disconnection is detected
-        QEXPECT_FAIL("", "TEpollSocket::waitUntil() keeps waiting after the disconnection", Continue);
-    }
-    QVERIFY(!timedout);
+    QVERIFY(timer.elapsed() < 3000);  // no command waits for the timeout
     QVERIFY(memcached.remove(key));
 }
 
 
 void TestMemcached::concurrentAccess()
 {
-    // FIXME: AddressSanitizer reports a heap-use-after-free here. The thread that
-    // processes the epoll events accesses the receive buffers of other threads.
     constexpr int THREADS = 8;
     constexpr int COUNT = 200;
     std::atomic<int> errors {0};

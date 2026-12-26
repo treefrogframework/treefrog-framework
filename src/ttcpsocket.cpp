@@ -1,18 +1,22 @@
 #include "ttcpsocket.h"
 #include "tepollsocket.h"
-#include "tepoll.h"
 #include "tsystemglobal.h"
-#include "tfcore.h"
-#include <QMutex>
 #include <TWebApplication>
 
 namespace {
-QRecursiveMutex epollMutex;
+
+// Only the server of MPM epoll processes the events of all sockets in a
+// thread. Otherwise, each thread waits for the events of its own socket.
+inline bool usesEpoll()
+{
+    return Tf::app()->multiProcessingModule() == TWebApplication::MultiProcessingModule::Epoll;
+}
+
 }
 
 
 TTcpSocket::TTcpSocket() :
-    _esocket(new TEpollSocket)
+    _esocket(new TEpollSocket(usesEpoll()))
 { }
 
 
@@ -48,27 +52,7 @@ void TTcpSocket::connectToHost(const QString &hostName, uint16_t port)
 
 bool TTcpSocket::waitUntil(bool (TEpollSocket::*method)(), int msecs)
 {
-    QElapsedTimer elapsed;
-    elapsed.start();
-
-    while (!(_esocket->*method)()) {
-        int ms = msecs - elapsed.elapsed();
-        if (ms <= 0) {
-            break;
-        }
-
-        if (Tf::app()->multiProcessingModule() == TWebApplication::MultiProcessingModule::Epoll || epollMutex.tryLock()) {
-            int ret = _esocket->waitUntil(method, msecs);
-            if (Tf::app()->multiProcessingModule() != TWebApplication::MultiProcessingModule::Epoll) {
-                epollMutex.unlock();
-            }
-            return ret;
-
-        } else {
-            Tf::msleep(1);  // context-switch
-        }
-    }
-    return (_esocket->*method)();
+    return usesEpoll() ? _esocket->waitUntil(method, msecs) : _esocket->pollUntil(method, msecs);
 }
 
 
@@ -89,6 +73,10 @@ bool TTcpSocket::waitForConnected(int msecs)
 
 bool TTcpSocket::waitForDataReceived(int msecs)
 {
+    if (receivedSize() > 0) {
+        return true;  // May have been disconnected after receiving
+    }
+
     if (state() != Tf::SocketState::Connected) {
         tSystemError("Invalid socket state [{}:{}]", __FILE__, __LINE__);
         return false;
@@ -123,7 +111,7 @@ int64_t TTcpSocket::receivedSize() const
 
 int64_t TTcpSocket::receiveData(char *data, int64_t maxSize)
 {
-    if (state() != Tf::SocketState::Connected) {
+    if (state() != Tf::SocketState::Connected && receivedSize() <= 0) {
         tSystemError("Invalid socket state [{}:{}]", __FILE__, __LINE__);
         return -1;
     }
@@ -134,7 +122,7 @@ int64_t TTcpSocket::receiveData(char *data, int64_t maxSize)
 
 QByteArray TTcpSocket::receiveAll()
 {
-    if (state() != Tf::SocketState::Connected) {
+    if (state() != Tf::SocketState::Connected && receivedSize() <= 0) {
         tSystemError("Invalid socket state [{}:{}]", __FILE__, __LINE__);
         return QByteArray();
     }
@@ -157,7 +145,15 @@ int64_t TTcpSocket::sendData(const QByteArray &data)
         return -1;
     }
 
-    _esocket->sendData(data);
+    if (usesEpoll()) {
+        _esocket->sendData(data);
+    } else {
+        _esocket->enqueueSendData(TEpollSocket::createSendBuffer(data));
+        if (_esocket->send() < 0) {  // The rest is sent in waitForDataSent()
+            _esocket->close();
+            return -1;
+        }
+    }
     return data.length();
 }
 

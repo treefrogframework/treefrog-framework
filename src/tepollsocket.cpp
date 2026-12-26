@@ -13,8 +13,12 @@
 #include <TSystemGlobal>
 #include <TWebApplication>
 #include <TMultiplexingServer>
+#include <QElapsedTimer>
 #include <QFileInfo>
 #include <QSet>
+#include <algorithm>
+#include <mutex>
+#include <poll.h>
 
 class SendData;
 
@@ -67,9 +71,10 @@ TSendBuffer *TEpollSocket::createSendBuffer(const QByteArray &data)
 void TEpollSocket::initBuffer(int socketDescriptor)
 {
     constexpr int BUF_SIZE = 128 * 1024;
+    static std::once_flag once;
 
-    if (Q_UNLIKELY(sendBufSize == 0)) {
-        // Creates a common buffer
+    // Sockets are created in any thread
+    std::call_once(once, [socketDescriptor]() {
         int res;
         socklen_t optlen;
 
@@ -83,15 +88,22 @@ void TEpollSocket::initBuffer(int socketDescriptor)
         if (res < 0) {
             recvBufSize = BUF_SIZE;
         }
-    }
+    });
 }
 
 
-TEpollSocket::TEpollSocket()
+/*!
+  Constructor. If \a registering is false, the socket isn't registered in TEpoll
+  and is used only by the thread owning it; use pollUntil() to wait for events.
+*/
+TEpollSocket::TEpollSocket(bool registering) :
+    _registered(registering)
 {
     _socket = ::socket(AF_INET, (SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK), 0);
     tSystemDebug("TEpollSocket  socket:{}", _socket);
-    socketManager.insert(this);
+    if (_registered) {
+        socketManager.insert(this);
+    }
     initBuffer(_socket);
 }
 
@@ -173,7 +185,9 @@ void TEpollSocket::connectToHost(const QHostAddress &address, uint16_t port)
     tSystemDebug("TCP connection state: {}", res);
     _state = (res == 0) ? Tf::SocketState::Connected : Tf::SocketState::Connecting;
     _peerAddress = address;
-    watch();
+    if (_registered) {
+        watch();
+    }
 }
 
 
@@ -413,6 +427,67 @@ bool TEpollSocket::waitUntil(bool (TEpollSocket::*method)(), int msecs)
 
         if (TMultiplexingServer::instance()->processEvents(ms) < 0) {
             break;
+        }
+
+        if (state() == Tf::SocketState::Unconnected) {
+            break;  // Disconnected
+        }
+    }
+    return (this->*method)();
+}
+
+/*!
+  Waits for up to \a msecs milliseconds until the \a method returns true,
+  processing the events of this socket only. Returns immediately if the
+  connection is closed. For the sockets not registered in TEpoll.
+*/
+bool TEpollSocket::pollUntil(bool (TEpollSocket::*method)(), int msecs)
+{
+    QElapsedTimer elapsed;
+    elapsed.start();
+
+    while (!(this->*method)() && state() != Tf::SocketState::Unconnected) {
+        const bool connecting = (state() == Tf::SocketState::Connecting);
+        struct pollfd pfd = {_socket, POLLIN, 0};
+        if (connecting) {
+            pfd.events = POLLOUT;
+        } else if (!isDataSent()) {
+            pfd.events |= POLLOUT;
+        }
+
+        int ms = std::max(msecs - (int)elapsed.elapsed(), 0);
+        int res = ::poll(&pfd, 1, ms);
+        if (res < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            tSystemError("Failed poll : sd:{}  errno:{}", _socket, errno);
+            break;
+        }
+
+        if (!res) {
+            break;  // timeout
+        }
+
+        if (connecting) {
+            int err = 0;
+            socklen_t len = sizeof(err);
+            if (getsockopt(_socket, SOL_SOCKET, SO_ERROR, &err, &len) < 0 || err) {
+                tSystemError("Failed connect : sd:{}  errno:{}", _socket, err);
+                close();
+            } else {
+                _state = Tf::SocketState::Connected;
+            }
+            continue;
+        }
+
+        if ((pfd.revents & POLLOUT) && send() < 0) {
+            close();
+            break;
+        }
+
+        if ((pfd.revents & (POLLIN | POLLHUP | POLLERR)) && recv() < 0) {
+            close();  // The received data is still available
         }
     }
     return (this->*method)();

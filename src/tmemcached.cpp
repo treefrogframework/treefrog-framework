@@ -33,6 +33,8 @@
 
 namespace {
 
+constexpr int MAX_KEY_LENGTH = 250;
+
 inline bool containsWhiteSpace(const QByteArray &string)
 {
     for (char c : string) {
@@ -169,7 +171,7 @@ uint64_t TMemcached::incr(const QByteArray &key, uint64_t value, bool *ok)
         }
         return 0;
     }
-    return res.toLongLong(ok);
+    return res.toULongLong(ok);
 }
 
 
@@ -182,7 +184,7 @@ uint64_t TMemcached::decr(const QByteArray &key, uint64_t value, bool *ok)
         }
         return 0;
     }
-    return res.toLongLong(ok);
+    return res.toULongLong(ok);
 }
 
 
@@ -206,7 +208,7 @@ QByteArray TMemcached::request(const QByteArray &command, const QByteArray &key,
     QByteArray message;
     message.reserve(key.length() + value.length() + 32);
 
-    if (key.isEmpty() || containsWhiteSpace(key)) {
+    if (key.isEmpty() || key.length() > MAX_KEY_LENGTH || containsWhiteSpace(key)) {
         Tf::error("Value error, key: {}", key.data());
         return QByteArray();
     }
@@ -221,10 +223,8 @@ QByteArray TMemcached::request(const QByteArray &command, const QByteArray &key,
     message += key;
     message += " ";
     message += QByteArray::number(flags);
-    if (exptime >= 0) {
-        message += " ";
-        message += QByteArray::number(exptime);
-    }
+    message += " ";
+    message += QByteArray::number(exptime);  // Expires immediately if negative
     message += " ";
     message += QByteArray::number(value.length());
     if (noreply) {
@@ -246,7 +246,7 @@ QByteArray TMemcached::requestLine(const QByteArray &command, const QByteArray &
     QByteArray message;
     message.reserve(key.length() + value.length() + 24);
 
-    if (containsWhiteSpace(key) || containsWhiteSpace(value)) {
+    if (key.length() > MAX_KEY_LENGTH || containsWhiteSpace(key) || containsWhiteSpace(value)) {
         Tf::error("Key or value error, key:{} value:{}", key.data(), value.data());
         return QByteArray();
     }

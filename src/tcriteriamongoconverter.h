@@ -180,8 +180,18 @@ inline QVariantMap TCriteriaMongoConverter<T>::join(const QVariantMap &v1, TCrit
 
     QVariantMap ret;
     if (op == TCriteria::And) {
-        ret = v2;
-        ret.insert(v1);
+        bool conflict = false;
+        for (auto it = v1.begin(); it != v1.end() && !conflict; ++it) {
+            conflict = v2.contains(it.key());
+        }
+
+        if (conflict) {
+            // Conditions for the same property, or multiple '$or'
+            ret.insert("$and", QVariantList({v1, v2}));
+        } else {
+            ret = v2;
+            ret.insert(v1);
+        }
     } else if (op == TCriteria::Or) {
         QVariantList lst;
         lst << v1 << v2;

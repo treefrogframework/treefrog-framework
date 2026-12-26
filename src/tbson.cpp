@@ -53,147 +53,211 @@ QVariantMap TBson::fromBson(const TBson &bson)
 }
 
 
-QVariantMap TBson::fromBson(const TBsonObject *obj)
+namespace {
+
+bool toVariant(const bson_iter_t *it, QVariant &value);
+
+
+QVariantMap toVariantMap(const bson_t *bson)
 {
     QVariantMap ret;
     bson_iter_t it;
-    const bson_t *bson = (const bson_t *)obj;
 
-    bson_iter_init(&it, bson);
-    while (bson_iter_next(&it)) {
-        bson_type_t t = bson_iter_type(&it);
-        QString key(bson_iter_key(&it));
-
-        switch (t) {
-        case BSON_TYPE_EOD:
-            return ret;
-            break;
-
-        case BSON_TYPE_DOUBLE:
-            ret[key] = bson_iter_double(&it);
-            break;
-
-        case BSON_TYPE_UTF8:
-            ret[key] = QString::fromUtf8(bson_iter_utf8(&it, nullptr));
-            break;
-
-        case BSON_TYPE_ARRAY: {
-            const uint8_t *docbuf = nullptr;
-            uint32_t doclen = 0;
-            bson_t sub[1];
-
-            bson_iter_array(&it, &doclen, &docbuf);
-            if (bson_init_static(sub, docbuf, doclen)) {
-                ret[key] = fromBson(sub).values();
+    if (bson_iter_init(&it, bson)) {
+        while (bson_iter_next(&it)) {
+            QVariant value;
+            if (toVariant(&it, value)) {
+                ret[QString::fromUtf8(bson_iter_key(&it))] = value;
             }
-            break;
         }
-
-        case BSON_TYPE_DOCUMENT: {
-            const uint8_t *docbuf = nullptr;
-            uint32_t doclen = 0;
-            bson_t sub[1];
-
-            bson_iter_document(&it, &doclen, &docbuf);
-            if (bson_init_static(sub, docbuf, doclen)) {
-                ret[key] = fromBson(sub);
-            }
-            break;
-        }
-
-        case BSON_TYPE_BINARY: {
-            const uint8_t *binary = nullptr;
-            bson_subtype_t subtype = BSON_SUBTYPE_BINARY;
-            uint32_t len = 0;
-
-            bson_iter_binary(&it, &subtype, &len, &binary);
-            if (binary) {
-                ret[key] = QByteArray((char *)binary, len);
-            }
-            break;
-        }
-
-        case BSON_TYPE_UNDEFINED:
-            ret[key] = QVariant();
-            break;
-
-        case BSON_TYPE_OID: {
-            char oidhex[25];
-            bson_oid_to_string(bson_iter_oid(&it), oidhex);
-            ret[key] = QString(oidhex);
-            break;
-        }
-
-        case BSON_TYPE_BOOL:
-            ret[key] = (bool)bson_iter_bool(&it);
-            break;
-
-        case BSON_TYPE_DATE_TIME: {
-            QDateTime date;
-            date.setMSecsSinceEpoch(bson_iter_date_time(&it));
-            ret[key] = date;
-            break;
-        }
-
-        case BSON_TYPE_NULL:
-            ret[key] = QVariant();
-            break;
-
-        case BSON_TYPE_REGEX:
-            ret[key] = QRegularExpression(QLatin1String(bson_iter_regex(&it, nullptr)));
-            break;
-
-        case BSON_TYPE_CODE:
-            ret[key] = QString(bson_iter_code(&it, nullptr));
-            break;
-
-        case BSON_TYPE_SYMBOL:
-            ret[key] = QString(bson_iter_symbol(&it, nullptr));
-            break;
-
-        case BSON_TYPE_INT32:
-            ret[key] = bson_iter_int32(&it);
-            break;
-
-        case BSON_TYPE_INT64:
-            ret[key] = (qint64)bson_iter_int64(&it);
-            break;
-
-        case BSON_TYPE_CODEWSCOPE:  // FALLTHRU
-        case BSON_TYPE_TIMESTAMP:  // FALLTHRU (internal use)
-            // do nothing
-            break;
-
-        default:
-            Tf::error("fromBson() unknown type: {}", (int)t);
-            break;
-        }
-        //tSystemDebug("fromBson : t:{} key:{} = {}", t, key, ret[key].toString());
     }
     return ret;
 }
 
 
-static bool appendBsonValue(bson_t *bson, const QString &key, const QVariant &value)
+// Keeps the order of the elements
+QVariantList toVariantList(const bson_t *bson)
+{
+    QVariantList ret;
+    bson_iter_t it;
+
+    if (bson_iter_init(&it, bson)) {
+        while (bson_iter_next(&it)) {
+            QVariant value;
+            if (toVariant(&it, value)) {
+                ret << value;
+            }
+        }
+    }
+    return ret;
+}
+
+
+// Converts the current element. Returns false if the type is not supported.
+bool toVariant(const bson_iter_t *it, QVariant &value)
+{
+    bson_type_t t = bson_iter_type(it);
+
+    switch (t) {
+    case BSON_TYPE_EOD:
+        return false;
+
+    case BSON_TYPE_DOUBLE:
+        value = bson_iter_double(it);
+        break;
+
+    case BSON_TYPE_UTF8:
+        value = QString::fromUtf8(bson_iter_utf8(it, nullptr));
+        break;
+
+    case BSON_TYPE_ARRAY: {
+        const uint8_t *docbuf = nullptr;
+        uint32_t doclen = 0;
+        bson_t sub[1];
+
+        bson_iter_array(it, &doclen, &docbuf);
+        if (bson_init_static(sub, docbuf, doclen)) {
+            value = toVariantList(sub);
+        }
+        break;
+    }
+
+    case BSON_TYPE_DOCUMENT: {
+        const uint8_t *docbuf = nullptr;
+        uint32_t doclen = 0;
+        bson_t sub[1];
+
+        bson_iter_document(it, &doclen, &docbuf);
+        if (bson_init_static(sub, docbuf, doclen)) {
+            value = toVariantMap(sub);
+        }
+        break;
+    }
+
+    case BSON_TYPE_BINARY: {
+        const uint8_t *binary = nullptr;
+        bson_subtype_t subtype = BSON_SUBTYPE_BINARY;
+        uint32_t len = 0;
+
+        bson_iter_binary(it, &subtype, &len, &binary);
+        if (binary) {
+            value = QByteArray((char *)binary, len);
+        }
+        break;
+    }
+
+    case BSON_TYPE_UNDEFINED:
+        value = QVariant();
+        break;
+
+    case BSON_TYPE_OID: {
+        char oidhex[25];
+        bson_oid_to_string(bson_iter_oid(it), oidhex);
+        value = QString(oidhex);
+        break;
+    }
+
+    case BSON_TYPE_BOOL:
+        value = (bool)bson_iter_bool(it);
+        break;
+
+    case BSON_TYPE_DATE_TIME: {
+        QDateTime date;
+        date.setMSecsSinceEpoch(bson_iter_date_time(it));
+        value = date;
+        break;
+    }
+
+    case BSON_TYPE_NULL:
+        value = QVariant();
+        break;
+
+    case BSON_TYPE_REGEX:
+        value = QRegularExpression(QLatin1String(bson_iter_regex(it, nullptr)));
+        break;
+
+    case BSON_TYPE_CODE:
+        value = QString(bson_iter_code(it, nullptr));
+        break;
+
+    case BSON_TYPE_SYMBOL:
+        value = QString(bson_iter_symbol(it, nullptr));
+        break;
+
+    case BSON_TYPE_INT32:
+        value = bson_iter_int32(it);
+        break;
+
+    case BSON_TYPE_INT64:
+        value = (qint64)bson_iter_int64(it);
+        break;
+
+    case BSON_TYPE_CODEWSCOPE:  // FALLTHRU
+    case BSON_TYPE_TIMESTAMP:  // FALLTHRU (internal use)
+        // do nothing
+        return false;
+
+    default:
+        Tf::error("fromBson() unknown type: {}", (int)t);
+        return false;
+    }
+    return true;
+}
+
+}
+
+
+QVariantMap TBson::fromBson(const TBsonObject *obj)
+{
+    return toVariantMap((const bson_t *)obj);
+}
+
+
+// Returns true if the value is a map of operators, such as {"$in": [...]}
+static bool isOperatorMap(const QVariant &value)
+{
+    if (value.typeId() != QMetaType::QVariantMap) {
+        return false;
+    }
+    const QVariantMap map = value.toMap();
+    return !map.isEmpty() && map.firstKey().startsWith('$');
+}
+
+
+// If the 'isId' is true, the value is converted as a value of '_id'
+static bool appendBsonValue(bson_t *bson, const QString &key, const QVariant &value, bool isId = false)
 {
     static const QLatin1String oidkey("_id");
     bool ok = true;
     auto type = value.typeId();
 
     // _id
-    if (key == oidkey) {
+    isId |= (key == oidkey);
+    if (isId && isOperatorMap(value)) {
+        // The operands are also values of _id
+        bson_t child;
+        const QVariantMap map = value.toMap();
+        BSON_APPEND_DOCUMENT_BEGIN(bson, qUtf8Printable(key), &child);
+        for (auto it = map.begin(); it != map.end(); ++it) {
+            ok &= appendBsonValue(&child, it.key(), it.value(), true);
+        }
+        bson_append_document_end(bson, &child);
+        return ok;
+    }
+
+    if (isId && type != QMetaType::QVariantMap && type != QMetaType::QVariantList && type != QMetaType::QStringList) {
         QByteArray oidVal = value.toByteArray();
         if (oidVal.length() == 24) {
             // ObjectId
             bson_oid_t oid;
             bson_oid_init_from_string(&oid, oidVal.data());
-            BSON_APPEND_OID(bson, oidkey.latin1(), &oid);
+            BSON_APPEND_OID(bson, qUtf8Printable(key), &oid);
         } else {
             int id = value.toInt(&ok);
             if (ok) {
-                BSON_APPEND_INT32(bson, oidkey.latin1(), id);
+                BSON_APPEND_INT32(bson, qUtf8Printable(key), id);
             } else {
-                BSON_APPEND_UTF8(bson, oidkey.latin1(), value.toString().toUtf8().data());
+                BSON_APPEND_UTF8(bson, qUtf8Printable(key), value.toString().toUtf8().data());
             }
         }
         return true;
@@ -246,7 +310,7 @@ static bool appendBsonValue(bson_t *bson, const QString &key, const QVariant &va
 
         int i = 0;
         for (auto &var : (const QList<QVariant> &)value.toList()) {
-            appendBsonValue(&child, QString::number(i++), var);
+            appendBsonValue(&child, QString::number(i++), var, isId);
         }
         bson_append_array_end(bson, &child);
         break;

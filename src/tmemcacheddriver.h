@@ -28,6 +28,7 @@ public:
 protected:
     bool writeCommand(const QByteArray &command);
     QByteArray readReply(int msecs);
+    static int64_t replyLength(const QByteArray &reply);
 
 private:
 #ifdef Q_OS_LINUX

@@ -157,6 +157,10 @@ bool TMongoObject::update()
 }
 
 
+/*!
+  Updates the document that matches the \a criteria with this object, or
+  inserts it if no document matches. Returns true if successful.
+*/
 bool TMongoObject::upsert(const QVariantMap &criteria)
 {
     for (int i = metaObject()->propertyOffset(); i < metaObject()->propertyCount(); ++i) {
@@ -179,7 +183,8 @@ bool TMongoObject::upsert(const QVariantMap &criteria)
     QVariantMap::remove("_id");
 
     TMongoQuery mongo(collectionName());
-    return mongo.update(criteria, *this, true);
+    // The modified count is 0 if the document is inserted; -1 means an error
+    return mongo.update(criteria, *this, true) >= 0;
 }
 
 

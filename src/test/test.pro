@@ -10,7 +10,7 @@ unix {
   SUBDIRS += redis memcached mongodb
 }
 linux-* {
-  SUBDIRS += uringserver threadserver
+  SUBDIRS += uringserver threadserver tcpsocket
 }
 
 fwtests.target = test

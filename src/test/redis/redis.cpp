@@ -705,7 +705,6 @@ void TestRedis::lrangeEmpty()
     QElapsedTimer timer;
     timer.start();
     QCOMPARE(redis.lrange(uniqueKey(), 0, -1), QByteArrayList());  // not exist
-    QEXPECT_FAIL("", "TRedisDriver::parseArray() can't parse an empty array, and the connection is closed by the timeout", Abort);
     QVERIFY(redis.isOpen());
     QVERIFY(timer.elapsed() < 2000);  // not timed out
 }
@@ -724,7 +723,6 @@ void TestRedis::lrangeEmptyElement()
     }
     Tf::currentDatabaseContext()->release();
     QVERIFY(TRedis().del(key));
-    QEXPECT_FAIL("", "TRedisDriver::parseBulkString() doesn't skip CRLF of an empty string", Abort);
     QCOMPARE(res, values);
 }
 
@@ -865,7 +863,6 @@ void TestRedis::hashGetAllEmpty()
     QElapsedTimer timer;
     timer.start();
     QVERIFY(redis.hgetAll(uniqueKey()).isEmpty());  // not exist
-    QEXPECT_FAIL("", "TRedisDriver::parseArray() can't parse an empty array, and the connection is closed by the timeout", Abort);
     QVERIFY(redis.isOpen());
     QVERIFY(timer.elapsed() < 2000);  // not timed out
 }
@@ -877,14 +874,15 @@ void TestRedis::hashGetAllEmptyValue()
     QList<QPair<QByteArray, QByteArray>> res;
     {
         TRedis redis;
-        QVERIFY(redis.hset(key, "field", ""));
+        QVERIFY(redis.hset(key, "field1", ""));
+        QVERIFY(redis.hset(key, "", "value2"));
         res = redis.hgetAll(key);
     }
     Tf::currentDatabaseContext()->release();
     QVERIFY(TRedis().del(key));
-    // The value is the last, so the CRLF left in the buffer is only discarded
-    QCOMPARE(res.count(), 1);
-    QCOMPARE(res[0], qMakePair(QByteArray("field"), QByteArray("")));
+    QCOMPARE(res.count(), 2);
+    QVERIFY(res.contains(qMakePair(QByteArray("field1"), QByteArray(""))));
+    QVERIFY(res.contains(qMakePair(QByteArray(""), QByteArray("value2"))));
 }
 
 
@@ -987,20 +985,13 @@ void TestRedis::reconnect()
     TRedis redis;
     QVERIFY(redis.isOpen());
     QCOMPARE(redis.get(key), QByteArray("value"));
-    const bool timedout = timer.elapsed() >= 3000;
-    if (timedout) {
-        // Depends on when the disconnection is detected
-        QEXPECT_FAIL("", "TEpollSocket::waitUntil() keeps waiting after the disconnection", Continue);
-    }
-    QVERIFY(!timedout);
+    QVERIFY(timer.elapsed() < 3000);  // no command waits for the timeout
     QVERIFY(redis.del(key));
 }
 
 
 void TestRedis::concurrentAccess()
 {
-    // FIXME: AddressSanitizer reports a heap-use-after-free here. The thread that
-    // processes the epoll events accesses the receive buffers of other threads.
     constexpr int THREADS = 8;
     constexpr int COUNT = 200;
     std::atomic<int> errors {0};

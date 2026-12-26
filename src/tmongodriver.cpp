@@ -38,9 +38,6 @@ bool TMongoDriver::open(const QString &db, const QString &user, const QString &p
         return true;
     }
 
-    if (!port) {
-        port = MONGOC_DEFAULT_PORT;
-    }
     QString uri;
     uri.reserve(256);
     if (!user.isEmpty()) {
@@ -52,6 +49,11 @@ bool TMongoDriver::open(const QString &db, const QString &user, const QString &p
         }
     }
     uri += (host.isEmpty()) ? QStringLiteral("127.0.0.1") : host;
+    // Not appended if the host has a port, a scheme or multiple hosts
+    if (port > 0 && !host.contains(',') && !host.contains(QLatin1String("://")) && host.lastIndexOf(':') <= host.lastIndexOf(']')) {
+        uri += ':';
+        uri += QString::number(port);
+    }
     if (!options.isEmpty()) {
         uri += QLatin1String("/?");
         uri += options;

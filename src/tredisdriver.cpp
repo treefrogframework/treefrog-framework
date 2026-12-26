@@ -139,12 +139,9 @@ QByteArray TRedisDriver::parseBulkString(bool *ok)
         } else if (len == -1) {
             // null string
             tSystemDebug("Null string parsed");
-        } else if (len == 0) {
-            // empty string
-            str = QByteArray("");
         } else {
             if (_buffer.length() >= _pos + 2 + len) {
-                str = _buffer.mid(_pos, len);
+                str = (len > 0) ? _buffer.mid(_pos, len) : QByteArray("");  // empty string, not null
                 _pos += 2 + len;
             } else {
                 *ok = false;
@@ -171,7 +168,12 @@ QVariantList TRedisDriver::parseArray(bool *ok)
     _pos++;
 
     int count = getNumber(ok);
-    while (*ok) {
+    while (*ok && lst.count() < count) {
+        if (_pos >= _buffer.length()) {
+            *ok = false;  // Not received yet
+            break;
+        }
+
         switch (_buffer[_pos]) {
         case BulkString: {
             auto str = parseBulkString(ok);
@@ -201,10 +203,6 @@ QVariantList TRedisDriver::parseArray(bool *ok)
         default:
             tSystemError("Bad logic  [{}:{}]", __FILE__, __LINE__);
             *ok = false;
-            break;
-        }
-
-        if (lst.count() >= count) {
             break;
         }
     }

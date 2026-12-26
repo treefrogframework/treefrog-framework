@@ -297,8 +297,15 @@ void TestMongodb::bsonArrayOrder()
     }
     const QVariantMap res = TBson::fromBson(TBson::toBson(QVariantMap({{"list", list}})));
     QCOMPARE(res["list"].toList().count(), 120);
-    QEXPECT_FAIL("", "TBson::fromBson() sorts the elements by the index as a string", Abort);
     QCOMPARE(res["list"].toList(), list);
+
+    // Array of documents, and nested arrays
+    QVariantList list2;
+    for (int i = 0; i < 12; ++i) {
+        list2 << QVariant(QVariantMap({{"n", i}, {"list", list}}));
+    }
+    const QVariantMap map2 {{"list", list2}};
+    QCOMPARE(TBson::fromBson(TBson::toBson(map2)), map2);
 }
 
 
@@ -539,12 +546,36 @@ void TestMongodb::findNested()
 void TestMongodb::findByIds()
 {
     TMongoQuery query(COLLECTION);
+    const auto in = [](const QVariant &ids) { return QVariantMap({{"_id", QVariantMap({{"$in", ids}})}}); };
+
+    // int and string
     for (int i = 0; i < 3; ++i) {
-        QVariantMap doc {{"_id", i}, {"n", i}};
+        QVariantMap doc {{"_id", i}};
         QVERIFY(query.insert(doc));
     }
-    QEXPECT_FAIL("", "TBson::toBson() converts a map of _id to an empty string", Abort);
-    QCOMPARE(query.count({{"_id", QVariantMap({{"$in", QVariantList({0, 2})}})}}), 2);
+    QVariantMap doc {{"_id", "abc"}};
+    QVERIFY(query.insert(doc));
+    QCOMPARE(query.count(in(QVariantList({0, 2, "abc", 9}))), 3);
+    QCOMPARE(query.count({{"_id", QVariantMap({{"$gte", 1}})}}), 2);
+
+    // ObjectId
+    QStringList ids;
+    for (int i = 0; i < 3; ++i) {
+        QVariantMap doc {{"n", i}};
+        QVERIFY(query.insert(doc));
+        ids << doc["_id"].toString();
+    }
+    QCOMPARE(query.count(in(ids.mid(0, 2))), 2);
+    QCOMPARE(query.count(in(QVariantList({ids[2], 1}))), 2);
+    QCOMPARE(query.count({{"_id", QVariantMap({{"$ne", ids[0]}})}}), 6);
+    QCOMPARE(query.findOne({{"_id", QVariantMap({{"$gt", ids[1]}})}})["_id"].toString(), ids[2]);
+    QCOMPARE(query.remove(in(ids)), 3);
+    QCOMPARE(query.count(), 4);
+
+    // Embedded document
+    QVariantMap doc2 {{"_id", QVariantMap({{"a", 1}, {"b", "x"}})}, {"n", 1}};
+    QVERIFY(query.insert(doc2));
+    QCOMPARE(query.findOne({{"_id", doc2["_id"]}}), doc2);
 }
 
 
@@ -820,10 +851,23 @@ void TestMongodb::driver()
 void TestMongodb::driverPort()
 {
     // No server is running on the port 1
-    TMongoDriver driver;
-    QVERIFY(driver.open("treefrog_test", "", "", "127.0.0.1", 1, "serverSelectionTimeoutMS=300"));
-    QEXPECT_FAIL("", "TMongoDriver::open() ignores the port", Abort);
-    QVERIFY(driver.serverVersion().isEmpty());
+    const QString opts = "connectTimeoutMS=300&serverSelectionTimeoutMS=300";
+    {
+        TMongoDriver driver;
+        QVERIFY(driver.open("treefrog_test", "", "", "127.0.0.1", 1, opts));
+        QVERIFY(driver.serverVersion().isEmpty());
+    }
+    {
+        // The port of the host name takes precedence
+        TMongoDriver driver;
+        QVERIFY(driver.open("treefrog_test", "", "", "127.0.0.1:1", 27017, opts));
+        QVERIFY(driver.serverVersion().isEmpty());
+    }
+    {
+        TMongoDriver driver;
+        QVERIFY(driver.open("treefrog_test", "", "", "127.0.0.1", 27017, opts));
+        QVERIFY(!driver.serverVersion().isEmpty());
+    }
 }
 
 ///---------------------------------------------------
@@ -1018,8 +1062,9 @@ void TestMongodb::objectUpsert()
     QVERIFY(blog.upsert({{"title", "key"}}));
     QCOMPARE(mapper.findCount(), 1);
     QCOMPARE(mapper.findOne().point, 2);
-    QEXPECT_FAIL("", "TMongoObject::upsert() returns false if the document is inserted", Abort);
     QVERIFY(inserted);
+    QVERIFY(!blog.upsert({{"title", QVariantMap({{"$noSuchOperator", 1}})}}));  // error
+    QCOMPARE(mapper.findCount(), 1);
 }
 
 
@@ -1112,8 +1157,13 @@ void TestMongodb::mapperSameProperty()
     // Two conditions for a property
     createBlogs();
     const TCriteria range = TCriteria(BlogObject::Point, TMongo::GreaterThan, 1) && TCriteria(BlogObject::Point, TMongo::LessThan, 4);
-    QEXPECT_FAIL("", "TCriteriaMongoConverter::join() overwrites a condition for the same property", Abort);
     QCOMPARE(findTitles(range), QStringList({"b", "c"}));
+    QCOMPARE(findTitles(range && TCriteria(BlogObject::Point, TMongo::NotEqual, 2)), QStringList({"c"}));
+
+    // (a or b or c) and (b or c or d)
+    const TCriteria or1 = TCriteria(BlogObject::Title, "a") || TCriteria(BlogObject::Point, TMongo::In, QVariantList({2, 3}));
+    const TCriteria or2 = TCriteria(BlogObject::Title, "d") || TCriteria(BlogObject::Point, TMongo::In, QVariantList({2, 3}));
+    QCOMPARE(findTitles(or1 && or2), QStringList({"b", "c"}));
 }
 
 
