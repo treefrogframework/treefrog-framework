@@ -816,20 +816,20 @@ void TActionController::setFlashValidationErrors(const TFormValidator &v, const 
 }
 
 
-void TActionController::sendTextToWebSocket(int socket, const QString &text)
-{
-    QVariantList info;
-    info << socket << text;
-    _taskList << qMakePair((int)SendTextTo, QVariant(info));
-}
+// void TActionController::sendTextToWebSocket(int socket, const QString &text)
+// {
+//     QVariantList info;
+//     info << socket << text;
+//     _taskList << qMakePair((int)SendTextTo, QVariant(info));
+// }
 
 
-void TActionController::sendBinaryToWebSocket(int socket, const QByteArray &binary)
-{
-    QVariantList info;
-    info << socket << binary;
-    _taskList << qMakePair((int)SendBinaryTo, QVariant(info));
-}
+// void TActionController::sendBinaryToWebSocket(int socket, const QByteArray &binary)
+// {
+//     QVariantList info;
+//     info << socket << binary;
+//     _taskList << qMakePair((int)SendBinaryTo, QVariant(info));
+// }
 
 
 void TActionController::closeWebSokcet(int socket, int closeCode)

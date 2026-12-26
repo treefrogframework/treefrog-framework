@@ -3,6 +3,7 @@
 #include <TGlobal>
 #include <QByteArray>
 #include <QHostAddress>
+#include <QMutex>
 #include <QQueue>
 
 class TSendBuffer;
@@ -35,7 +36,7 @@ public:
     bool waitForDataReceived(int msecs = 5000);
     bool waitUntil(bool (TEpollSocket::*method)(), int msecs = 5000);
     bool isConnected() const { return state() == Tf::SocketState::Connected; }
-    bool isDataSent() const { return _sendBuffer.isEmpty(); }
+    bool isDataSent() const { return !bufferedListCount(); }
     bool isDataReceived() const { return !_recvBuffer.isEmpty(); }
     void disconnect();
     void switchToWebSocket(const THttpRequestHeader &header);
@@ -61,6 +62,8 @@ protected:
     virtual void *getRecvBuffer(int size);
     virtual bool seekRecvBuffer(int pos);
     static QSet<TEpollSocket *> allSockets();
+    virtual void release();  // Deletes this object. Called in the thread of the server
+    void unregister();
 
     QByteArray _recvBuffer;  // Recieve-buffer
 
@@ -69,7 +72,9 @@ private:
     Tf::SocketState _state {Tf::SocketState::Unconnected};
     QHostAddress _peerAddress;
     QQueue<TSendBuffer *> _sendBuffer;
+    mutable QMutex _sendMutex;  // The main thread also sends in case of publishing to WebSocket
     bool _autoDelete {true};
+    bool _registered {true};
 
     static void initBuffer(int socketDescriptor);
 

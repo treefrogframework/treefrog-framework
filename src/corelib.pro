@@ -407,6 +407,10 @@ linux-* {
   SOURCES += turingcoroutine_linux.cpp
   HEADERS += tactionworker.h
   SOURCES += tactionworker.cpp
+  HEADERS += turingwebsocket.h
+  SOURCES += turingwebsocket.cpp
+  HEADERS += turingawaiter.h
+  SOURCES += turingawaiter.cpp
   HEADERS += tthreadpoolawaiter.h
   SOURCES += tthreadpoolawaiter.cpp
 #  HEADERS += tactionroutine.h

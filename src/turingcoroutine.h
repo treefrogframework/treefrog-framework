@@ -1,6 +1,7 @@
 #pragma once
 #include <QHostAddress>
 #include <TGlobal>
+#include <utility>
 
 
 class TUringTask;
@@ -17,6 +18,7 @@ public:
     static TUringTask start(int socketDescriptor);
     const QHostAddress &peerAddress() const { return _peer; }
     void closeIfWaitingRequest();
+    int releaseSocket() { return std::exchange(_sd, 0); }  // The caller must close it
 
 private:
     explicit TUringCoroutine(int socketDescriptor);

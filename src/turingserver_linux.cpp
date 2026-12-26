@@ -13,6 +13,7 @@
 #include "turlroute.h"
 #include "turingcoroutine.h"
 #include "turingserver.h"
+#include "turingwebsocket.h"
 #include "tthreadpoolawaiter.h"
 #include "tfcore_unix.h"
 #include <QElapsedTimer>
@@ -147,6 +148,11 @@ bool TUringServer::start(bool debugMode)
     TSqlDatabasePool::instance();
     TKvsDatabasePool::instance();
 
+    if (Tf::app()->maxNumberOfAppServers() > 1) {
+        // The system bus needs the event loop of the main thread to publish to other processes
+        TPublisher::instance();
+    }
+
     TStaticInitializeThread::exec();
     QThread::start();
     return true;
@@ -172,6 +178,8 @@ void TUringServer::run()
 
     std::optional<std::coroutine_handle<TUringTask::promise_type>> cohandle;
     QElapsedTimer stopTimer;
+    QElapsedTimer webSocketTimer;
+    webSocketTimer.start();
 
     for (;;) {
         // Resume handlers
@@ -197,16 +205,26 @@ void TUringServer::run()
                 for (auto *coroutine : _coroutines) {
                     coroutine->closeIfWaitingRequest();
                 }
+                for (auto *socket : _webSockets) {
+                    socket->closeByServer();
+                }
             }
 
-            if (_coroutines.empty()) {
+            if (_coroutines.empty() && _webSockets.empty()) {
                 break;
             }
 
             if (stopTimer.hasExpired(SHUTDOWN_TIMEOUT)) {
-                tSystemWarn("Shutdown timed out. Aborts {} connections.", _coroutines.size());
+                tSystemWarn("Shutdown timed out. Aborts {} connections.", _coroutines.size() + _webSockets.size());
                 break;
             }
+        }
+
+        if (webSocketTimer.hasExpired(500)) {
+            for (auto *socket : _webSockets) {
+                socket->checkTimeout();
+            }
+            webSocketTimer.start();
         }
 
         // Submits all the requests added so far and waits for completions by one system call.
@@ -440,6 +458,7 @@ void TUringServer::stop()
             tSystemError("write error: {}.  fd:{} [{}:{}]", strerror(errno), _notifyFd, __FILE__, __LINE__);
         }
         QThread::wait();  // Finishes in SHUTDOWN_TIMEOUT
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);  // Deletes the closed WebSockets
     }
 
     if (!ThreadPool::globalInstance().stop(1000)) {

@@ -1,7 +1,7 @@
 #pragma once
-constexpr auto TF_VERSION_STR = "2.12.1";
-constexpr auto TF_VERSION_NUMBER = 0x020c01;
-constexpr auto TF_SRC_REVISION = 3164;
+constexpr auto TF_VERSION_STR = "2.13.0";
+constexpr auto TF_VERSION_NUMBER = 0x020d00;
+constexpr auto TF_SRC_REVISION = 3192;
 
 #include <QMetaType>
 #include <QIODevice>

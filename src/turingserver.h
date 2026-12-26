@@ -18,6 +18,7 @@ class TEpollSocket;
 class TActionWorker;
 class TActionController;
 class TUringCoroutine;
+class TUringWebSocket;
 
 
 class TUringTask {
@@ -110,8 +111,10 @@ private:
     bool _autoReload {false};
     TLockQueue<std::coroutine_handle<TUringTask::promise_type>> _resumeHandlers;
     std::unordered_set<TUringCoroutine*> _coroutines;  // Accessed only in the event loop
+    std::unordered_set<TUringWebSocket*> _webSockets;  // Accessed only in the event loop
     friend class TEpollSocket;
     friend class TUringCoroutine;
+    friend class TUringWebSocket;
 
     T_DISABLE_COPY(TUringServer)
     T_DISABLE_MOVE(TUringServer)

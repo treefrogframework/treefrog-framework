@@ -40,6 +40,7 @@ public:
     ~Client() { close(); }
 
     bool isOpen() const { return _sd >= 0; }
+    int descriptor() const { return _sd; }
     void close()
     {
         if (_sd >= 0) {
@@ -104,7 +105,7 @@ public:
         return _buf.isEmpty() && recv() == 0 && timer.elapsed() < msecs;
     }
 
-private:
+protected:
     ssize_t recv()
     {
         char tmp[65536];

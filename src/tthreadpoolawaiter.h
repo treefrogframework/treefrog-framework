@@ -211,7 +211,8 @@ public:
     Result await_resume()
     {
         if (_handle.promise().exptr) {
-            std::rethrow_exception(_handle.promise().exptr);
+            // Clears it for the next awaiter of the coroutine
+            std::rethrow_exception(std::exchange(_handle.promise().exptr, nullptr));
         }
 
         if constexpr (std::is_void_v<ReturnType>) {

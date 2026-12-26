@@ -7,6 +7,7 @@
 
 #include "tfcore_unix.h"
 #include "tkvsdatabasepool.h"
+#include "tpublisher.h"
 #include "tsqldatabasepool.h"
 #include "tsystemglobal.h"
 #include <TActionThread>
@@ -59,6 +60,11 @@ bool TThreadApplicationServer::start(bool debugMode)
     // To work a timer in main thread
     TSqlDatabasePool::instance();
     TKvsDatabasePool::instance();
+
+    if (Tf::app()->maxNumberOfAppServers() > 1) {
+        // The system bus needs the event loop of the main thread to publish to other processes
+        TPublisher::instance();
+    }
 
     TStaticInitializeThread::exec();
     QThread::start();

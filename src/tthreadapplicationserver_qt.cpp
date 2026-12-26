@@ -5,6 +5,7 @@
  * the New BSD License, which is incorporated herein by reference.
  */
 
+#include "tpublisher.h"
 #include "tsystemglobal.h"
 #include <TActionThread>
 #include <TAppSettings>
@@ -53,6 +54,11 @@ bool TThreadApplicationServer::start(bool debugMode)
     if (listenSocket <= 0 || !setSocketDescriptor(listenSocket)) {
         tSystemError("Failed to set socket descriptor: {}", listenSocket);
         return false;
+    }
+
+    if (Tf::app()->maxNumberOfAppServers() > 1) {
+        // The system bus needs the event loop of the main thread to publish to other processes
+        TPublisher::instance();
     }
 
     TStaticInitializeThread::exec();
