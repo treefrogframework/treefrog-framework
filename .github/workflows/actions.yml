@@ -39,7 +39,8 @@ jobs:
         tspawn --show-drivers
     - name: apt install for test
       run: |
-        sudo apt install -y --no-install-recommends redis-server memcached
+        sudo apt install -y --no-install-recommends mongodb-org-server redis-server memcached
+        sudo systemctl start mongod.service
         sudo service redis-server start
         sudo service memcached start
     - name: testall.sh
@@ -89,7 +90,8 @@ jobs:
         tspawn --show-drivers
     - name: apt install for test
       run: |
-        sudo apt install -y --no-install-recommends redis-server memcached
+        sudo apt install -y --no-install-recommends mongodb-org-server redis-server memcached
+        sudo systemctl start mongod.service
         sudo service redis-server start
         sudo service memcached start
     - name: testall.sh
@@ -139,7 +141,8 @@ jobs:
         tspawn --show-drivers
     - name: apt install for test
       run: |
-        sudo apt install -y --no-install-recommends redis-server memcached
+        sudo apt install -y --no-install-recommends mongodb-org-server redis-server memcached
+        sudo systemctl start mongod.service
         sudo service redis-server start
         sudo service memcached start
     - name: testall.sh
@@ -198,6 +201,9 @@ jobs:
         brew install redis memcached
         brew services start redis
         brew services start memcached
+        brew tap mongodb/brew
+        brew install mongodb-community
+        brew services start mongodb-community
     - name: testall.sh
       working-directory: src/test
       run: |
@@ -244,6 +250,9 @@ jobs:
         brew install redis memcached
         brew services start redis
         brew services start memcached
+        brew tap mongodb/brew
+        brew install mongodb-community
+        brew services start mongodb-community
     - name: testall.sh
       working-directory: src/test
       run: |
@@ -290,6 +299,9 @@ jobs:
         brew install redis memcached
         brew services start redis
         brew services start memcached
+        brew tap mongodb/brew
+        brew install mongodb-community
+        brew services start mongodb-community
     - name: testall.sh
       working-directory: src/test
       run: |
