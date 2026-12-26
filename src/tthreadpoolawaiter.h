@@ -155,13 +155,23 @@ public:
                 if constexpr (std::is_void_v<ReturnType>) {
                     _func();
                 } else {
-                    _result = _func();
+                    Result res = _func();
+                    if (!_resumedEarly) {
+                        _result = std::move(res);
+                    }
                 }
             } catch (...) {
-                handle.promise().exptr = std::current_exception();
+                if (_resumedEarly) {
+                    tSystemError("Exception after resumed early  [{}:{}]", __FILE__, __LINE__);
+                } else {
+                    handle.promise().exptr = std::current_exception();
+                }
             }
 
-            TUringServer::instance()->addResumeHandle(handle);
+            // This object may be deleted as soon as the state is 'Finished' unless the coroutine is waiting
+            if (!_resumedEarly || _state.exchange(State::Finished) == State::Waiting) {
+                TUringServer::instance()->addResumeHandle(handle);
+            }
         });
         return true;
     }
@@ -178,7 +188,44 @@ public:
         return std::move(_result);
     }
 
+    // Resumes the coroutine with 'result' before the function finishes. Must be called
+    // once at most, by the function. The coroutine must wait for finished() after that.
+    void resumeEarly(const Result &result)
+    {
+        _result = result;
+        _resumedEarly = true;
+        TUringServer::instance()->addResumeHandle(_handle);
+    }
+
+    bool isResumedEarly() const { return _resumedEarly; }
+
+    // Waits for the end of the function after resumed early
+    auto finished()
+    {
+        struct Awaiter {
+            TThreadPoolAwaiter &parent;
+
+            bool await_ready() const noexcept { return !parent._resumedEarly || parent._state == State::Finished; }
+            bool await_suspend(std::coroutine_handle<TUringTask::promise_type>) noexcept
+            {
+                // Not suspend if it has finished in the meantime
+                State expected = State::Running;
+                return parent._state.compare_exchange_strong(expected, State::Waiting);
+            }
+            void await_resume() const noexcept { }
+        };
+        return Awaiter {*this};
+    }
+
 private:
+    enum class State {
+        Running,
+        Waiting,  // The coroutine is waiting for the end
+        Finished,
+    };
+
     FuncType _func;
     Result _result;
+    bool _resumedEarly {false};
+    std::atomic<State> _state {State::Running};
 };

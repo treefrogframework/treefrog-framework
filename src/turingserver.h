@@ -3,7 +3,6 @@
 #include <TApplicationServerBase>
 #include <TDatabaseContextThread>
 #include <TLockQueue>
-#include <TLockStack>
 #include <TSystemGlobal>
 #include <TGlobal>
 #include <atomic>
@@ -76,7 +75,6 @@ public:
     void setAutoReloadingEnabled(bool enable) override;
     bool isAutoReloadingEnabled() override;
     bool isStopping() const { return _stopped; }
-    void registerForGC(TUringCoroutine *);
     static TUringServer *instance(int listeningSocket = 0);
 
     // The following functions return a negative value only if the request was not
@@ -108,9 +106,9 @@ private:
     int _notifyFd {-1};
     bool _autoReload {false};
     TLockQueue<std::coroutine_handle<TUringTask::promise_type>> _resumeHandlers;
-    TLockStack<TUringCoroutine*> _garbage;
     std::unordered_set<TUringCoroutine*> _coroutines;  // Accessed only in the event loop
     friend class TEpollSocket;
+    friend class TUringCoroutine;
 
     T_DISABLE_COPY(TUringServer)
     T_DISABLE_MOVE(TUringServer)

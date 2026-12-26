@@ -307,6 +307,7 @@ void TActionContext::flushResponse(TActionController *controller, bool immediate
         return;
     }
 
+    immediateResponse = immediate;
     autoRemoveFiles << controller->_autoRemoveFiles;  // Adds auto-remove files
 
     // Post filter

@@ -159,7 +159,6 @@ void TUringServer::run()
         .tv_nsec = 0
     };
 
-    std::optional<TUringCoroutine*> gcco;
     std::optional<std::coroutine_handle<TUringTask::promise_type>> cohandle;
     QElapsedTimer stopTimer;
 
@@ -177,20 +176,14 @@ void TUringServer::run()
             } while ((cohandle = _resumeHandlers.pop()));
         }
 
-        // Closes the finished connections before waiting, including ones finished by the above handlers
-        while ((gcco = _garbage.pop())) {
-            _coroutines.erase(*gcco);
-            delete *gcco;
-        }
-
         if (_stopped) [[unlikely]] {
             if (!stopTimer.isValid()) {
                 // Accepts no more, and waits for the requests in progress
                 stopTimer.start();
                 ts = { .tv_sec = 0, .tv_nsec = 200'000'000 };
                 cancelAccept(&accepter);
-                for (auto *coro : _coroutines) {
-                    coro->closeIfWaitingRequest();
+                for (auto *coroutine : _coroutines) {
+                    coroutine->closeIfWaitingRequest();
                 }
             }
 
@@ -253,12 +246,7 @@ void TUringServer::run()
                     // Starts coroutine
                     int fd = cqe->res;
                     setBufferOption(fd);
-                    auto *coro = new TUringCoroutine(fd);
-                    _coroutines.insert(coro);
-                    coro->start();
-                    if (_stopped) [[unlikely]] {
-                        coro->closeIfWaitingRequest();
-                    }
+                    TUringCoroutine::start(fd);
                     await->clear();  // clear
                 } else {
                     const int err = -cqe->res;
@@ -599,10 +587,4 @@ void TUringServer::addResumeHandle(std::coroutine_handle<TUringTask::promise_typ
     if (n < 0) {
         tSystemError("write error: {}.  fd:{} [{}:{}]", strerror(errno), _notifyFd, __FILE__, __LINE__);
     }
-}
-
-
-void TUringServer::registerForGC(TUringCoroutine *coroutine)
-{
-    _garbage.push(coroutine);
 }

@@ -50,6 +50,7 @@ protected:
     virtual void emitError(int socketError);
 
     TAtomic<bool> stopped {false};
+    bool immediateResponse {false};  // Sends the response immediately and closes the socket
     QStringList autoRemoveFiles;
     qintptr socketDesc {0};
     TAccessLogger accessLogger;

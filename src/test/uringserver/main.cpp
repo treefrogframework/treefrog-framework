@@ -16,6 +16,7 @@
 #include <vector>
 
 static int serverPort = 0;
+static std::atomic<bool> flushFinished {false};
 static const QString RemoveFile = QDir::tempPath() + "/tf_uringserver_autoremove";
 
 
@@ -41,6 +42,31 @@ public slots:
     {
         Tf::msleep(500);
         renderText("slow");
+    }
+    void flush()
+    {
+        flushFinished = false;
+        const QByteArray type = httpRequest().queryItemValue("s").toLatin1();
+        if (type == "file") {
+            QFile file(RemoveFile);
+            if (file.open(QIODevice::WriteOnly)) {
+                file.write(QByteArray(8000000, 'r'));
+                file.close();
+            }
+            sendFile(RemoveFile, "application/octet-stream", QString(), true);
+        } else if (type == "big") {
+            sendData(QByteArray(20 * 1024 * 1024, 'a'), "application/octet-stream");
+        } else {
+            renderText("flushed");
+        }
+        flushResponse();
+        if (type != "short") {
+            Tf::msleep(1000);
+        }
+        flushFinished = true;
+        if (type == "error") {
+            throw std::runtime_error("test error");
+        }
     }
     void error() { throw std::runtime_error("test error"); }
     void removed()
@@ -114,8 +140,12 @@ public:
         }
         res.header = _buf.left(idx + 2);
         _buf.remove(0, idx + 4);
-        qsizetype pos = res.header.toLower().indexOf("content-length: ") + 16;
-        qsizetype len = res.header.mid(pos, res.header.indexOf('\r', pos) - pos).toLongLong();
+        qsizetype pos = res.header.toLower().indexOf("content-length: ");
+        qsizetype len = 0;
+        if (pos >= 0) {
+            pos += 16;
+            len = res.header.mid(pos, res.header.indexOf('\r', pos) - pos).toLongLong();
+        }
         while (_buf.size() < len) {
             if (delay > 0) {
                 Tf::msleep(delay);
@@ -209,6 +239,12 @@ private slots:
     void leakOfDescriptors();
     void tooManyOpenFiles();
     void accessLog();
+    void flushResponse_data();
+    void flushResponse();
+    void flushAndDisconnect();
+    void flushRepeatedly();
+    void expectContinue_data();
+    void expectContinue();
     void slowHeader();
     void shutdown();  // Must be the last
 
@@ -518,6 +554,115 @@ void TestUringServer::accessLog()
         }
     }
     QVERIFY2(line.endsWith(" 200 " + bytes), line.data());
+}
+
+
+void TestUringServer::flushResponse_data()
+{
+    QTest::addColumn<QByteArray>("type");
+    QTest::addColumn<QByteArray>("body");
+
+    QTest::newRow("text") << QByteArray("text") << QByteArray("flushed");
+    QTest::newRow("big") << QByteArray("big") << QByteArray(20 * 1024 * 1024, 'a');
+    QTest::newRow("file") << QByteArray("file") << QByteArray(8000000, 'r');
+    QTest::newRow("error") << QByteArray("error") << QByteArray("flushed");
+}
+
+
+// The response must be sent before the action finishes
+void TestUringServer::flushResponse()
+{
+    QFETCH(QByteArray, type);
+    QFETCH(QByteArray, body);
+
+    Client client;
+    auto res = client.get("/test/flush?s=" + type);
+    QCOMPARE(res.status, 200);
+    QVERIFY(res.body == body);
+    QVERIFY(res.header.contains("Connection: close"));
+    QVERIFY(client.isClosed(500));  // without a second response
+    QVERIFY(!flushFinished);
+
+    Tf::msleep(1200);
+    QVERIFY(flushFinished);
+    QVERIFY(!QFile::exists(RemoveFile));
+
+    QFile file("log/access.log");
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll().count("/test/flush?s=" + type + " "), 1);
+}
+
+
+// The connection must be alive until the action finishes
+void TestUringServer::flushAndDisconnect()
+{
+    const int count = fdCount();
+    for (int i = 0; i < 4; i++) {
+        Client client(16 * 1024);
+        client.send("GET /test/flush?s=big HTTP/1.1\r\nHost: x\r\n\r\n");
+        Tf::msleep(50);
+    }
+    QVERIFY(waitForFdCount(count));
+    QCOMPARE(Client().get("/test/echo?s=a").body, QByteArray("[a]"));
+}
+
+
+// The action finishes around the end of the sending
+void TestUringServer::flushRepeatedly()
+{
+    std::atomic<int> errors {0};
+    {
+        std::vector<std::jthread> threads;
+        for (int i = 0; i < 8; i++) {
+            threads.emplace_back([&]() {
+                for (int j = 0; j < 200; j++) {
+                    errors += (Client().get("/test/flush?s=short").body != "flushed");
+                }
+            });
+        }
+    }
+    QCOMPARE(errors.load(), 0);
+}
+
+
+void TestUringServer::expectContinue_data()
+{
+    QTest::addColumn<QByteArray>("version");
+    QTest::addColumn<int>("size");
+    QTest::addColumn<int>("status");  // of the first response
+
+    QTest::newRow("small") << QByteArray("1.1") << 10 << 100;
+    QTest::newRow("large") << QByteArray("1.1") << 5000000 << 100;
+    QTest::newRow("no body") << QByteArray("1.1") << 0 << 200;
+    QTest::newRow("too large") << QByteArray("1.1") << 9000000 << 413;
+    QTest::newRow("1.0") << QByteArray("1.0") << 10 << 0;
+}
+
+
+void TestUringServer::expectContinue()
+{
+    QFETCH(QByteArray, version);
+    QFETCH(int, size);
+    QFETCH(int, status);
+
+    const QByteArray header = "POST /test/body HTTP/" + version + "\r\nHost: x\r\nExpect: 100-continue\r\nContent-Length: " + QByteArray::number(size) + "\r\n\r\n";
+    Client client;
+    client.send(header);
+    if (status > 0) {
+        QCOMPARE(client.receive().status, status);
+    }
+    if (status == 100 || status == 0) {
+        client.send(QByteArray(size, 'p'));
+        auto res = client.receive();
+        QCOMPARE(res.status, 200);
+        QCOMPARE(res.body, QByteArray::number(size));
+    }
+
+    if (status == 100 && size < 1000) {
+        // Not needed if the body has arrived with the header
+        client.send(header + QByteArray(size, 'p'));
+        QCOMPARE(client.receive().status, 200);
+    }
 }
 
 

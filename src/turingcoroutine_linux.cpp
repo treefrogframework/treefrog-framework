@@ -9,6 +9,7 @@
 #include <QElapsedTimer>
 #include <QStack>
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <utility>
 #include <cstddef>
@@ -325,17 +326,18 @@ static QHostAddress getPeerAddress(int fd)
 
 TUringCoroutine::TUringCoroutine(int socketDescriptor) :
     _sd(socketDescriptor), _peer(getPeerAddress(socketDescriptor))
-{}
+{
+    TUringServer::instance()->_coroutines.insert(this);
+}
 
 
 TUringCoroutine::~TUringCoroutine()
 {
-    //tSystemDebug("~TUringCoroutine: sd:{}", _sd);
+    TUringServer::instance()->_coroutines.erase(this);
     if (_sd > 0) {
         tf_close(_sd);
     }
 }
-
 
 //
 // Closes the connection if no request is in progress. A request which has already
@@ -382,15 +384,28 @@ static int validateBodyHeaders(const THttpRequestHeader &header)
 }
 
 
-TUringTask TUringCoroutine::start()
+static bool isContinueExpected(const THttpRequestHeader &header)
+{
+    return header.majorVersion() == 1 && header.minorVersion() >= 1
+        && header.rawHeader(QByteArrayLiteral("Expect")).trimmed().compare("100-continue", Qt::CaseInsensitive) == 0;
+}
+
+
+//
+// Coroutine that serves a connection until it is closed
+//
+TUringTask TUringCoroutine::start(int socketDescriptor)
 {
     static const int64_t systemLimitBodyBytes = Tf::appSettings()->value(Tf::LimitRequestBody).toLongLong();
     static int keepAlivetimeout = Tf::appSettings()->value(Tf::HttpKeepAliveTimeout).toInt();
     constexpr int64_t BUF_SIZE = 16 * 1024;
 
-    ScopeExitFunction closing([this]{
-        TUringServer::instance()->registerForGC(this);
-    });
+    TUringCoroutine self{socketDescriptor};  // Must be the first, closes the socket at the last
+    const int sd = self._sd;
+
+    if (TUringServer::instance()->isStopping()) {
+        self.closeIfWaitingRequest();
+    }
 
     TActionContextRoutine routine;
     int timeout = 5000;
@@ -407,7 +422,7 @@ TUringTask TUringCoroutine::start()
         int errorStatus = 0;  // Status code of the error response
         bool received = !readBuffer.isEmpty();
         QElapsedTimer receiveTimer;  // Started when the first data of the header or the body arrives
-        _waitingRequest = true;
+        self._waitingRequest = true;
 
         while (header.isEmpty() || header.contentLength() > readContentLength) {
             if (!received) {
@@ -424,7 +439,7 @@ TUringTask TUringCoroutine::start()
 
                 readBuffer.reserve(readBuffer.size() + buflen);
 
-                int len = co_await AsyncRecv(_sd, readBuffer.data() + readBuffer.size(), buflen, msecs);
+                int len = co_await AsyncRecv(sd, readBuffer.data() + readBuffer.size(), buflen, msecs);
                 if (len == -ETIME && receiveTimer.isValid()) {
                     errorStatus = (int)Tf::StatusCode::RequestTimeout;
                     break;
@@ -432,14 +447,14 @@ TUringTask TUringCoroutine::start()
                 if (len < 0) {
                     // timeout or error
                     if (len == -ETIME) {
-                        tSystemDebug("Recv timer expired fd:{}", _sd);
+                        tSystemDebug("Recv timer expired fd:{}", sd);
                     } else {
-                        tSystemError("Recv error fd:{} error:{}", _sd, strerror(-len));
+                        tSystemError("Recv error fd:{} error:{}", sd, strerror(-len));
                     }
                     co_return;
                 }
                 if (!len) {
-                    tSystemWarn("Recv peer closed fd:{}", _sd);
+                    tSystemWarn("Recv peer closed fd:{}", sd);
                     co_return;
                 }
 
@@ -456,7 +471,7 @@ TUringTask TUringCoroutine::start()
                     header = THttpRequestHeader{readBuffer};
                     readBuffer.remove(0, idx + 4);
                     receiveTimer.start();  // Restarts for the body
-                    _waitingRequest = false;
+                    self._waitingRequest = false;
 
                     errorStatus = validateBodyHeaders(header);
                     if (errorStatus) {
@@ -492,6 +507,15 @@ TUringTask TUringCoroutine::start()
                         }
                         tSystemDebug("fileBuffer name: {}", fileBuffer.fileName());
                         fileBuffer.resize(0);  // truncate
+                    }
+
+                    if (header.contentLength() > readBuffer.size() && isContinueExpected(header)) {
+                        // The client waits for this response before sending the body
+                        static const QByteArray response = QByteArrayLiteral("HTTP/1.1 100 Continue\r\n\r\n");
+                        if (co_await AsyncSend(sd, response.constData(), response.length()) != response.length()) {
+                            tSystemError("Send error fd:{}", sd);
+                            co_return;
+                        }
                     }
                 } else {
                     if (readBuffer.size() > 16 * 1024) {  // Header size over 16KB
@@ -535,19 +559,24 @@ TUringTask TUringCoroutine::start()
         }
 
         TActionContextRoutine::Result result;
+        std::function<void(const TActionContextRoutine::Result &)> flushed;
+        TThreadPoolAwaiter action([&] {
+            if (fileBuffer.isOpen()) {
+                fileBuffer.close();
+                THttpRequest request{header, fileBuffer.fileName(), self._peer, &routine};
+                routine.start(request, flushed);
+            } else {
+                THttpRequest request{header, readBuffer, self._peer, &routine};
+                routine.start(request, flushed);
+            }
+            return routine.result;
+        });
+        // Sends the response while the action is running, if the action flushes it
+        flushed = [&action](const TActionContextRoutine::Result &res) { action.resumeEarly(res); };
+
         if (!errorStatus) {
             try {
-                result = co_await TThreadPoolAwaiter([&] {
-                    if (fileBuffer.isOpen()) {
-                        fileBuffer.close();
-                        THttpRequest request{header, fileBuffer.fileName(), _peer, &routine};
-                        routine.start(request);
-                    } else {
-                        THttpRequest request{header, readBuffer, _peer, &routine};
-                        routine.start(request);
-                    }
-                    return routine.result;
-                });
+                result = co_await action;
             } catch (const ClientErrorException &e) {
                 errorStatus = e.statusCode();
             } catch (const std::exception &e) {
@@ -558,52 +587,62 @@ TUringTask TUringCoroutine::start()
         }
 
         if (errorStatus) {
-            tSystemWarn("Error response fd:{} status code:{}", _sd, errorStatus);
+            tSystemWarn("Error response fd:{} status code:{}", sd, errorStatus);
             routine.createErrorResponse((Tf::StatusCode)errorStatus);
             result = routine.result;
         }
 
-        _response = std::move(result.response);
-        _fileName = std::move(result.fileName);
+        bool sent = false;
+        do {
+            ScopeExitFunction removing([file = (result.autoRemove ? result.fileName : QString())]{
+                if (!file.isEmpty()) {
+                    QFile::remove(file);
+                }
+            });
 
-        ScopeExitFunction removing([file = (result.autoRemove ? _fileName : QString())]{
-            if (!file.isEmpty()) {
-                QFile::remove(file);
+            int64_t len = co_await AsyncSend(sd, result.response.constData(), result.response.length());
+            if (len != result.response.length()) {
+                tSystemError("Send error fd:{} res:{}", sd, len);
+                break;
             }
-        });
 
-        int64_t len = co_await AsyncSend(_sd, _response.constData(), _response.length());
-        if (len != _response.length()) {
-            tSystemError("Send error fd:{} res:{}", _sd, len);
-            co_return;
+            // File
+            if (!result.fileName.isEmpty()) {
+                int fd = ::open(qUtf8Printable(result.fileName), O_RDONLY | O_CLOEXEC);
+                if (fd < 0) {
+                    tSystemError("File open error: {}", result.fileName);
+                    Tf::warn("File open error: {}", result.fileName);
+                    break;
+                }
+
+                ScopeExitFunction fd_closing([fd]{ tf_close(fd); });
+
+                struct stat st{};
+                if (fstat(fd, &st) != 0) {
+                    tSystemError("fstat error: {}", strerror(errno));
+                    break;
+                }
+
+                const int64_t fileSize = st.st_size;
+                int64_t bytes = co_await AsyncSendFile(sd, fd, fileSize);
+                tSystemDebug("AsyncSendFile: sent:{}", bytes);
+                if (bytes != fileSize) {
+                    // Can not keep the connection because the body is incomplete
+                    tSystemError("Send file error fd:{} sent:{} size:{}", sd, bytes, fileSize);
+                    break;
+                }
+            }
+            sent = true;
+        } while (false);
+
+        if (action.isResumedEarly()) {
+            ::shutdown(sd, SHUT_WR);  // Tells the end of the response
+            // Must not leave here until the action finishes, because it is using the variables
+            co_await action.finished();
         }
 
-        // File
-        if (!_fileName.isEmpty()) {
-            int fd = ::open(qUtf8Printable(_fileName), O_RDONLY | O_CLOEXEC);
-            if (fd < 0) {
-                tSystemError("File open error: {}", _fileName);
-                Tf::warn("File open error: {}", _fileName);
-                co_return;
-            }
-
-            ScopeExitFunction fd_closing([fd]{ tf_close(fd); });
-
-            struct stat st{};
-            if (fstat(fd, &st) != 0) {
-                tSystemError("fstat error: {}", strerror(errno));
-                co_return;
-            }
-
-            const int64_t fileSize = st.st_size;
-            int64_t sent = co_await AsyncSendFile(_sd, fd, fileSize);
-            tSystemDebug("AsyncSendFile: sent:{}", sent);
-            if (sent != fileSize) {
-                // Can not keep the connection because the body is incomplete
-                tSystemError("Send file error fd:{} sent:{} size:{}", _sd, sent, fileSize);
-                co_return;
-            }
-            _fileName.resize(0);
+        if (!sent) {
+            co_return;
         }
 
         if (!result.keepAlive || TUringServer::instance()->isStopping()) {
@@ -614,12 +653,12 @@ TUringTask TUringCoroutine::start()
 
     // Lingering close. If the socket is closed with unread data, RST is sent and the peer
     // may lose the response.
-    ::shutdown(_sd, SHUT_WR);
+    ::shutdown(sd, SHUT_WR);
     QElapsedTimer timer;
     timer.start();
     QByteArray discard(BUF_SIZE, Qt::Uninitialized);
     for (int64_t msecs = LINGER_TIMEOUT; msecs > 0; msecs = LINGER_TIMEOUT - timer.elapsed()) {
-        if (co_await AsyncRecv(_sd, discard.data(), discard.size(), msecs) <= 0) {
+        if (co_await AsyncRecv(sd, discard.data(), discard.size(), msecs) <= 0) {
             break;
         }
     }

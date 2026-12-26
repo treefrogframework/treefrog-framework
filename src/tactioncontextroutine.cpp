@@ -20,8 +20,10 @@ static bool isKeepAliveRequested(const THttpRequestHeader &header)
 }
 
 
-void TActionContextRoutine::start(THttpRequest &request)
+void TActionContextRoutine::start(THttpRequest &request, const std::function<void(const Result &)> &flushed)
 {
+    _flushedHandler = flushed;
+    _flushed = false;
     result = Result();  // Clears the previous result, this object is reused in a keep-alive connection
     result.keepAlive = (keepAliveTimeout() > 0 && isKeepAliveRequested(request.header()));
 
@@ -30,6 +32,9 @@ void TActionContextRoutine::start(THttpRequest &request)
     if (result.response.isEmpty()) {
         // An exception was thrown
         createErrorResponse(Tf::StatusCode::InternalServerError);
+    }
+    if (_flushed && result.autoRemove) {
+        autoRemoveFiles.removeAll(result.fileName);  // May be still sending, not removed in release()
     }
     release();
     TActionContext::setCurrentActionContext(nullptr);
@@ -49,6 +54,14 @@ void TActionContextRoutine::createErrorResponse(Tf::StatusCode statusCode)
 
 int64_t TActionContextRoutine::writeResponse(THttpResponseHeader &header, QIODevice *body)
 {
+    if (_flushed) {
+        return 0;  // Has been sent already
+    }
+
+    if (immediateResponse) {
+        result.keepAlive = false;
+    }
+
     if (result.keepAlive) {
         header.setRawHeader(QByteArrayLiteral("Connection"), QByteArrayLiteral("Keep-Alive"));
     } else {
@@ -79,4 +92,26 @@ int64_t TActionContextRoutine::writeResponse(THttpResponseHeader &header, QIODev
         }
     }
     return bytes;
+}
+
+/*!
+  Sends the response while the action is still running.
+*/
+void TActionContextRoutine::flushSocket()
+{
+    if (!_flushed && _flushedHandler && !result.response.isEmpty()) {
+        _flushed = true;
+        _flushedHandler(result);
+    }
+}
+
+
+void TActionContextRoutine::closeSocket()
+{
+    result.keepAlive = false;
+
+    if (_flushed) {
+        // The access log has been written, prevents it from being written again at the end of the action
+        TAccessLogger written {std::move(accessLogger)};
+    }
 }
