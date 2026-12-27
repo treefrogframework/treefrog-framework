@@ -57,3 +57,35 @@ server {
 
 このように設定し保存すれば完了です。あとは Web サーバと AP サーバを起動し、正常に動作するかブラウザからアクセスしてみて下さい。<br>
 正常に動作しない場合は、アクセスログなどを調べてみて下さい。
+
+## クライアントのIPアドレスを取得する
+
+リバースプロキシの後ろでは、接続元はプロキシになります。元のクライアントのIPアドレスは、プロキシが付けるHTTPヘッダーから取得します。application.ini で、ヘッダーの名前とプロキシのIPアドレスを設定してください。
+
+```
+ ForwardedHeader=X-Forwarded-For
+ TrustedProxyServers=192.168.0.10, 192.168.0.11
+```
+
+`ForwardedHeader` には、`Forwarded`（RFC 7239）か `X-Forwarded-For` のどちらか一方を指定します。もう一方のヘッダーは無視されます。`TrustedProxyServers` にないアドレスから届いたリクエストでは、どちらのヘッダーも使われません。
+
+※ 必ず、プロキシが実際に付けるヘッダーを指定してください。nginx の標準設定のように、クライアントが送った `Forwarded` ヘッダーをそのまま転送するプロキシがあります。その場合に `Forwarded` を指定すると、IPアドレスを偽装されます。
+
+nginx で X-Forwarded-For ヘッダーを付ける例です。
+
+```
+    location / {
+        proxy_set_header  X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_pass        http://backend;
+    }
+```
+
+コントローラでは次のように取得します。アクセスログにも、このIPアドレスが出力されます。
+
+```c++
+QHostAddress address = httpRequest().originatingClientAddress();
+QByteArray scheme = httpRequest().originatingScheme();  // "https" など
+QByteArray host = httpRequest().originatingHost();
+```
+
+`originatingScheme()` は `Forwarded` ヘッダーの `proto` の値で、なければ空です。`originatingHost()` は `host` の値で、なければ Host ヘッダーの値です。`X-Forwarded-Proto` と `X-Forwarded-Host` には対応していません。

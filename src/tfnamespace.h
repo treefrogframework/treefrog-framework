@@ -247,7 +247,7 @@ enum AppAttribute {
     //
     SessionCookieSameSite,
     //
-    EnableForwardedForHeader,
+    ForwardedHeader,
     TrustedProxyServers,
     ActionMailerSmtpRequireTLS,
     //

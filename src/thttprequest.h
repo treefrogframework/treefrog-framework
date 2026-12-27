@@ -78,6 +78,8 @@ public:
     QList<TCookie> cookies() const;
     QHostAddress clientAddress() const { return d->clientAddress; }
     QHostAddress originatingClientAddress() const;
+    QByteArray originatingHost() const;
+    QByteArray originatingScheme() const;
     QIODevice *rawBody();
     bool hasJson() const { return d->jsonData && !d->jsonData->isNull(); }
     const QJsonDocument &jsonData() const;
