@@ -359,8 +359,8 @@ CSRF 対策について、もう少し詳細を知りたい方は[セキュリ�
 例として blog.h ファイルと user.h ファイルをインクルードしたい場合、プレゼンテーションロジックの上部へ次のように書きます。
 
 ```
-#include "blog.h"
-#include "user.h"
+#include "objects/blog.h"
+#include "objects/user.h"
 ```
 
 全く C++ コードと同じ！

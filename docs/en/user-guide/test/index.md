@@ -24,7 +24,7 @@ For example, let's set the name of the implementing test as follows: *TestBlog*.
 
 ```c++
 #include <TfTest/TfTest>
-#include "models/blog.h"    //  include the model class
+#include "models/objects/blog.h"    //  include the model class
 
 class TestBlog : public QObject
 {
@@ -83,13 +83,13 @@ Next, create a project file to make the *Makefile*. The file name is *testblog.p
 ```
  TARGET = testblog
  TEMPLATE = app
- CONFIG += console debug c++14
+ CONFIG += console debug c++20
  CONFIG -= app_bundle
- QT += network sql testlib
+ QT += network sql qml testlib
  QT -= gui
  DEFINES += TF_DLL
  INCLUDEPATH += ../..
- LIBS += -L../../lib -lmodel
+ LIBS += -L../../lib -lmodel -lhelper
  include(../../appbase.pri)
  SOURCES = testblog.cpp      # Specifying the file name
 ```

@@ -169,8 +169,8 @@ Database open successfully
   created   controllers/blogcontroller.cpp
   updated controllers/ controllers. pro
   created models/ sqlobjects/ blogobject. h
-  created models/ blog. h
-  created models/ blog. cpp
+  created models/objects/blog.h
+  created models/objects/blog.cpp
   updated models/ models. pro
   created views/ blog
     :
@@ -347,7 +347,7 @@ T_DECLARE_CONTROLLER(BlogController, blogcontroller)     //宏
 
 ```c++
 #include "blogcontroller.h"
-#include "blog.h"
+#include "objects/blog.h"
 
 BlogController::BlogController(const BlogController &)
     : ApplicationController()
@@ -473,7 +473,7 @@ Lock revision用来实现乐观锁. 参考后续的模型(model)获取更多信�
 
 ```
 <!DOCTYPE HTML>
-<%#include "blog.h" %>
+<%#include "objects/blog.h" %>
 <html>
 <head>
   <meta http-equiv="content-type" content="text/html;charset=UTF-8" />
@@ -553,7 +553,7 @@ Otama模版系统系统将界面逻辑从模版中完全分离出来. 模版写�
 还使用了操作符(如 == ~ =). 这些操作符控制不同的行为(更详细的信息参见后续章节)
 
 ```c++
-#include "blog.h"  <-像C++代码一样include blog.h
+#include "objects/blog.h"  <-像C++代码一样include objects/blog.h
 @head_title ~= controller()->controllerName() + ": " + controller()->actionName()
 
 @for :
