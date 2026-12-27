@@ -28,8 +28,8 @@ public:
     struct TrustedProxies {
         QList<QHostAddress> addresses;
 
-        bool contains(const QHostAddress &address) const;
-        static TrustedProxies fromStringList(const QStringList &servers);
+        T_CORE_EXPORT bool contains(const QHostAddress &address) const;
+        T_CORE_EXPORT static TrustedProxies fromStringList(const QStringList &servers);
     };
 
     // Client on the other side of the trusted proxies
