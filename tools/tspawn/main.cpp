@@ -361,6 +361,7 @@ bool createNewApplication(const QString &name, const QByteArray &templateSystem)
 
     // Copies files
     copy(dataDirPath + "app.pro", name + "/" + name + ".pro");
+    copy(dataDirPath + "app.agents.md", name + "/AGENTS.md");  // Guide for AI coding agents
 
     for (auto &path : filePaths) {
         QString filename = QFileInfo(path).fileName();

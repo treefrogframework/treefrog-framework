@@ -399,6 +399,7 @@ windows {
 
 # For Linux
 linux-* {
+  LIBS += -luring
   HEADERS += tmultiplexingserver.h
   SOURCES += tmultiplexingserver_linux.cpp
   HEADERS += turingserver.h

@@ -96,6 +96,8 @@ protected:
     static int signalNumber();
 
 private:
+    void loadDatabaseSettings();
+
     QString _webRootAbsolutePath;
     QString _dbEnvironment;
     QVector<QVariantMap> _sqlSettings;
@@ -117,16 +119,6 @@ private:
     T_DISABLE_COPY(TWebApplication)
     T_DISABLE_MOVE(TWebApplication)
 };
-
-
-/*!
-  Sets the database environment to \a environment.
-  \sa databaseEnvironment()
-*/
-inline void TWebApplication::setDatabaseEnvironment(const QString &environment)
-{
-    _dbEnvironment = environment;
-}
 
 
 #if defined(Q_OS_WIN)

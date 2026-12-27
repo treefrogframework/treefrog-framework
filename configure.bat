@@ -3,7 +3,7 @@
 
 set VERSION=2.13.0
 set TFDIR=C:\TreeFrog\%VERSION%
-set MONBOC_VERSION=2.3.3
+set MONGOC_VERSION=2.3.3
 set LZ4_VERSION=1.10.0
 set GLOG_VERSION=0.7.1
 set BASEDIR=%~dp0
@@ -170,7 +170,7 @@ echo Compiling MongoDB driver library ...
 cd /d %BASEDIR%3rdparty
 rd /s /q  mongo-driver >nul 2>&1
 del /f /q mongo-driver >nul 2>&1
-mklink /j mongo-driver mongo-c-driver-%MONBOC_VERSION% >nul 2>&1
+mklink /j mongo-driver mongo-c-driver-%MONGOC_VERSION% >nul 2>&1
 
 cd %BASEDIR%3rdparty\mongo-driver
 rd /s /q CMakeFiles >nul 2>&1

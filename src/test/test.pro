@@ -4,7 +4,7 @@ SUBDIRS  = htmlescape httpheader htmlparser
 SUBDIRS += mailmessage multipartformdata  smtpmailer viewhelper paginator
 SUBDIRS += fieldnametovariablename rand urlrouter urlrouter2
 SUBDIRS += buildtest stack queue forlist criteria
-SUBDIRS += jscontext compression sqlitedb sqlquery url malloc
+SUBDIRS += jscontext compression sqlitedb sqlquery dbenvironment url malloc
 SUBDIRS += sharedmemory sharedmemoryhash sharedmemorymutex
 unix {
   SUBDIRS += redis memcached mongodb

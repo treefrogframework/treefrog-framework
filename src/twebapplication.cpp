@@ -116,6 +116,27 @@ TWebApplication::TWebApplication(int &argc, char **argv) :
     _mediaTypes = Tf::settingsToMap(*mediaTypes);
     delete mediaTypes;
 
+    loadDatabaseSettings();
+}
+
+
+/*!
+  Destructor.
+*/
+TWebApplication::~TWebApplication()
+{
+}
+
+/*!
+  Loads the settings of the SQL databases, the KVS and the cache for the current
+  database environment. Internal use only.
+*/
+void TWebApplication::loadDatabaseSettings()
+{
+    _sqlSettings.clear();
+    _kvsSettings.fill(QVariantMap());
+    _cacheSqlDbIndex = -1;
+
     // SQL DB settings
     const QStringList files = []() {
         // delimiter: comma or space
@@ -195,14 +216,6 @@ TWebApplication::TWebApplication(int &argc, char **argv) :
             }
         }
     }
-}
-
-
-/*!
-  Destructor.
-*/
-TWebApplication::~TWebApplication()
-{
 }
 
 /*!
@@ -740,6 +753,21 @@ void TWebApplication::cleanupCache()
   Returns the encoding of the HTTP output used by the action views, which is set
   by the setting \a HttpOutputEncoding in the application.ini. Default is UTF-8.
 */
+
+/*!
+  Sets the database environment to \a environment and loads the settings of the
+  databases for it, i.e.\ the section of the database.ini and the settings files
+  of the KVS. Call this function before connecting to the databases, because the
+  connections already opened aren't changed.
+  \sa databaseEnvironment()
+*/
+void TWebApplication::setDatabaseEnvironment(const QString &environment)
+{
+    if (environment != _dbEnvironment) {
+        _dbEnvironment = environment;
+        loadDatabaseSettings();
+    }
+}
 
 /*!
   \fn QString TWebApplication::databaseEnvironment() const
