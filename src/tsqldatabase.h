@@ -33,8 +33,9 @@ public:
         Handle(const Handle &) = delete;
         Handle &operator=(const Handle &) = delete;
         Handle(Handle &&other) noexcept = default;
-        Handle &operator=(Handle &&other) noexcept;
-        ~Handle();
+        // Export these, because the export of the outer class isn't applied to a nested class on Windows
+        T_CORE_EXPORT Handle &operator=(Handle &&other) noexcept;
+        T_CORE_EXPORT ~Handle();
 
         TSqlDatabase *operator->() { return _dbptr.get(); }
         TSqlDatabase &operator*() { return *(_dbptr.get()); }

@@ -39,10 +39,16 @@ jobs:
         tspawn --show-drivers
     - name: apt install for test
       run: |
-        sudo apt install -y --no-install-recommends mongodb-org-server redis-server memcached
-        sudo systemctl start mongod.service
+        sudo apt install -y --no-install-recommends redis-server memcached
         sudo service redis-server start
         sudo service memcached start
+    - name: Install MongoDB
+      run: |
+        sudo curl -fsSL https://pgp.mongodb.com/server-9.asc -o /etc/apt/keyrings/mongodb.asc
+        echo "deb [signed-by=/etc/apt/keyrings/mongodb.asc] https://repo.mongodb.org/apt/ubuntu resolute/mongodb-org/9.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb.list
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends mongodb-org-server
+        sudo systemctl start mongod
     - name: testall.sh
       working-directory: src/test
       run: |
@@ -90,10 +96,16 @@ jobs:
         tspawn --show-drivers
     - name: apt install for test
       run: |
-        sudo apt install -y --no-install-recommends mongodb-org-server redis-server memcached
-        sudo systemctl start mongod.service
+        sudo apt install -y --no-install-recommends redis-server memcached
         sudo service redis-server start
         sudo service memcached start
+    - name: Install MongoDB
+      run: |
+        sudo curl -fsSL https://pgp.mongodb.com/server-9.asc -o /etc/apt/keyrings/mongodb.asc
+        echo "deb [signed-by=/etc/apt/keyrings/mongodb.asc] https://repo.mongodb.org/apt/ubuntu resolute/mongodb-org/9.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb.list
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends mongodb-org-server
+        sudo systemctl start mongod
     - name: testall.sh
       working-directory: src/test
       run: |
@@ -141,10 +153,16 @@ jobs:
         tspawn --show-drivers
     - name: apt install for test
       run: |
-        sudo apt install -y --no-install-recommends mongodb-org-server redis-server memcached
-        sudo systemctl start mongod.service
+        sudo apt install -y --no-install-recommends redis-server memcached
         sudo service redis-server start
         sudo service memcached start
+    - name: Install MongoDB
+      run: |
+        sudo curl -fsSL https://pgp.mongodb.com/server-9.asc -o /etc/apt/keyrings/mongodb.asc
+        echo "deb [signed-by=/etc/apt/keyrings/mongodb.asc] https://repo.mongodb.org/apt/ubuntu resolute/mongodb-org/9.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb.list
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends mongodb-org-server
+        sudo systemctl start mongod
     - name: testall.sh
       working-directory: src/test
       run: |
@@ -202,6 +220,7 @@ jobs:
         brew services start redis
         brew services start memcached
         brew tap mongodb/brew
+        brew trust mongodb/brew
         brew install mongodb-community
         brew services start mongodb-community
     - name: testall.sh
@@ -251,6 +270,7 @@ jobs:
         brew services start redis
         brew services start memcached
         brew tap mongodb/brew
+        brew trust mongodb/brew
         brew install mongodb-community
         brew services start mongodb-community
     - name: testall.sh
@@ -300,6 +320,7 @@ jobs:
         brew services start redis
         brew services start memcached
         brew tap mongodb/brew
+        brew trust mongodb/brew
         brew install mongodb-community
         brew services start mongodb-community
     - name: testall.sh
