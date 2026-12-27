@@ -24,7 +24,7 @@ class T_CORE_EXPORT TMultiplexingServer : public TDatabaseContextThread, public 
 public:
     ~TMultiplexingServer();
 
-    bool isListening() const { return listenSocket > 0; }
+    bool isListening() const { return _listenSocket > 0; }
     bool start(bool debugMode) override;
     void stop() override;
     void setAutoReloadingEnabled(bool enable) override;
@@ -44,9 +44,9 @@ signals:
     bool incomingRequest(TEpollSocket *socket);
 
 private:
-    TAtomic<bool> stopped {false};
-    int listenSocket {0};
-    QBasicTimer reloadTimer;
+    TAtomic<bool> _stopped {false};
+    int _listenSocket {0};
+    QBasicTimer _reloadTimer;
     mutable QStack<TEpollSocket *> _processingSocketStack;
     mutable QSet<TEpollSocket *> _garbageSockets;
 

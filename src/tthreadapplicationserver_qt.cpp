@@ -17,13 +17,13 @@
 TThreadApplicationServer::TThreadApplicationServer(int listeningSocket, QObject *parent) :
     QTcpServer(parent),
     TApplicationServerBase(),
-    listenSocket(listeningSocket),
-    reloadTimer()
+    _listenSocket(listeningSocket),
+    _reloadTimer()
 {
-    maxThreads = std::max(Tf::app()->maxNumberOfThreadsPerAppServer(), 1);
+    _maxThreads = std::max(Tf::app()->maxNumberOfThreadsPerAppServer(), 1);
 
     // Thread pooling
-    for (int i = 0; i < maxThreads; i++) {
+    for (int i = 0; i < _maxThreads; i++) {
         TActionThread *thread = new TActionThread(0);
         connect(thread, &TActionThread::finished, [=]() {
             threadPool().push(thread);
@@ -51,8 +51,8 @@ bool TThreadApplicationServer::start(bool debugMode)
         }
     }
 
-    if (listenSocket <= 0 || !setSocketDescriptor(listenSocket)) {
-        tSystemError("Failed to set socket descriptor: {}", listenSocket);
+    if (_listenSocket <= 0 || !setSocketDescriptor(_listenSocket)) {
+        tSystemError("Failed to set socket descriptor: {}", _listenSocket);
         return false;
     }
 
@@ -73,7 +73,7 @@ void TThreadApplicationServer::stop()
     }
 
     QTcpServer::close();
-    listenSocket = 0;
+    _listenSocket = 0;
 
     if (!isAutoReloadingEnabled()) {
         TActionThread::waitForAllDone(10000);
@@ -84,7 +84,7 @@ void TThreadApplicationServer::stop()
 
 void TThreadApplicationServer::incomingConnection(qintptr socketDescriptor)
 {
-    tSystemDebug("incomingConnection  sd:{}  thread count:{}  max:{}", (qint64)socketDescriptor, TActionThread::threadCount(), maxThreads);
+    tSystemDebug("incomingConnection  sd:{}  thread count:{}  max:{}", (qint64)socketDescriptor, TActionThread::threadCount(), _maxThreads);
     std::optional<TActionThread *> thread;
 
     while (!((thread = threadPool().pop()) && thread)) {

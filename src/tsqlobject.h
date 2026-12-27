@@ -33,12 +33,12 @@ public:
     bool isNew() const { return QSqlRecord::isEmpty(); }
     bool isModified() const;
     void clear() override { QSqlRecord::clear(); }
-    QSqlError error() const { return sqlError; }
+    QSqlError error() const { return _sqlError; }
 
 protected:
     void syncToSqlRecord();
     void syncToObject();
     TSqlDatabase &getDatabase();
 
-    QSqlError sqlError;
+    QSqlError _sqlError;
 };

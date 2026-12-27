@@ -32,25 +32,25 @@ TSystemBus *TSystemBus::instance()
 
 
 TSystemBus::TSystemBus() :
-    busSocket(new QLocalSocket)
+    _busSocket(new QLocalSocket)
 {
-    QObject::connect(busSocket, SIGNAL(readyRead()), this, SLOT(readBus()));
-    QObject::connect(busSocket, SIGNAL(disconnected()), this, SIGNAL(disconnected()));
-    QObject::connect(busSocket, SIGNAL(errorOccurred(QLocalSocket::LocalSocketError)), this, SLOT(handleError(QLocalSocket::LocalSocketError)));
+    QObject::connect(_busSocket, SIGNAL(readyRead()), this, SLOT(readBus()));
+    QObject::connect(_busSocket, SIGNAL(disconnected()), this, SIGNAL(disconnected()));
+    QObject::connect(_busSocket, SIGNAL(errorOccurred(QLocalSocket::LocalSocketError)), this, SLOT(handleError(QLocalSocket::LocalSocketError)));
 }
 
 
 TSystemBus::~TSystemBus()
 {
-    busSocket->close();
-    delete busSocket;
+    _busSocket->close();
+    delete _busSocket;
 }
 
 
 bool TSystemBus::send(const TSystemBusMessage &message)
 {
-    QMutexLocker locker(&mutexWrite);
-    sendBuffer += message.toByteArray();
+    QMutexLocker locker(&_mutexWrite);
+    _sendBuffer += message.toByteArray();
     QMetaObject::invokeMethod(this, "writeBus", Qt::QueuedConnection);  // Writes in main thread
     return true;
 }
@@ -67,18 +67,18 @@ QList<TSystemBusMessage> TSystemBus::recvAll()
     QList<TSystemBusMessage> ret;
     uint8_t opcode;
     uint32_t length;
-    QMutexLocker locker(&mutexRead);
+    QMutexLocker locker(&_mutexRead);
 
     for (;;) {
-        QDataStream ds(readBuffer);
+        QDataStream ds(_readBuffer);
         ds.setByteOrder(QDataStream::BigEndian);
         ds >> opcode >> length;
 
-        if ((uint)readBuffer.length() < length + HEADER_LEN) {
+        if ((uint)_readBuffer.length() < length + HEADER_LEN) {
             break;
         }
 
-        auto message = TSystemBusMessage::parse(readBuffer);
+        auto message = TSystemBusMessage::parse(_readBuffer);
         if (message.isValid()) {
             ret << message;
         }
@@ -91,16 +91,16 @@ void TSystemBus::readBus()
 {
     bool ready = false;
     {
-        QMutexLocker locker(&mutexRead);
-        readBuffer += busSocket->readAll();
+        QMutexLocker locker(&_mutexRead);
+        _readBuffer += _busSocket->readAll();
 
-        QDataStream ds(readBuffer);
+        QDataStream ds(_readBuffer);
         ds.setByteOrder(QDataStream::BigEndian);
         uint8_t opcode;
         uint32_t length;
         ds >> opcode >> length;
 
-        ready = ((uint)readBuffer.length() >= length + HEADER_LEN);
+        ready = ((uint)_readBuffer.length() >= length + HEADER_LEN);
     }
 
     if (ready) {
@@ -111,28 +111,28 @@ void TSystemBus::readBus()
 
 void TSystemBus::writeBus()
 {
-    QMutexLocker locker(&mutexWrite);
-    tSystemDebug("TSystemBus::writeBus  len:{}", (qint64)sendBuffer.length());
+    QMutexLocker locker(&_mutexWrite);
+    tSystemDebug("TSystemBus::writeBus  len:{}", (qint64)_sendBuffer.length());
 
     for (;;) {
-        int len = busSocket->write(sendBuffer.data(), sendBuffer.length());
+        int len = _busSocket->write(_sendBuffer.data(), _sendBuffer.length());
 
         if (Q_UNLIKELY(len < 0)) {
             tSystemError("System Bus write error  res:{}  [{}:{}]", len, __FILE__, __LINE__);
-            sendBuffer.resize(0);
+            _sendBuffer.resize(0);
         } else {
             if (len > 0) {
-                sendBuffer.remove(0, len);
+                _sendBuffer.remove(0, len);
             }
         }
 
-        if (sendBuffer.isEmpty()) {
+        if (_sendBuffer.isEmpty()) {
             break;
         }
 
-        if (!busSocket->waitForBytesWritten(1000)) {
+        if (!_busSocket->waitForBytesWritten(1000)) {
             tSystemError("System Bus write-wait error  res:{}  [{}:{}]", len, __FILE__, __LINE__);
-            sendBuffer.resize(0);
+            _sendBuffer.resize(0);
             break;
         }
     }
@@ -141,7 +141,7 @@ void TSystemBus::writeBus()
 
 void TSystemBus::connect()
 {
-    busSocket->connectToServer(connectionName());
+    _busSocket->connectToServer(connectionName());
 }
 
 

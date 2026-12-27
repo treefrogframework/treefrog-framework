@@ -42,12 +42,12 @@ TDatabaseContext::TDatabaseContext()
 {
     const int count = Tf::app()->sqlDatabaseSettingsCount();
 
-    if (sqlTransactions.size() < (size_t)count) {
-        sqlTransactions.resize(count);
+    if (_sqlTransactions.size() < (size_t)count) {
+        _sqlTransactions.resize(count);
     }
 
-    if (kvsDatabases.size() < (size_t)Tf::KvsEngine::Num) {
-        kvsDatabases.resize((size_t)Tf::KvsEngine::Num);
+    if (_kvsDatabases.size() < (size_t)Tf::KvsEngine::Num) {
+        _kvsDatabases.resize((size_t)Tf::KvsEngine::Num);
     }
 }
 
@@ -58,7 +58,7 @@ TDatabaseContext::TDatabaseContext()
 TDatabaseContext::~TDatabaseContext()
 {
     release();
-    delete cachep;
+    delete _cachep;
 }
 
 
@@ -76,7 +76,7 @@ TSqlDatabase &TDatabaseContext::getSqlDatabase(int id)
         throw RuntimeException("error database id", __FILE__, __LINE__);
     }
 
-    TSqlTransaction &tx = sqlTransactions[id];
+    TSqlTransaction &tx = _sqlTransactions[id];
     TSqlDatabase::Handle &handle = tx.database();
 
     if (handle && handle->isValid()) {
@@ -96,7 +96,7 @@ TSqlDatabase &TDatabaseContext::getSqlDatabase(int id)
         handle = TSqlDatabase::Handle{};
     } while (++n < 2);  // try two times
 
-    idleElapsed = (uint)std::time(nullptr);
+    _idleElapsed = (uint)std::time(nullptr);
     return *handle;
 }
 
@@ -109,7 +109,7 @@ void TDatabaseContext::releaseSqlDatabases()
 {
     rollbackTransactions();
 
-    for (auto &tx : sqlTransactions) {
+    for (auto &tx : _sqlTransactions) {
         if (tx.database()) {
             tx.database() = TSqlDatabase::Handle{};
         }
@@ -122,12 +122,12 @@ void TDatabaseContext::releaseSqlDatabases()
 */
 TKvsDatabase::Handle &TDatabaseContext::getKvsDatabase(Tf::KvsEngine engine)
 {
-    auto &handle = kvsDatabases[(int)engine];
+    auto &handle = _kvsDatabases[(int)engine];
     if (!handle || !handle->isValid()) {
         handle = TKvsDatabasePool::instance()->database(engine);
     }
 
-    idleElapsed = (uint)std::time(nullptr);
+    _idleElapsed = (uint)std::time(nullptr);
     return handle;
 }
 
@@ -137,7 +137,7 @@ TKvsDatabase::Handle &TDatabaseContext::getKvsDatabase(Tf::KvsEngine engine)
 */
 void TDatabaseContext::releaseKvsDatabases()
 {
-    for (auto &handle : kvsDatabases) {
+    for (auto &handle : _kvsDatabases) {
         if (handle) {
             handle = TKvsDatabase::Handle{};
         }
@@ -156,7 +156,7 @@ void TDatabaseContext::release()
     // Releases all KVS database sessions
     releaseKvsDatabases();
 
-    idleElapsed = 0;
+    _idleElapsed = 0;
 }
 
 
@@ -166,12 +166,12 @@ void TDatabaseContext::release()
 */
 void TDatabaseContext::setTransactionEnabled(bool enable, int id)
 {
-    if (id < 0 || id >= (int)sqlTransactions.size()) {
+    if (id < 0 || id >= (int)_sqlTransactions.size()) {
         Tf::error("Invalid database ID: {}", id);
         return;
     }
 
-    sqlTransactions[id].setEnabled(enable);
+    _sqlTransactions[id].setEnabled(enable);
 }
 
 
@@ -180,7 +180,7 @@ void TDatabaseContext::setTransactionEnabled(bool enable, int id)
 */
 void TDatabaseContext::commitTransactions()
 {
-    for (auto it = sqlTransactions.begin(); it != sqlTransactions.end(); ++it) {
+    for (auto it = _sqlTransactions.begin(); it != _sqlTransactions.end(); ++it) {
         it->commit();
     }
 }
@@ -194,12 +194,12 @@ bool TDatabaseContext::commitTransaction(int id)
 {
     bool res = false;
 
-    if (id < 0 || id >= (int)sqlTransactions.size()) {
+    if (id < 0 || id >= (int)_sqlTransactions.size()) {
         Tf::error("Failed to commit transaction. Invalid database ID: {}", id);
         return res;
     }
 
-    TSqlTransaction &tx = sqlTransactions[id];
+    TSqlTransaction &tx = _sqlTransactions[id];
     res = tx.commit();
     return res;
 }
@@ -210,7 +210,7 @@ bool TDatabaseContext::commitTransaction(int id)
 */
 void TDatabaseContext::rollbackTransactions()
 {
-    for (auto it = sqlTransactions.begin(); it != sqlTransactions.end(); ++it) {
+    for (auto it = _sqlTransactions.begin(); it != _sqlTransactions.end(); ++it) {
         it->rollback();
     }
 }
@@ -224,11 +224,11 @@ bool TDatabaseContext::rollbackTransaction(int id)
 {
     bool res = false;
 
-    if (id < 0 || id >= (int)sqlTransactions.size()) {
+    if (id < 0 || id >= (int)_sqlTransactions.size()) {
         Tf::error("Failed to rollback transaction. Invalid database ID: {}", id);
         return res;
     }
-    res = sqlTransactions[id].rollback();
+    res = _sqlTransactions[id].rollback();
     return res;
 }
 
@@ -239,7 +239,7 @@ bool TDatabaseContext::rollbackTransaction(int id)
 */
 int TDatabaseContext::idleTime() const
 {
-    return (idleElapsed > 0) ? (uint)std::time(nullptr) - idleElapsed : -1;
+    return (_idleElapsed > 0) ? (uint)std::time(nullptr) - _idleElapsed : -1;
 }
 
 
@@ -271,8 +271,8 @@ void TDatabaseContext::setCurrentDatabaseContext(TDatabaseContext *context)
 */
 TCache *TDatabaseContext::cache()
 {
-    if (!cachep) {
-        cachep = new TCache;
+    if (!_cachep) {
+        _cachep = new TCache;
     }
-    return cachep;
+    return _cachep;
 }

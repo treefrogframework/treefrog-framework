@@ -52,15 +52,15 @@ protected:
         Not,
     };
 
-    const QVariant &first() const { return cri1; }
-    const QVariant &second() const { return cri2; }
-    LogicalOperator logicalOperator() const { return (LogicalOperator)logiOp; }
+    const QVariant &first() const { return _cri1; }
+    const QVariant &second() const { return _cri2; }
+    LogicalOperator logicalOperator() const { return (LogicalOperator)_logiOp; }
     TCriteria &add(LogicalOperator op, const TCriteria &criteria);
 
 private:
-    QVariant cri1;
-    QVariant cri2;
-    int logiOp {None};
+    QVariant _cri1;
+    QVariant _cri2;
+    int _logiOp {None};
 
     template <class T>
     friend class TCriteriaConverter;

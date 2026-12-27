@@ -61,25 +61,25 @@ protected:
     QList<QPair<QString, int>> errors;
 
 private:
-    QString dateFmt;
-    QString timeFmt;
-    QString dateTimeFmt;
-    QVariantMap values;
+    QString _dateFmt;
+    QString _timeFmt;
+    QString _dateTimeFmt;
+    QVariantMap _values;
 };
 
 
 inline void TFormValidator::setDateFormat(const QString &format)
 {
-    dateFmt = format;
+    _dateFmt = format;
 }
 
 inline void TFormValidator::setTimeFormat(const QString &format)
 {
-    timeFmt = format;
+    _timeFmt = format;
 }
 
 inline void TFormValidator::setDateTimeFormat(const QString &format)
 {
-    dateTimeFmt = format;
+    _dateTimeFmt = format;
 }
 

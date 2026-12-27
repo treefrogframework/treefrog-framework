@@ -69,7 +69,7 @@ static bool httpMethodOverride()
   Constructor.
 */
 THttpRequest::THttpRequest() :
-    d(std::make_unique<THttpRequestData>())
+    _d(std::make_unique<THttpRequestData>())
 {}
 
 /*!
@@ -77,14 +77,14 @@ THttpRequest::THttpRequest() :
   the content type.
 */
 THttpRequest::THttpRequest(const THttpRequestHeader &header, const QByteArray &body, const QHostAddress &clientAddress, TActionContext *context) :
-    d(std::make_unique<THttpRequestData>())
+    _d(std::make_unique<THttpRequestData>())
 {
-    d->header = header;
-    d->clientAddress = clientAddress;
+    _d->header = header;
+    _d->clientAddress = clientAddress;
     if (!body.isEmpty()) {
         bodyArray() = body;
     }
-    parseBody(body, d->header, context);
+    parseBody(body, _d->header, context);
 }
 
 /*!
@@ -92,19 +92,19 @@ THttpRequest::THttpRequest(const THttpRequestHeader &header, const QByteArray &b
   \a filePath.
 */
 THttpRequest::THttpRequest(const THttpRequestHeader &header, const QString &filePath, const QHostAddress &clientAddress, TActionContext *context) :
-    d(std::make_unique<THttpRequestData>())
+    _d(std::make_unique<THttpRequestData>())
 {
-    d->header = header;
-    d->clientAddress = clientAddress;
+    _d->header = header;
+    _d->clientAddress = clientAddress;
 
-    if (d->header.contentType().trimmed().toLower().startsWith(QByteArrayLiteral("multipart/form-data"))) {
+    if (_d->header.contentType().trimmed().toLower().startsWith(QByteArrayLiteral("multipart/form-data"))) {
         multipartFormData() = TMultipartFormData(filePath, boundary(), context);
-        formItemList() = multipartFormData().postParameters;
+        formItemList() = multipartFormData()._postParameters;
     } else {
         QFile file(filePath);
         if (file.open(QIODevice::ReadOnly)) {
             bodyArray() = file.readAll();
-            parseBody(bodyArray(), d->header, context);
+            parseBody(bodyArray(), _d->header, context);
         }
     }
 }
@@ -137,7 +137,7 @@ Tf::HttpMethod THttpRequest::method() const
 */
 Tf::HttpMethod THttpRequest::realMethod() const
 {
-    QString s = d->header.method().toLower();
+    QString s = _d->header.method().toLower();
     return methodHash.value(s, Tf::HttpMethod::Invalid);
 }
 
@@ -148,19 +148,19 @@ Tf::HttpMethod THttpRequest::realMethod() const
 Tf::HttpMethod THttpRequest::getHttpMethodOverride() const
 {
     Tf::HttpMethod method;
-    QString str = d->header.rawHeader(QByteArrayLiteral("X-HTTP-Method-Override")).toLower();
+    QString str = _d->header.rawHeader(QByteArrayLiteral("X-HTTP-Method-Override")).toLower();
     method = methodHash.value(str, Tf::HttpMethod::Invalid);
     if (method != Tf::HttpMethod::Invalid) {
         return method;
     }
 
-    str = d->header.rawHeader(QByteArrayLiteral("X-HTTP-Method")).toLower();
+    str = _d->header.rawHeader(QByteArrayLiteral("X-HTTP-Method")).toLower();
     if (method != Tf::HttpMethod::Invalid) {
         method = methodHash.value(str, Tf::HttpMethod::Invalid);
         return method;
     }
 
-    str = d->header.rawHeader(QByteArrayLiteral("X-METHOD-OVERRIDE")).toLower();
+    str = _d->header.rawHeader(QByteArrayLiteral("X-METHOD-OVERRIDE")).toLower();
     method = methodHash.value(str, Tf::HttpMethod::Invalid);
     return method;
 }
@@ -517,7 +517,7 @@ void THttpRequest::parseBody(const QByteArray &body, const THttpRequestHeader &h
         } else if (ctype.startsWith(QLatin1String("multipart/form-data"), Qt::CaseInsensitive)) {
             // multipart/form-data
             multipartFormData() = TMultipartFormData(body, boundary(), context);
-            formItemList() = multipartFormData().postParameters;
+            formItemList() = multipartFormData()._postParameters;
         } else {
             tSystemWarn("unsupported content-type: {}", ctype);
         }
@@ -557,7 +557,7 @@ QList<QPair<QString, QString>> THttpRequest::fromQuery(const QString &query)
 QByteArray THttpRequest::boundary() const
 {
     QByteArray boundary;
-    QString contentType = d->header.rawHeader(QByteArrayLiteral("content-type")).trimmed();
+    QString contentType = _d->header.rawHeader(QByteArrayLiteral("content-type")).trimmed();
 
     if (contentType.startsWith(QLatin1String("multipart/form-data"), Qt::CaseInsensitive)) {
         const QStringList lst = contentType.split(QChar(';'), Tf::SkipEmptyParts, Qt::CaseSensitive);
@@ -584,7 +584,7 @@ QByteArray THttpRequest::boundary() const
 */
 QByteArray THttpRequest::cookie(const QString &name) const
 {
-    return d->header.cookie(name);
+    return _d->header.cookie(name);
 }
 
 /*!
@@ -592,7 +592,7 @@ QByteArray THttpRequest::cookie(const QString &name) const
 */
 QList<TCookie> THttpRequest::cookies() const
 {
-    return d->header.cookies();
+    return _d->header.cookies();
 }
 
 /*!
@@ -728,16 +728,16 @@ QByteArray THttpRequest::originatingScheme() const
 */
 QIODevice *THttpRequest::rawBody()
 {
-    if (!bodyDevice) {
-        if (d->multipartFormData && !multipartFormData().bodyFile.isEmpty()) {
-            auto p = new QFile(multipartFormData().bodyFile);
-            bodyDevice.reset(p);
+    if (!_bodyDevice) {
+        if (_d->multipartFormData && !multipartFormData()._bodyFile.isEmpty()) {
+            auto p = new QFile(multipartFormData()._bodyFile);
+            _bodyDevice.reset(p);
         } else {
-            auto p = new QBuffer(d->bodyArray.get());
-            bodyDevice.reset(p);
+            auto p = new QBuffer(_d->bodyArray.get());
+            _bodyDevice.reset(p);
         }
     }
-    return bodyDevice.get();
+    return _bodyDevice.get();
 }
 
 
@@ -746,10 +746,10 @@ QIODevice *THttpRequest::rawBody()
 */
 QJsonDocument &THttpRequest::jsonData()
 {
-    if (!d->jsonData) {
-        d->jsonData.reset(new QJsonDocument{});
+    if (!_d->jsonData) {
+        _d->jsonData.reset(new QJsonDocument{});
     }
-    return *(d->jsonData);
+    return *(_d->jsonData);
 }
 
 
@@ -761,10 +761,10 @@ QJsonDocument &THttpRequest::jsonData()
 */
 const QJsonDocument &THttpRequest::jsonData() const
 {
-    if (!d->jsonData) {
-        d->jsonData.reset(new QJsonDocument{});
+    if (!_d->jsonData) {
+        _d->jsonData.reset(new QJsonDocument{});
     }
-    return *(d->jsonData);
+    return *(_d->jsonData);
 }
 
 
@@ -780,10 +780,10 @@ const QJsonDocument &THttpRequest::jsonData() const
 */
 TMultipartFormData &THttpRequest::multipartFormData()
 {
-    if (!d->multipartFormData) {
-        d->multipartFormData.reset(new TMultipartFormData{});
+    if (!_d->multipartFormData) {
+        _d->multipartFormData.reset(new TMultipartFormData{});
     }
-    return *(d->multipartFormData);
+    return *(_d->multipartFormData);
 }
 
 
@@ -794,10 +794,10 @@ const QByteArray &THttpRequest::bodyArray() const
 {
     static const QByteArray dummy;
 
-    if (!d->bodyArray) {
+    if (!_d->bodyArray) {
         return dummy;
     }
-    return *(d->bodyArray);
+    return *(_d->bodyArray);
 }
 
 
@@ -806,10 +806,10 @@ const QByteArray &THttpRequest::bodyArray() const
 */
 QByteArray &THttpRequest::bodyArray()
 {
-    if (!d->bodyArray) {
-        d->bodyArray.reset(new QByteArray{});
+    if (!_d->bodyArray) {
+        _d->bodyArray.reset(new QByteArray{});
     }
-    return *(d->bodyArray);
+    return *(_d->bodyArray);
 }
 
 
@@ -820,10 +820,10 @@ const QList<QPair<QString, QString>> &THttpRequest::queryItemList() const
 {
     static const QList<QPair<QString, QString>> dummy;
 
-    if (!d->queryItemList) {
+    if (!_d->queryItemList) {
         return dummy;
     }
-    return *(d->queryItemList);
+    return *(_d->queryItemList);
 }
 
 
@@ -832,10 +832,10 @@ const QList<QPair<QString, QString>> &THttpRequest::queryItemList() const
 */
 QList<QPair<QString, QString>> &THttpRequest::queryItemList()
 {
-    if (!d->queryItemList) {
-        d->queryItemList.reset(new QList<QPair<QString, QString>>{});
+    if (!_d->queryItemList) {
+        _d->queryItemList.reset(new QList<QPair<QString, QString>>{});
     }
-    return *(d->queryItemList);
+    return *(_d->queryItemList);
 }
 
 
@@ -846,10 +846,10 @@ const QList<QPair<QString, QString>> &THttpRequest::formItemList() const
 {
     static const QList<QPair<QString, QString>> dummy;
 
-    if (!d->formItemList) {
+    if (!_d->formItemList) {
         return dummy;
     }
-    return *(d->formItemList);
+    return *(_d->formItemList);
 }
 
 
@@ -858,10 +858,10 @@ const QList<QPair<QString, QString>> &THttpRequest::formItemList() const
 */
 QList<QPair<QString, QString>> &THttpRequest::formItemList()
 {
-    if (!d->formItemList) {
-        d->formItemList.reset(new QList<QPair<QString, QString>>{});
+    if (!_d->formItemList) {
+        _d->formItemList.reset(new QList<QPair<QString, QString>>{});
     }
-    return *(d->formItemList);
+    return *(_d->formItemList);
 }
 
 

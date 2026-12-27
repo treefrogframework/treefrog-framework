@@ -57,30 +57,30 @@ inline bool isBoolType(const QString &typeName)
 
 
 SqlObjGenerator::SqlObjGenerator(const QString &model, const QString &table) :
-    tableSch(new TableSchema(table))
+    _tableSch(new TableSchema(table))
 {
-    modelName = (!model.isEmpty()) ? model : fieldNameToEnumName(table);
+    _modelName = (!model.isEmpty()) ? model : fieldNameToEnumName(table);
 }
 
 
 SqlObjGenerator::~SqlObjGenerator()
 {
-    delete tableSch;
+    delete _tableSch;
 }
 
 
 QString SqlObjGenerator::generate(const QString &dstDir)
 {
-    QList<QPair<QString, QString>> fieldList = tableSch->getFieldList();
+    QList<QPair<QString, QString>> fieldList = _tableSch->getFieldList();
     if (fieldList.isEmpty()) {
-        qCritical("table not found, %s", qUtf8Printable(tableSch->tableName()));
+        qCritical("table not found, %s", qUtf8Printable(_tableSch->tableName()));
         return QString();
     }
 
     QString output;
 
     // Header part
-    output += QString(SQLOBJECT_HEADER_TEMPLATE).arg(modelName);
+    output += QString(SQLOBJECT_HEADER_TEMPLATE).arg(_modelName);
     QListIterator<QPair<QString, QString>> it(fieldList);
     while (it.hasNext()) {
         const QPair<QString, QString> &p = it.next();
@@ -106,7 +106,7 @@ QString SqlObjGenerator::generate(const QString &dstDir)
 
     // primaryKeyIndex() method
     output += QLatin1String("    int primaryKeyIndex() const override { return ");
-    QString pkName = tableSch->primaryKeyFieldName();
+    QString pkName = _tableSch->primaryKeyFieldName();
     if (pkName.isEmpty()) {
         output += QLatin1String("-1; }\n");
     } else {
@@ -116,7 +116,7 @@ QString SqlObjGenerator::generate(const QString &dstDir)
 
     // auto-value field, for example auto-increment value
     output += QLatin1String("    int autoValueIndex() const override { return ");
-    QString autoValue = tableSch->autoValueFieldName();
+    QString autoValue = _tableSch->autoValueFieldName();
     if (autoValue.isEmpty()) {
         output += QLatin1String("-1; }\n");
     } else {
@@ -126,7 +126,7 @@ QString SqlObjGenerator::generate(const QString &dstDir)
 
     // tableName() method
     output += QLatin1String("    QString tableName() const override { return QStringLiteral(\"");
-    output += tableSch->tableName();
+    output += _tableSch->tableName();
     output += QLatin1String("\"); }\n\n");
 
     // Property macros part
@@ -142,7 +142,7 @@ QString SqlObjGenerator::generate(const QString &dstDir)
 
     // Writes to a file
     QDir dst = QDir(dstDir).filePath("sqlobjects");
-    FileWriter fw(dst.filePath(modelName.toLower() + "object.h"));
+    FileWriter fw(dst.filePath(_modelName.toLower() + "object.h"));
     fw.write(output, false);
     return QLatin1String("sqlobjects/") + fw.fileName();
 }
@@ -150,23 +150,23 @@ QString SqlObjGenerator::generate(const QString &dstDir)
 
 QList<QPair<QString, QMetaType::Type>> SqlObjGenerator::fieldList() const
 {
-    return tableSch->getFieldTypeList();
+    return _tableSch->getFieldTypeList();
 }
 
 
 int SqlObjGenerator::primaryKeyIndex() const
 {
-    return tableSch->primaryKeyIndex();
+    return _tableSch->primaryKeyIndex();
 }
 
 
 int SqlObjGenerator::autoValueIndex() const
 {
-    return tableSch->autoValueIndex();
+    return _tableSch->autoValueIndex();
 }
 
 
 int SqlObjGenerator::lockRevisionIndex() const
 {
-    return tableSch->lockRevisionIndex();
+    return _tableSch->lockRevisionIndex();
 }

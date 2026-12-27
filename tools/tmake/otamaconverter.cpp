@@ -69,7 +69,7 @@ QString generateErbPhrase(const QString &str, int echoOption)
 
 
 OtamaConverter::OtamaConverter(const QDir &output, const QDir &helpers, const QDir &partial) :
-    erbConverter(output, helpers, partial)
+    _erbConverter(output, helpers, partial)
 {
 }
 
@@ -84,7 +84,7 @@ bool OtamaConverter::convert(const QString &filePath, int trimMode) const
     QFile htmlFile(filePath);
     QFile otmFile(ViewConverter::changeFileExtension(filePath, logicFileSuffix()));
     QString className = ViewConverter::getViewClassName(filePath);
-    QFile outFile(erbConverter.outputDir().filePath(className + ".cpp"));
+    QFile outFile(_erbConverter.outputDir().filePath(className + ".cpp"));
 
     // Checks file's timestamp
     QFileInfo htmlFileInfo(htmlFile);
@@ -114,7 +114,7 @@ bool OtamaConverter::convert(const QString &filePath, int trimMode) const
     }
 
     QString erb = OtamaConverter::convertToErb(QTextStream(&htmlFile).readAll(), otm, trimMode);
-    return erbConverter.convert(className, erb, trimMode);
+    return _erbConverter.convert(className, erb, trimMode);
 }
 
 

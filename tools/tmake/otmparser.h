@@ -32,7 +32,7 @@ protected:
     void parse();
 
 private:
-    QMultiMap<QString, QString> entries;
-    QString repMarker;
+    QMultiMap<QString, QString> _entries;
+    QString _repMarker;
 };
 

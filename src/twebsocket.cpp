@@ -30,7 +30,7 @@ TWebSocket::TWebSocket(int socketDescriptor, const QHostAddress &address, const 
     setSocketDescriptor(socketDescriptor);
     setPeerAddress(address);
 
-    recvBuffer.reserve(BUFFER_RESERVE_SIZE);
+    _recvBuffer.reserve(BUFFER_RESERVE_SIZE);
     QMutexLocker locker(&mutex);
     socketManager.insert(socketDescriptor, this);
 
@@ -81,7 +81,7 @@ void TWebSocket::sendPong(const QByteArray &data)
 
 bool TWebSocket::canReadRequest() const
 {
-    for (const auto &frm : frames) {
+    for (const auto &frm : _frames) {
         if (frm.isFinalFrame() && frm.state() == TWebSocketFrame::ProcessingState::Completed) {
             return true;
         }
@@ -92,24 +92,24 @@ bool TWebSocket::canReadRequest() const
 
 void TWebSocket::readRequest()
 {
-    if (myWorkerCounter > 0) {
+    if (_myWorkerCounter > 0) {
         tSystemWarn("Worker already running  (sd:{})", socketDescriptor());
         return;
     }
 
     int bytes = bytesAvailable();
     if (bytes > 0) {
-        int sz = recvBuffer.size();
-        recvBuffer.resize(sz + bytes);
-        int rd = QTcpSocket::read(recvBuffer.data() + sz, bytes);
+        int sz = _recvBuffer.size();
+        _recvBuffer.resize(sz + bytes);
+        int rd = QTcpSocket::read(_recvBuffer.data() + sz, bytes);
         if (Q_UNLIKELY(rd != bytes)) {
             tSystemError("socket read error");
-            recvBuffer.resize(0);
+            _recvBuffer.resize(0);
             return;
         }
     }
 
-    int len = parse(recvBuffer);
+    int len = parse(_recvBuffer);
     if (len < 0) {
         tSystemError("WebSocket parse error [{}:{}]", __FILE__, __LINE__);
         disconnect();
@@ -120,11 +120,11 @@ void TWebSocket::readRequest()
     QByteArray pay;
 
     while (canReadRequest()) {
-        int opcode = frames.first().opCode();
+        int opcode = _frames.first().opCode();
         pay.resize(0);
 
-        while (!frames.isEmpty()) {
-            TWebSocketFrame frm = frames.takeFirst();
+        while (!_frames.isEmpty()) {
+            TWebSocketFrame frm = _frames.takeFirst();
             pay += frm.payload();
             if (frm.isFinalFrame() && frm.state() == TWebSocketFrame::ProcessingState::Completed) {
                 payloads << qMakePair(opcode, pay);
@@ -135,7 +135,7 @@ void TWebSocket::readRequest()
 
     if (!payloads.isEmpty()) {
         // Starts worker thread
-        TWebSocketWorker *worker = new TWebSocketWorker(TWebSocketWorker::RunMode::Receiving, this, reqHeader.path());
+        TWebSocketWorker *worker = new TWebSocketWorker(TWebSocketWorker::RunMode::Receiving, this, _reqHeader.path());
         worker->setPayloads(payloads);
         startWorker(worker);
     }
@@ -144,7 +144,7 @@ void TWebSocket::readRequest()
 
 void TWebSocket::startWorkerForOpening(const TSession &session)
 {
-    TWebSocketWorker *worker = new TWebSocketWorker(TWebSocketWorker::RunMode::Opening, this, reqHeader.path());
+    TWebSocketWorker *worker = new TWebSocketWorker(TWebSocketWorker::RunMode::Opening, this, _reqHeader.path());
     worker->setSession(session);
     startWorker(worker);
 }
@@ -152,8 +152,8 @@ void TWebSocket::startWorkerForOpening(const TSession &session)
 
 void TWebSocket::startWorkerForClosing()
 {
-    if (!closing.load()) {
-        TWebSocketWorker *worker = new TWebSocketWorker(TWebSocketWorker::RunMode::Closing, this, reqHeader.path());
+    if (!_closing.load()) {
+        TWebSocketWorker *worker = new TWebSocketWorker(TWebSocketWorker::RunMode::Closing, this, _reqHeader.path());
         startWorker(worker);
     }
 }
@@ -163,7 +163,7 @@ void TWebSocket::startWorker(TWebSocketWorker *worker)
 {
     worker->moveToThread(Tf::app()->thread());
     connect(worker, SIGNAL(finished()), this, SLOT(releaseWorker()));
-    ++myWorkerCounter;  // count-up
+    ++_myWorkerCounter;  // count-up
     worker->start();
 }
 
@@ -173,9 +173,9 @@ void TWebSocket::releaseWorker()
     TWebSocketWorker *worker = dynamic_cast<TWebSocketWorker *>(sender());
     if (worker) {
         worker->deleteLater();
-        --myWorkerCounter;  // count-down
+        --_myWorkerCounter;  // count-down
 
-        if (deleting.load()) {
+        if (_deleting.load()) {
             deleteLater();
         } else {
             if (bytesAvailable() > 0) {
@@ -188,14 +188,14 @@ void TWebSocket::releaseWorker()
 
 void TWebSocket::deleteLater()
 {
-    tSystemDebug("TWebSocket::deleteLater  countWorkers:{}  deleting:{}", (int)myWorkerCounter, (bool)deleting);
+    tSystemDebug("TWebSocket::deleteLater  countWorkers:{}  deleting:{}", (int)_myWorkerCounter, (bool)_deleting);
 
-    if (!deleting.exchange(true)) {
+    if (!_deleting.exchange(true)) {
         startWorkerForClosing();
         return;
     }
 
-    if ((int)myWorkerCounter == 0) {
+    if ((int)_myWorkerCounter == 0) {
         QMutexLocker locker(&mutex);
         socketManager.remove(socketDescriptor());
         QTcpSocket::deleteLater();
@@ -210,7 +210,7 @@ void TWebSocket::sendRawData(const QByteArray &data)
 
     int64_t total = 0;
     for (;;) {
-        if (deleting.load()) {
+        if (_deleting.load()) {
             return;
         }
 
@@ -260,7 +260,7 @@ TAbstractWebSocket *TWebSocket::searchSocket(qintptr socket)
 
 void TWebSocket::timerEvent(QTimerEvent *event)
 {
-    if (event->timerId() == keepAliveTimer->timerId()) {
+    if (event->timerId() == _keepAliveTimer->timerId()) {
         sendPing();
     } else {
         QTcpSocket::timerEvent(event);

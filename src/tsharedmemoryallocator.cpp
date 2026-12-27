@@ -203,20 +203,20 @@ TSharedMemoryAllocator::~TSharedMemoryAllocator()
 // Changed the location of the program break
 char *TSharedMemoryAllocator::sbrk(int64_t inc)
 {
-    if (!pb_header) {
+    if (!_pb_header) {
         errno = ENOMEM;
         return nullptr;
     }
 
-    if (!pb_header->current() || (inc > 0 && pb_header->current() + inc > pb_header->end())
-        || (inc < 0 && pb_header->current() + inc < pb_header->start())) {
+    if (!_pb_header->current() || (inc > 0 && _pb_header->current() + inc > _pb_header->end())
+        || (inc < 0 && _pb_header->current() + inc < _pb_header->start())) {
         errno = ENOMEM;
         return nullptr;
     }
 
-    char *prev_break = pb_header->current();
-    pb_header->currentg += inc;
-    //tSystemDebug("sbrk: inc: {}, current: {:#x}", inc, pb_header->current());
+    char *prev_break = _pb_header->current();
+    _pb_header->currentg += inc;
+    //tSystemDebug("sbrk: inc: {}, current: {:#x}", inc, _pb_header->current());
     return prev_break;
 }
 
@@ -225,7 +225,7 @@ char *TSharedMemoryAllocator::sbrk(int64_t inc)
 // Returns false if the memory has not been initialized by the creator yet
 bool TSharedMemoryAllocator::setbrk(bool initial)
 {
-    if (pb_header) {
+    if (_pb_header) {
         return true;
     }
 
@@ -233,7 +233,7 @@ bool TSharedMemoryAllocator::setbrk(bool initial)
         return false;
     }
 
-    pb_header = (Tf::program_break_header_t *)_sharedMemory->data();
+    _pb_header = (Tf::program_break_header_t *)_sharedMemory->data();
     tSystemDebug("addr = {:#x}", (quint64)_sharedMemory->data());
 
     // Checks checksum
@@ -241,14 +241,14 @@ bool TSharedMemoryAllocator::setbrk(bool initial)
     if (initial) {
         // new mmap
         reset();
-    } else if (std::atomic_ref<uint64_t>(pb_header->checksum).load(std::memory_order_acquire) != ck) {
+    } else if (std::atomic_ref<uint64_t>(_pb_header->checksum).load(std::memory_order_acquire) != ck) {
         // Must not initialize it here, because the creator is doing it
-        pb_header = nullptr;
+        _pb_header = nullptr;
         return false;
     }
-    tSystemDebug("checksum = {}", (qint64)pb_header->checksum);
+    tSystemDebug("checksum = {}", (qint64)_pb_header->checksum);
 
-    _origin = pb_header->start() + sizeof(Tf::alloc_header_t);
+    _origin = _pb_header->start() + sizeof(Tf::alloc_header_t);
     return true;
 }
 
@@ -257,18 +257,18 @@ void TSharedMemoryAllocator::reset()
 {
     static const Tf::program_break_header_t INIT_PB_HEADER;
 
-    std::memcpy(pb_header, &INIT_PB_HEADER, sizeof(Tf::program_break_header_t));
-    pb_header->startg = pb_header->currentg = sizeof(Tf::program_break_header_t);
-    pb_header->endg = _sharedMemory->dataSize();  // end of the area data() points to
+    std::memcpy(_pb_header, &INIT_PB_HEADER, sizeof(Tf::program_break_header_t));
+    _pb_header->startg = _pb_header->currentg = sizeof(Tf::program_break_header_t);
+    _pb_header->endg = _sharedMemory->dataSize();  // end of the area data() points to
     // Must be the last, means that the memory has been initialized
     uint64_t ck = (uint64_t)_sharedMemory->size() * (uint64_t)_sharedMemory->size();
-    std::atomic_ref<uint64_t>(pb_header->checksum).store(ck, std::memory_order_release);
+    std::atomic_ref<uint64_t>(_pb_header->checksum).store(ck, std::memory_order_release);
 }
 
 
 Tf::alloc_header_t *TSharedMemoryAllocator::free_block(size_t size)
 {
-    if (!pb_header) {
+    if (!_pb_header) {
         Q_ASSERT(0);
         return nullptr;
     }
@@ -278,7 +278,7 @@ Tf::alloc_header_t *TSharedMemoryAllocator::free_block(size_t size)
 
     if (idx >= Tf::NUM_32B_BINS) {
         // Blocks in a large bin may be smaller than the requested size
-        for (auto *cur = fromOffset(pb_header, pb_header->free_bin_offsets[idx]); cur; cur = fromOffset(pb_header, freeLinks(cur)->nextg)) {
+        for (auto *cur = fromOffset(_pb_header, _pb_header->free_bin_offsets[idx]); cur; cur = fromOffset(_pb_header, freeLinks(cur)->nextg)) {
             if (cur->size >= size) {
                 p = cur;
                 break;
@@ -289,19 +289,19 @@ Tf::alloc_header_t *TSharedMemoryAllocator::free_block(size_t size)
 
     if (!p) {
         // Any block in the following bins is large enough
-        idx = findNonEmptyBin(pb_header, idx);
+        idx = findNonEmptyBin(_pb_header, idx);
         if (idx < 0) {
             return nullptr;
         }
-        p = fromOffset(pb_header, pb_header->free_bin_offsets[idx]);
+        p = fromOffset(_pb_header, _pb_header->free_bin_offsets[idx]);
     }
 
-    removeFromBin(pb_header, p);
+    removeFromBin(_pb_header, p);
 
     if (p->size - size > sizeof(Tf::alloc_header_t) * 10) {
         // If free space is more than 240 bytes
         if (auto *rest = divide(p, size)) {
-            insertToBin(pb_header, rest);
+            insertToBin(_pb_header, rest);
         }
     }
 
@@ -317,11 +317,11 @@ Tf::alloc_header_t *TSharedMemoryAllocator::free_block(size_t size)
 */
 uint TSharedMemoryAllocator::allocSize(const void *ptr) const
 {
-    if (!pb_header || !ptr) {
+    if (!_pb_header || !ptr) {
         return 0;
     }
 
-    if ((const char *)ptr < pb_header->start() + sizeof(Tf::alloc_header_t) || ptr >= pb_header->end()) {
+    if ((const char *)ptr < _pb_header->start() + sizeof(Tf::alloc_header_t) || ptr >= _pb_header->end()) {
         return 0;
     }
 
@@ -333,7 +333,7 @@ uint TSharedMemoryAllocator::allocSize(const void *ptr) const
     }
 
     // The block must be in the data area
-    if (header->size > (size_t)(pb_header->end() - (const char *)ptr)) {
+    if (header->size > (size_t)(_pb_header->end() - (const char *)ptr)) {
         return 0;
     }
     return header->size;
@@ -382,11 +382,11 @@ Tf::alloc_header_t *TSharedMemoryAllocator::merge(Tf::alloc_header_t *block, Tf:
 // Frees the memory space
 void TSharedMemoryAllocator::free(void *ptr)
 {
-    if (!pb_header || !ptr || ptr == (void *)-1) {
+    if (!_pb_header || !ptr || ptr == (void *)-1) {
         return;
     }
 
-    if (ptr < pb_header->start() || ptr >= pb_header->end()) {
+    if (ptr < _pb_header->start() || ptr >= _pb_header->end()) {
         errno = ENOMEM;
         Q_ASSERT(0);
         return;
@@ -408,14 +408,14 @@ void TSharedMemoryAllocator::free(void *ptr)
 
     // marks as free
     header->freed = 1;
-    pb_header->at.used -= sizeof(Tf::alloc_header_t) + header->size;
+    _pb_header->at.used -= sizeof(Tf::alloc_header_t) + header->size;
 
     // merges with the next block
     Tf::alloc_header_t *p = header->next();
     if (p && p->freed) {
-        removeFromBin(pb_header, p);
-        if (p == pb_header->alloc_tail()) {
-            pb_header->at.set_tail(header);
+        removeFromBin(_pb_header, p);
+        if (p == _pb_header->alloc_tail()) {
+            _pb_header->at.set_tail(header);
         }
         merge(header, p);
     }
@@ -423,26 +423,26 @@ void TSharedMemoryAllocator::free(void *ptr)
     // merges with the previous block
     p = header->prev();
     if (p && p->freed) {
-        removeFromBin(pb_header, p);
-        if (header == pb_header->alloc_tail()) {
-            pb_header->at.set_tail(p);
+        removeFromBin(_pb_header, p);
+        if (header == _pb_header->alloc_tail()) {
+            _pb_header->at.set_tail(p);
         }
         merge(p, header);
         header = p;
     }
 
-    if (header != pb_header->alloc_tail()) {
-        insertToBin(pb_header, header);
+    if (header != _pb_header->alloc_tail()) {
+        insertToBin(_pb_header, header);
         return;
     }
 
     // Releases the last block
     Tf::alloc_header_t *prev = header->prev();
-    pb_header->at.set_tail(prev);
+    _pb_header->at.set_tail(prev);
     if (prev) {
         prev->set_next(nullptr);
     } else {
-        pb_header->at.set_head(nullptr);
+        _pb_header->at.set_head(nullptr);
     }
     TSharedMemoryAllocator::sbrk(0 - (int64_t)header->size - (int64_t)sizeof(Tf::alloc_header_t));
 }
@@ -450,7 +450,7 @@ void TSharedMemoryAllocator::free(void *ptr)
 // Allocates size bytes and returns a pointer to the allocated memory
 void *TSharedMemoryAllocator::malloc(size_t reqsize)
 {
-    if (!pb_header || !reqsize) {
+    if (!_pb_header || !reqsize) {
         return nullptr;
     }
 
@@ -469,7 +469,7 @@ void *TSharedMemoryAllocator::malloc(size_t reqsize)
     if (header) {
         // found a free block
         header->freed = 0;
-        pb_header->at.used += sizeof(Tf::alloc_header_t) + header->size;
+        _pb_header->at.used += sizeof(Tf::alloc_header_t) + header->size;
         return (void *)(header + 1);
     }
 
@@ -483,18 +483,18 @@ void *TSharedMemoryAllocator::malloc(size_t reqsize)
     header = (Tf::alloc_header_t *)block;
     std::memcpy(header, &INIT_HEADER, sizeof(INIT_HEADER));
     header->size = size;
-    header->set_prev(pb_header->alloc_tail());
-    pb_header->at.used += sizeof(Tf::alloc_header_t) + header->size;
+    header->set_prev(_pb_header->alloc_tail());
+    _pb_header->at.used += sizeof(Tf::alloc_header_t) + header->size;
 
-    if (!pb_header->alloc_head()) {  // stack empty
-        pb_header->at.set_head(header);
+    if (!_pb_header->alloc_head()) {  // stack empty
+        _pb_header->at.set_head(header);
     }
 
-    if (pb_header->alloc_tail()) {
-        pb_header->alloc_tail()->set_next(header);
+    if (_pb_header->alloc_tail()) {
+        _pb_header->alloc_tail()->set_next(header);
     }
 
-    pb_header->at.set_tail(header);
+    _pb_header->at.set_tail(header);
     return (void *)(header + 1);
 }
 
@@ -560,28 +560,28 @@ size_t TSharedMemoryAllocator::mapSize() const
 // Prints summary
 void TSharedMemoryAllocator::summary() const
 {
-    if (!pb_header) {
+    if (!_pb_header) {
         Q_ASSERT(0);
         return;
     }
 
     tSystemDebug("-- memory block summary --");
-    tSystemDebug("table info: blocks = {}, free = {}, used = {}", countBlocks(), countFreeBlocks(), (quint64)pb_header->at.used);
+    tSystemDebug("table info: blocks = {}, free = {}, used = {}", countBlocks(), countFreeBlocks(), (quint64)_pb_header->at.used);
 }
 
 // Debug function to print the entire link list
 void TSharedMemoryAllocator::dump() const
 {
-    if (!pb_header) {
+    if (!_pb_header) {
         Q_ASSERT(0);
         return;
     }
 
-    Tf::alloc_header_t *cur = pb_header->alloc_head();
+    Tf::alloc_header_t *cur = _pb_header->alloc_head();
 
     tSystemDebug("-- memory block information --");
-    tSystemDebug("table info: blocks = {}, free = {}, used = {}, free-size = {}, segment-size = {}", countBlocks(), countFreeBlocks(), (quint64)pb_header->at.used, (quint64)sizeOfFreeBlocks(), (quint64)dataSegmentSize());
-    tSystemDebug("block info: head = {:#x}, tail = {:#x}", (quint64)pb_header->alloc_head(), (quint64)pb_header->alloc_tail());
+    tSystemDebug("table info: blocks = {}, free = {}, used = {}, free-size = {}, segment-size = {}", countBlocks(), countFreeBlocks(), (quint64)_pb_header->at.used, (quint64)sizeOfFreeBlocks(), (quint64)dataSegmentSize());
+    tSystemDebug("block info: head = {:#x}, tail = {:#x}", (quint64)_pb_header->alloc_head(), (quint64)_pb_header->alloc_tail());
     while (cur) {
         tSystemDebug("addr = {:#x}, size = {}, freed = {}, next = {:#x}, prev = {:#x}",
             (quint64)cur, cur->size, cur->freed, (quint64)cur->next(), (quint64)cur->prev());
@@ -592,13 +592,13 @@ void TSharedMemoryAllocator::dump() const
 
 int TSharedMemoryAllocator::countBlocks() const
 {
-    if (!pb_header) {
+    if (!_pb_header) {
         Q_ASSERT(0);
         return 0;
     }
 
     int counter = 0;
-    Tf::alloc_header_t *cur = pb_header->alloc_head();
+    Tf::alloc_header_t *cur = _pb_header->alloc_head();
 
     while (cur) {
         counter++;
@@ -610,13 +610,13 @@ int TSharedMemoryAllocator::countBlocks() const
 
 int TSharedMemoryAllocator::countFreeBlocks() const
 {
-    if (!pb_header) {
+    if (!_pb_header) {
         Q_ASSERT(0);
         return 0;
     }
 
     int counter = 0;
-    Tf::alloc_header_t *cur = pb_header->alloc_head();
+    Tf::alloc_header_t *cur = _pb_header->alloc_head();
 
     while (cur) {
         if (cur->freed) {
@@ -630,13 +630,13 @@ int TSharedMemoryAllocator::countFreeBlocks() const
 
 size_t TSharedMemoryAllocator::sizeOfFreeBlocks() const
 {
-    if (!pb_header) {
+    if (!_pb_header) {
         Q_ASSERT(0);
         return 0;
     }
 
     size_t size = 0;
-    Tf::alloc_header_t *cur = pb_header->alloc_head();
+    Tf::alloc_header_t *cur = _pb_header->alloc_head();
 
     while (cur) {
         if (cur->freed) {
@@ -650,12 +650,12 @@ size_t TSharedMemoryAllocator::sizeOfFreeBlocks() const
 
 size_t TSharedMemoryAllocator::dataSegmentSize() const
 {
-    if (!pb_header) {
+    if (!_pb_header) {
         Q_ASSERT(0);
         return 0;
     }
 
-    return pb_header->current() - pb_header->start();
+    return _pb_header->current() - _pb_header->start();
 }
 
 

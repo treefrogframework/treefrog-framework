@@ -209,7 +209,7 @@ protected:
     virtual const TActionView *actionView() const = 0;
 
 private:
-    QStringList endTags;
+    QStringList _endTags;
 };
 
 

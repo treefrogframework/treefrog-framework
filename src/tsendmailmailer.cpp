@@ -26,8 +26,8 @@ QMutex sendMutex;
 */
 TSendmailMailer::TSendmailMailer(const QString &command, QObject *parent) :
     QObject(parent),
-    sendmailCmd(command),
-    mailMessage()
+    _sendmailCmd(command),
+    _mailMessage()
 {
 }
 
@@ -37,7 +37,7 @@ TSendmailMailer::TSendmailMailer(const QString &command, QObject *parent) :
 */
 TSendmailMailer::~TSendmailMailer()
 {
-    if (!mailMessage.isEmpty()) {
+    if (!_mailMessage.isEmpty()) {
         tSystemWarn("Mail not sent. Deleted it.");
     }
 }
@@ -50,9 +50,9 @@ TSendmailMailer::~TSendmailMailer()
 */
 bool TSendmailMailer::send(const TMailMessage &message)
 {
-    mailMessage = message;
+    _mailMessage = message;
     bool res = send();
-    mailMessage.clear();
+    _mailMessage.clear();
     return res;
 }
 
@@ -64,7 +64,7 @@ bool TSendmailMailer::send(const TMailMessage &message)
 */
 void TSendmailMailer::sendLater(const TMailMessage &message)
 {
-    mailMessage = message;
+    _mailMessage = message;
     QMetaObject::invokeMethod(this, "sendAndDeleteLater", Qt::QueuedConnection);
 }
 
@@ -75,7 +75,7 @@ void TSendmailMailer::sendLater(const TMailMessage &message)
 void TSendmailMailer::sendAndDeleteLater()
 {
     send();
-    mailMessage.clear();
+    _mailMessage.clear();
     deleteLater();
 }
 
@@ -86,22 +86,22 @@ void TSendmailMailer::sendAndDeleteLater()
 bool TSendmailMailer::send()
 {
     QMutexLocker locker(&sendMutex);  // Global lock for load reduction of mail server
-    if (sendmailCmd.isEmpty()) {
+    if (_sendmailCmd.isEmpty()) {
         return false;
     }
 
     QStringList args;
-    QByteArray rawmail = mailMessage.toByteArray();
-    const QByteArrayList recipients = mailMessage.recipients();
+    QByteArray rawmail = _mailMessage.toByteArray();
+    const QByteArrayList recipients = _mailMessage.recipients();
 
     for (auto &recipt : recipients) {
         args.clear();
         args << recipt;
 
         QProcess sendmail;
-        sendmail.start(sendmailCmd, args);
+        sendmail.start(_sendmailCmd, args);
         if (!sendmail.waitForStarted(5000)) {
-            tSystemError("Sendmail error. CMD: {}", sendmailCmd);
+            tSystemError("Sendmail error. CMD: {}", _sendmailCmd);
             return false;
         }
 

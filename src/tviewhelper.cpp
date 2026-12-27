@@ -222,7 +222,7 @@ QString TViewHelper::formTag(const QUrl &url, Tf::HttpMethod method, bool multip
     string += (method == Tf::HttpMethod::Post) ? "\"post\"" : "\"get\"";
 
     string.append(attributes.toString()).append(">").append(inputAuthenticityTag());
-    endTags << endTag("form");
+    _endTags << endTag("form");
     return string;
 }
 
@@ -244,7 +244,7 @@ QString TViewHelper::endTag(const QString &name) const
 */
 QString TViewHelper::endTag()
 {
-    return (endTags.isEmpty()) ? QString() : endTags.takeLast();
+    return (_endTags.isEmpty()) ? QString() : _endTags.takeLast();
 }
 
 /*!
@@ -254,8 +254,8 @@ QString TViewHelper::endTag()
 */
 QString TViewHelper::allEndTags()
 {
-    QString tags = endTags.join("");
-    endTags.clear();
+    QString tags = _endTags.join("");
+    _endTags.clear();
     return tags;
 }
 
@@ -778,7 +778,7 @@ QString TViewHelper::tag(const QString &name, const THtmlAttribute &attributes)
     string += name;
     string += attributes.toString();
     string += QLatin1Char('>');
-    endTags << endTag(name);
+    _endTags << endTag(name);
     return string;
 }
 
@@ -893,7 +893,7 @@ QString TViewHelper::databaseEnvironment() const
 */
 void TViewHelper::clear()
 {
-    endTags.clear();
+    _endTags.clear();
 }
 
 

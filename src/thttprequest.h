@@ -46,7 +46,7 @@ public:
     THttpRequest(THttpRequest &&) = default;
     THttpRequest &operator=(THttpRequest &&) = default;
 
-    const THttpRequestHeader &header() const { return d->header; }
+    const THttpRequestHeader &header() const { return _d->header; }
     Tf::HttpMethod method() const;
     Tf::HttpMethod realMethod() const;
     Tf::HttpMethod getHttpMethodOverride() const;
@@ -54,8 +54,8 @@ public:
     QString parameter(const QString &name) const;
     QVariantMap allParameters() const;
 
-    bool isEmpty() const { return d->header.isEmpty(); }
-    bool hasQuery() const { return d->queryItemList && !d->queryItemList->isEmpty(); }
+    bool isEmpty() const { return _d->header.isEmpty(); }
+    bool hasQuery() const { return _d->queryItemList && !_d->queryItemList->isEmpty(); }
     bool hasQueryItem(const QString &name) const;
     QString queryItemValue(const QString &name) const;
     QString queryItemValue(const QString &name, const QString &defaultValue) const;
@@ -64,7 +64,7 @@ public:
     QVariantList queryItemVariantList(const QString &key) const;
     QVariantMap queryItems(const QString &key) const;
     QVariantMap queryItems() const;
-    bool hasForm() const { return d->formItemList && !d->formItemList->isEmpty(); }
+    bool hasForm() const { return _d->formItemList && !_d->formItemList->isEmpty(); }
     bool hasFormItem(const QString &name) const;
     QString formItemValue(const QString &name) const;
     QString formItemValue(const QString &name, const QString &defaultValue) const;
@@ -76,12 +76,12 @@ public:
     TMultipartFormData &multipartFormData();
     QByteArray cookie(const QString &name) const;
     QList<TCookie> cookies() const;
-    QHostAddress clientAddress() const { return d->clientAddress; }
+    QHostAddress clientAddress() const { return _d->clientAddress; }
     QHostAddress originatingClientAddress() const;
     QByteArray originatingHost() const;
     QByteArray originatingScheme() const;
     QIODevice *rawBody();
-    bool hasJson() const { return d->jsonData && !d->jsonData->isNull(); }
+    bool hasJson() const { return _d->jsonData && !_d->jsonData->isNull(); }
     const QJsonDocument &jsonData() const;
     QJsonDocument &jsonData();
 
@@ -107,8 +107,8 @@ protected:
 private:
     void parseBody(const QByteArray &body, const THttpRequestHeader &header, TActionContext *context);
 
-    std::unique_ptr<THttpRequestData> d;
-    std::unique_ptr<QIODevice> bodyDevice;
+    std::unique_ptr<THttpRequestData> _d;
+    std::unique_ptr<QIODevice> _bodyDevice;
 
     friend class TMultipartFormData;
 };

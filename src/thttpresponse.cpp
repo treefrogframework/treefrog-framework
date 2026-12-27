@@ -26,10 +26,10 @@
   Constructor with the header \a header and the body \a body.
 */
 THttpResponse::THttpResponse(const THttpResponseHeader &header, const QByteArray &body) :
-    resHeader(header), tmpByteArray(body)
+    _resHeader(header), _tmpByteArray(body)
 {
-    if (!tmpByteArray.isNull()) {
-        bodyDevice = new QBuffer(&tmpByteArray);
+    if (!_tmpByteArray.isNull()) {
+        _bodyDevice = new QBuffer(&_tmpByteArray);
     }
 }
 
@@ -38,7 +38,7 @@ THttpResponse::THttpResponse(const THttpResponseHeader &header, const QByteArray
 */
 THttpResponse::~THttpResponse()
 {
-    delete bodyDevice;
+    delete _bodyDevice;
 }
 
 /*!
@@ -46,7 +46,7 @@ THttpResponse::~THttpResponse()
 */
 bool THttpResponse::isBodyNull() const
 {
-    return !bodyDevice;
+    return !_bodyDevice;
 }
 
 /*!
@@ -54,9 +54,9 @@ bool THttpResponse::isBodyNull() const
 */
 void THttpResponse::setBody(const QByteArray &body)
 {
-    delete bodyDevice;
-    tmpByteArray = body;
-    bodyDevice = (tmpByteArray.isNull()) ? nullptr : new QBuffer(&tmpByteArray);
+    delete _bodyDevice;
+    _tmpByteArray = body;
+    _bodyDevice = (_tmpByteArray.isNull()) ? nullptr : new QBuffer(&_tmpByteArray);
 }
 
 /*!
@@ -65,8 +65,8 @@ void THttpResponse::setBody(const QByteArray &body)
 */
 QByteArray THttpResponse::body() const
 {
-    if (bodyDevice) {
-        QBuffer *buf = dynamic_cast<QBuffer *>(bodyDevice);
+    if (_bodyDevice) {
+        QBuffer *buf = dynamic_cast<QBuffer *>(_bodyDevice);
         if (buf) {
             return buf->buffer();
         }
@@ -80,14 +80,14 @@ QByteArray THttpResponse::body() const
 */
 void THttpResponse::setBodyFile(const QString &filePath)
 {
-    delete bodyDevice;
-    bodyDevice = nullptr;
+    delete _bodyDevice;
+    _bodyDevice = nullptr;
 
     QFile *fp = new QFile(filePath);
     if (fp->exists()) {
         if (fp->open(QIODevice::ReadOnly)) {
             // Success!
-            bodyDevice = fp;
+            _bodyDevice = fp;
             return;
         } else {
             tSystemError("faild to open file: {}", filePath);
@@ -106,10 +106,10 @@ void THttpResponse::setBodyFile(const QString &filePath)
 */
 void THttpResponse::clear()
 {
-    resHeader.clear();
-    tmpByteArray.clear();
-    delete bodyDevice;
-    bodyDevice = nullptr;
+    _resHeader.clear();
+    _tmpByteArray.clear();
+    delete _bodyDevice;
+    _bodyDevice = nullptr;
 }
 
 

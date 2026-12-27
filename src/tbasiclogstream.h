@@ -12,7 +12,7 @@ public:
     void flush() override;
 
 private:
-    QMutex mutex;
+    QMutex _mutex;
 
     T_DISABLE_COPY(TBasicLogStream)
     T_DISABLE_MOVE(TBasicLogStream)

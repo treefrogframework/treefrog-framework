@@ -103,10 +103,10 @@ TFormValidator::RuleEntry::RuleEntry(const QString &k, int r, const QRegularExpr
 TFormValidator::TFormValidator(const TFormValidator &other) :
     rules(other.rules),
     errors(other.errors),
-    dateFmt(other.dateFmt),
-    timeFmt(other.timeFmt),
-    dateTimeFmt(other.dateTimeFmt),
-    values(other.values)
+    _dateFmt(other._dateFmt),
+    _timeFmt(other._timeFmt),
+    _dateTimeFmt(other._dateTimeFmt),
+    _values(other._values)
 {
 }
 
@@ -117,10 +117,10 @@ TFormValidator &TFormValidator::operator=(const TFormValidator &other)
 {
     rules = other.rules;
     errors = other.errors;
-    dateFmt = other.dateFmt;
-    timeFmt = other.timeFmt;
-    dateTimeFmt = other.dateTimeFmt;
-    values = other.values;
+    _dateFmt = other._dateFmt;
+    _timeFmt = other._timeFmt;
+    _dateTimeFmt = other._dateTimeFmt;
+    _values = other._values;
     return *this;
 }
 
@@ -130,7 +130,7 @@ TFormValidator &TFormValidator::operator=(const TFormValidator &other)
 */
 QString TFormValidator::dateFormat() const
 {
-    return (dateFmt.isEmpty()) ? Tf::app()->validationSettings().value("DateFormat").toString() : dateFmt;
+    return (_dateFmt.isEmpty()) ? Tf::app()->validationSettings().value("DateFormat").toString() : _dateFmt;
 }
 
 /*!
@@ -139,7 +139,7 @@ QString TFormValidator::dateFormat() const
 */
 QString TFormValidator::timeFormat() const
 {
-    return (timeFmt.isEmpty()) ? Tf::app()->validationSettings().value("TimeFormat").toString() : timeFmt;
+    return (_timeFmt.isEmpty()) ? Tf::app()->validationSettings().value("TimeFormat").toString() : _timeFmt;
 }
 
 /*!
@@ -148,7 +148,7 @@ QString TFormValidator::timeFormat() const
 */
 QString TFormValidator::dateTimeFormat() const
 {
-    return (dateTimeFmt.isEmpty()) ? Tf::app()->validationSettings().value("DateTimeFormat").toString() : dateTimeFmt;
+    return (_dateTimeFmt.isEmpty()) ? Tf::app()->validationSettings().value("DateTimeFormat").toString() : _dateTimeFmt;
 }
 
 /*!
@@ -307,7 +307,7 @@ void TFormValidator::setPatternRule(const QString &key, const QRegularExpression
 */
 bool TFormValidator::validate(const QVariantMap &map)
 {
-    values = map;
+    _values = map;
     errors.clear();
 
     // Add default rules, Tf::Required.
@@ -551,7 +551,7 @@ QStringList TFormValidator::errorMessages() const
 */
 QString TFormValidator::value(const QString &key, const QString &defaultValue) const
 {
-    return values.value(key, defaultValue).toString();
+    return _values.value(key, defaultValue).toString();
 }
 
 /*!

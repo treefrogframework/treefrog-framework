@@ -300,7 +300,7 @@ QString TWebApplication::tmpPath() const
 */
 bool TWebApplication::appSettingsFileExists() const
 {
-    return !Tf::appSettings()->appIniSettings->allKeys().isEmpty();
+    return !Tf::appSettings()->_appIniSettings->allKeys().isEmpty();
 }
 
 /*!

@@ -26,7 +26,7 @@ public:
     int primaryKeyIndex() const;
     int autoValueIndex() const;
     int lockRevisionIndex() const;
-    QString model() const { return modelName; }
+    QString model() const { return _modelName; }
     static QString createParam(QMetaType::Type type, const QString &name);
 
 protected:
@@ -37,9 +37,9 @@ protected:
     static void gen(const QString &fileName, const QString &format, const QList<QPair<QString, QString>> &values);
 
 private:
-    ObjectType objectType {Sql};
-    QString modelName;
-    QString tableName;
-    AbstractObjGenerator *objGen = nullptr;
-    QStringList userFields;
+    ObjectType _objectType {Sql};
+    QString _modelName;
+    QString _tableName;
+    AbstractObjGenerator *_objGen = nullptr;
+    QStringList _userFields;
 };

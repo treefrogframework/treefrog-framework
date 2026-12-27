@@ -31,13 +31,13 @@ TBasicLogStream::~TBasicLogStream()
 
 void TBasicLogStream::writeLog(const TLog &log)
 {
-    QMutexLocker locker(&mutex);
+    QMutexLocker locker(&_mutex);
     loggerWrite(log);
 }
 
 
 void TBasicLogStream::flush()
 {
-    QMutexLocker locker(&mutex);
+    QMutexLocker locker(&_mutex);
     loggerFlush();
 }

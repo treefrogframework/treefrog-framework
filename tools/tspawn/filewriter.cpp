@@ -47,7 +47,7 @@ QString diff(const QString &data1, const QString &data2)
 
 
 FileWriter::FileWriter(const QString &filePath) :
-    filepath(filePath)
+    _filepath(filePath)
 {
 }
 
@@ -69,27 +69,27 @@ static QString readFile(const QString &fileName)
 
 bool FileWriter::write(const QString &data, bool overwrite) const
 {
-    if (filepath.isEmpty()) {
+    if (_filepath.isEmpty()) {
         return false;
     }
 
     bool res = false;
     QByteArray act;
-    QFileInfo fi(filepath);
+    QFileInfo fi(_filepath);
 
     if (!fi.absoluteDir().exists()) {
         fi.absoluteDir().mkpath(".");
     }
 
     if (fi.exists()) {
-        QString orig = readFile(filepath);
+        QString orig = readFile(_filepath);
         if (orig == data) {
             std::printf("  unchanged %s\n", qUtf8Printable(QDir::cleanPath(fi.filePath())));
             return true;
         }
 
         if (gOverwrite || overwrite) {
-            QFile::remove(filepath);
+            QFile::remove(_filepath);
             res = write(data);
             act = (res) ? "updated " : "error   ";
 
@@ -109,7 +109,7 @@ bool FileWriter::write(const QString &data, bool overwrite) const
 
                 const QChar c = line[0];
                 if (c == 'Y' || c == 'y') {
-                    QFile::remove(filepath);
+                    QFile::remove(_filepath);
                     res = write(data);
                     act = (res) ? "updated " : "error   ";
                     break;
@@ -119,7 +119,7 @@ bool FileWriter::write(const QString &data, bool overwrite) const
 
                 } else if (c == 'A' || c == 'a') {
                     gOverwrite = true;
-                    QFile::remove(filepath);
+                    QFile::remove(_filepath);
                     res = write(data);
                     act = (res) ? "updated " : "error   ";
                     break;
@@ -130,7 +130,7 @@ bool FileWriter::write(const QString &data, bool overwrite) const
 
                 } else if (c == 'D' || c == 'd') {
                     std::printf("-----------------------------------------------------------\n");
-                    orig = readFile(filepath);  // Re-read
+                    orig = readFile(_filepath);  // Re-read
                     QString df = diff(orig, data);
                     if (df.isEmpty()) {
                         qCritical("Error: diff command failed");
@@ -164,13 +164,13 @@ bool FileWriter::write(const QString &data, bool overwrite) const
 
 bool FileWriter::write(const QString &data) const
 {
-    if (filepath.isEmpty()) {
+    if (_filepath.isEmpty()) {
         return false;
     }
 
-    QFile file(filepath);
+    QFile file(_filepath);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        qCritical("failed to create file: %s", qUtf8Printable(QDir::cleanPath(filepath)));
+        qCritical("failed to create file: %s", qUtf8Printable(QDir::cleanPath(_filepath)));
         return false;
     }
 
@@ -183,5 +183,5 @@ bool FileWriter::write(const QString &data) const
 
 QString FileWriter::fileName() const
 {
-    return QFileInfo(filepath).fileName();
+    return QFileInfo(_filepath).fileName();
 }

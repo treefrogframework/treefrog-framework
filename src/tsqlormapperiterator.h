@@ -6,33 +6,33 @@ template <class T>
 class TSqlORMapperIterator {
 public:
     TSqlORMapperIterator(const TSqlORMapper<T> &mapper) :
-        m(&mapper), i(0), n(m->rowCount()) { }
+        _m(&mapper), _i(0), _n(_m->rowCount()) { }
 
-    bool hasNext() const { return i >= 0 && i < m->rowCount(); }
-    bool hasPrevious() const { return i > 0 && i <= m->rowCount(); }
+    bool hasNext() const { return _i >= 0 && _i < _m->rowCount(); }
+    bool hasPrevious() const { return _i > 0 && _i <= _m->rowCount(); }
     T next()
     {
-        n = i++;
-        return m->value(n);
+        _n = _i++;
+        return _m->value(_n);
     }
     T previous()
     {
-        n = --i;
-        return m->value(n);
+        _n = --_i;
+        return _m->value(_n);
     }
-    void toBack() { i = n = m->rowCount(); }
+    void toBack() { _i = _n = _m->rowCount(); }
     void toFront()
     {
-        i = 0;
-        n = m->rowCount();
+        _i = 0;
+        _n = _m->rowCount();
     }
-    T value() const { return m->value(n); }
+    T value() const { return _m->value(_n); }
 
 private:
     TSqlORMapperIterator(const TSqlORMapperIterator<T> &);
     TSqlORMapperIterator<T> &operator=(const TSqlORMapperIterator<T> &);
 
-    const TSqlORMapper<T> *m;
-    int i, n;
+    const TSqlORMapper<T> *_m;
+    int _i, _n;
 };
 

@@ -326,7 +326,7 @@ QString TMimeEntity::uploadedFilePath() const
   \a boundary.
 */
 TMultipartFormData::TMultipartFormData(const QByteArray &boundary) :
-    dataBoundary(boundary)
+    _dataBoundary(boundary)
 {
 }
 
@@ -335,7 +335,7 @@ TMultipartFormData::TMultipartFormData(const QByteArray &boundary) :
   the boundary \a boundary.
 */
 TMultipartFormData::TMultipartFormData(const QByteArray &formData, const QByteArray &boundary, TActionContext *context) :
-    dataBoundary(boundary)
+    _dataBoundary(boundary)
 {
     QByteArray data(formData);
     QBuffer buffer(&data);
@@ -347,7 +347,7 @@ TMultipartFormData::TMultipartFormData(const QByteArray &formData, const QByteAr
   the file with the given \a bodyFilePath.
 */
 TMultipartFormData::TMultipartFormData(const QString &bodyFilePath, const QByteArray &boundary, TActionContext *context) :
-    dataBoundary(boundary), bodyFile(bodyFilePath)
+    _dataBoundary(boundary), _bodyFile(bodyFilePath)
 {
     QFile file(bodyFilePath);
     parse(&file, context);
@@ -359,7 +359,7 @@ TMultipartFormData::TMultipartFormData(const QString &bodyFilePath, const QByteA
 */
 bool TMultipartFormData::isEmpty() const
 {
-    return postParameters.isEmpty() && uploadedFiles.isEmpty();
+    return _postParameters.isEmpty() && _uploadedFiles.isEmpty();
 }
 
 /*!
@@ -368,7 +368,7 @@ bool TMultipartFormData::isEmpty() const
 */
 bool TMultipartFormData::hasFormItem(const QString &name) const
 {
-    return THttpRequest::hasItem(name, postParameters);
+    return THttpRequest::hasItem(name, _postParameters);
 }
 
 /*!
@@ -377,7 +377,7 @@ bool TMultipartFormData::hasFormItem(const QString &name) const
 */
 QString TMultipartFormData::formItemValue(const QString &name) const
 {
-    return THttpRequest::itemValue(name, QString(), postParameters);
+    return THttpRequest::itemValue(name, QString(), _postParameters);
 }
 
 /*!
@@ -385,9 +385,9 @@ QString TMultipartFormData::formItemValue(const QString &name) const
 */
 void TMultipartFormData::clear()
 {
-    dataBoundary.resize(0);
-    postParameters.clear();
-    uploadedFiles.clear();
+    _dataBoundary.resize(0);
+    _postParameters.clear();
+    _uploadedFiles.clear();
 }
 
 /*!
@@ -395,7 +395,7 @@ void TMultipartFormData::clear()
 */
 QStringList TMultipartFormData::allFormItemValues(const QString &name) const
 {
-    return THttpRequest::allItemValues(name, postParameters);
+    return THttpRequest::allItemValues(name, _postParameters);
 }
 
 /*
@@ -404,7 +404,7 @@ QStringList TMultipartFormData::allFormItemValues(const QString &name) const
   */
 QVariantList TMultipartFormData::formItemVariantList(const QString &key) const
 {
-    return THttpRequest::itemVariantList(key, postParameters);
+    return THttpRequest::itemVariantList(key, _postParameters);
 }
 
 /*!
@@ -414,7 +414,7 @@ QVariantList TMultipartFormData::formItemVariantList(const QString &key) const
 */
 QVariantMap TMultipartFormData::formItems(const QString &key) const
 {
-    return THttpRequest::itemMap(key, postParameters);
+    return THttpRequest::itemMap(key, _postParameters);
 }
 
 /*!
@@ -422,7 +422,7 @@ QVariantMap TMultipartFormData::formItems(const QString &key) const
 */
 QVariantMap TMultipartFormData::formItems() const
 {
-    return THttpRequest::itemMap(postParameters);
+    return THttpRequest::itemMap(_postParameters);
 }
 
 /*!
@@ -493,13 +493,13 @@ void TMultipartFormData::parse(QIODevice *dev, TActionContext *context)
                 if (!header.originalFileName().isEmpty()) {
                     QString contFile = writeContent(dev, context);
                     if (!contFile.isEmpty()) {
-                        uploadedFiles << TMimeEntity(header, contFile);
+                        _uploadedFiles << TMimeEntity(header, contFile);
                     }
                 }
             } else {
                 QByteArray name = header.dataName();
                 QByteArray cont = parseContent(dev);
-                postParameters << QPair<QString, QString>(decoder.decode(name), decoder.decode(cont));
+                _postParameters << QPair<QString, QString>(decoder.decode(name), decoder.decode(cont));
             }
         }
     }
@@ -517,7 +517,7 @@ TMimeHeader TMultipartFormData::parseMimeHeader(QIODevice *dev) const
     TMimeHeader header;
     while (!dev->atEnd()) {
         QByteArray line = dev->readLine();
-        if (line == CRLF || (!dataBoundary.isEmpty() && line.startsWith(dataBoundary))) {
+        if (line == CRLF || (!_dataBoundary.isEmpty() && line.startsWith(_dataBoundary))) {
             break;
         }
 
@@ -541,7 +541,7 @@ QByteArray TMultipartFormData::parseContent(QIODevice *dev) const
     QByteArray content;
     while (!dev->atEnd()) {
         QByteArray line = dev->readLine();
-        if (line.startsWith(dataBoundary)) {
+        if (line.startsWith(_dataBoundary)) {
             break;
         }
         content += line;
@@ -566,7 +566,7 @@ QString TMultipartFormData::writeContent(QIODevice *dev, TActionContext *context
 
     while (!dev->atEnd()) {
         QByteArray line = dev->readLine();
-        if (line.startsWith(dataBoundary)) {
+        if (line.startsWith(_dataBoundary)) {
             int64_t size = qMax(out.size() - 2, Q_INT64_C(0));
             out.resize(size);  // Truncates the CR+LF
             break;
@@ -586,7 +586,7 @@ QString TMultipartFormData::writeContent(QIODevice *dev, TActionContext *context
 */
 bool TMultipartFormData::hasEntity(const QByteArray &dataName) const
 {
-    for (auto &p : uploadedFiles) {
+    for (auto &p : _uploadedFiles) {
         if (p.header().dataName() == dataName) {
             return true;
         }
@@ -600,7 +600,7 @@ bool TMultipartFormData::hasEntity(const QByteArray &dataName) const
 */
 TMimeEntity TMultipartFormData::entity(const QByteArray &dataName) const
 {
-    for (auto &p : uploadedFiles) {
+    for (auto &p : _uploadedFiles) {
         if (p.header().dataName() == dataName) {
             return p;
         }
@@ -621,7 +621,7 @@ QList<TMimeEntity> TMultipartFormData::entityList(const QByteArray &dataName) co
         k += QByteArrayLiteral("[]");
     }
 
-    for (auto &p : uploadedFiles) {
+    for (auto &p : _uploadedFiles) {
         if (p.header().dataName() == k) {
             list << p;
         }

@@ -10,7 +10,7 @@ public:
     ~ViewConverter() { }
 
     int convertView(const QString &templateSystem) const;
-    void setCodec(const QString &name) { codecName = name; }
+    void setCodec(const QString &name) { _codecName = name; }
     static QString getViewClassName(const QString &filePath);
     static QString getViewClassName(const QFileInfo &fileInfo);
     static QString changeFileExtension(const QString &filePath, const QString &ext);
@@ -21,9 +21,9 @@ protected:
     bool write(const QString &filePath, const QString &data) const;
 
 private:
-    QString codecName;
-    QDir viewDir;
-    QDir outputDir;
-    bool createProFile;
+    QString _codecName;
+    QDir _viewDir;
+    QDir _outputDir;
+    bool _createProFile;
 };
 

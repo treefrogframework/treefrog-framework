@@ -18,7 +18,7 @@ public:
     QString autoValueFieldName() const;
     QPair<QString, QString> getPrimaryKeyField() const;
     QPair<QString, QMetaType::Type> getPrimaryKeyFieldType() const;
-    QString tableName() const { return tablename; }
+    QString tableName() const { return _tablename; }
     int lockRevisionIndex() const;
     bool hasLockRevisionField() const;
     static QStringList databaseDrivers();
@@ -29,7 +29,7 @@ protected:
     bool isOpen() const;
 
 private:
-    QString tablename;
-    QSqlRecord tableFields;
+    QString _tablename;
+    QSqlRecord _tableFields;
 };
 

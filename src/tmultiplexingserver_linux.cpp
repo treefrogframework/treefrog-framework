@@ -77,8 +77,8 @@ static void setNoDeleyOption(int fd)
 TMultiplexingServer::TMultiplexingServer(int listeningSocket, QObject *parent) :
     TDatabaseContextThread(parent),
     TApplicationServerBase(),
-    listenSocket(listeningSocket),
-    reloadTimer()
+    _listenSocket(listeningSocket),
+    _reloadTimer()
 {
 }
 
@@ -134,12 +134,12 @@ int TMultiplexingServer::processEvents(int maxMilliSeconds)
     while ((sock = TEpoll::instance()->next())) {
 
         int cltfd = sock->socketDescriptor();
-        if (cltfd == listenSocket && cltfd > 0) {
+        if (cltfd == _listenSocket && cltfd > 0) {
             if (_processingSocketStack.count() > 64) {  // Not accept in deep context
                 continue;
             }
 
-            TEpollSocket *acceptedSock = TEpollHttpSocket::accept(listenSocket);
+            TEpollSocket *acceptedSock = TEpollHttpSocket::accept(_listenSocket);
             if (Q_LIKELY(acceptedSock)) {
                 if (!acceptedSock->watch()) {
                     acceptedSock->dispose();
@@ -213,9 +213,9 @@ int TMultiplexingServer::processEvents(int maxMilliSeconds)
 
 void TMultiplexingServer::run()
 {
-    setNoDeleyOption(listenSocket);
+    setNoDeleyOption(_listenSocket);
 
-    TEpollSocket *epollListen = TEpollHttpSocket::create(listenSocket, QHostAddress(), false);
+    TEpollSocket *epollListen = TEpollHttpSocket::create(_listenSocket, QHostAddress(), false);
     TEpoll::instance()->addPoll(epollListen, EPOLLIN);
 
     int keepAlivetimeout = Tf::appSettings()->value(Tf::HttpKeepAliveTimeout).toInt();
@@ -236,7 +236,7 @@ void TMultiplexingServer::run()
         // Check keep-alive timeout for HTTP sockets
         if (keepAlivetimeout > 0 && idleTimer.elapsed() >= 1000) {
             for (auto *http : (const QList<TEpollHttpSocket *> &)TEpollHttpSocket::allSockets()) {
-                if (Q_UNLIKELY(http->socketDescriptor() != listenSocket && http->idleTime() >= keepAlivetimeout)) {
+                if (Q_UNLIKELY(http->socketDescriptor() != _listenSocket && http->idleTime() >= keepAlivetimeout)) {
                     tSystemDebug("KeepAlive timeout: socket:{}", http->socketDescriptor());
                     TEpoll::instance()->deletePoll(http);
                     http->dispose();
@@ -246,7 +246,7 @@ void TMultiplexingServer::run()
         }
 
         // Check stop flag
-        if (stopped.load()) {
+        if (_stopped.load()) {
             break;
         }
     }
@@ -257,7 +257,7 @@ void TMultiplexingServer::run()
 
 void TMultiplexingServer::stop()
 {
-    if (!stopped.exchange(true)) {
+    if (!_stopped.exchange(true)) {
         if (isRunning()) {
             QThread::wait(10000);
             QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);  // Deletes the closed WebSockets
@@ -270,16 +270,16 @@ void TMultiplexingServer::stop()
 void TMultiplexingServer::setAutoReloadingEnabled(bool enable)
 {
     if (enable) {
-        reloadTimer.start(500, this);
+        _reloadTimer.start(500, this);
     } else {
-        reloadTimer.stop();
+        _reloadTimer.stop();
     }
 }
 
 
 bool TMultiplexingServer::isAutoReloadingEnabled()
 {
-    return reloadTimer.isActive();
+    return _reloadTimer.isActive();
 }
 
 
@@ -307,7 +307,7 @@ TActionController *TMultiplexingServer::currentController() const
 
 void TMultiplexingServer::timerEvent(QTimerEvent *event)
 {
-    if (event->timerId() != reloadTimer.timerId()) {
+    if (event->timerId() != _reloadTimer.timerId()) {
         QThread::timerEvent(event);
     } else {
         if (newerLibraryExists()) {

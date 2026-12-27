@@ -16,9 +16,9 @@ protected:
     QStringList generateViews(const QString &dstDir) const;
 
 private:
-    QString viewName;
-    QList<QPair<QString, QMetaType::Type>> fieldList;
-    int primaryKeyIndex {0};
-    int autoValueIndex {0};
+    QString _viewName;
+    QList<QPair<QString, QMetaType::Type>> _fieldList;
+    int _primaryKeyIndex {0};
+    int _autoValueIndex {0};
 };
 

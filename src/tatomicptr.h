@@ -33,7 +33,7 @@ public:
 
 private:
     T *raw() const;
-    std::atomic<quintptr> atomicPtr {0};
+    std::atomic<quintptr> _atomicPtr {0};
 
     static constexpr quintptr MASK = 0x3;
     T_DISABLE_MOVE(TAtomicPtr)
@@ -42,13 +42,13 @@ private:
 
 template <class T>
 inline TAtomicPtr<T>::TAtomicPtr(T *value) :
-    atomicPtr((quintptr)value)
+    _atomicPtr((quintptr)value)
 {}
 
 
 template <class T>
 inline TAtomicPtr<T>::TAtomicPtr(const TAtomicPtr<T> &other) :
-    atomicPtr(other.atomicPtr.load())
+    _atomicPtr(other._atomicPtr.load())
 {}
 
 
@@ -62,7 +62,7 @@ inline TAtomicPtr<T>::operator T *() const
 template <class T>
 inline T *TAtomicPtr<T>::load(bool *mark) const
 {
-    quintptr ptr = atomicPtr.load(std::memory_order_acquire);
+    quintptr ptr = _atomicPtr.load(std::memory_order_acquire);
     if (mark) {
         *mark = ptr & 0x1;
     }
@@ -73,21 +73,21 @@ inline T *TAtomicPtr<T>::load(bool *mark) const
 template <class T>
 inline T *TAtomicPtr<T>::raw() const
 {
-    return (T *)atomicPtr.load(std::memory_order_acquire);
+    return (T *)_atomicPtr.load(std::memory_order_acquire);
 }
 
 
 template <class T>
 inline void TAtomicPtr<T>::store(T *value)
 {
-    atomicPtr.store((quintptr)value, std::memory_order_release);
+    _atomicPtr.store((quintptr)value, std::memory_order_release);
 }
 
 
 template <class T>
 inline T *TAtomicPtr<T>::exchange(T *value)
 {
-    quintptr ptr = atomicPtr.exchange((quintptr)value);
+    quintptr ptr = _atomicPtr.exchange((quintptr)value);
     return (T *)(ptr & ~MASK);
 }
 
@@ -95,14 +95,14 @@ inline T *TAtomicPtr<T>::exchange(T *value)
 template <class T>
 inline bool TAtomicPtr<T>::compareExchange(T *&expected, T *newValue)
 {
-    return atomicPtr.compare_exchange_weak((quintptr &)expected, (quintptr)newValue);
+    return _atomicPtr.compare_exchange_weak((quintptr &)expected, (quintptr)newValue);
 }
 
 
 template <class T>
 inline bool TAtomicPtr<T>::compareExchangeStrong(T *&expected, T *newValue)
 {
-    return atomicPtr.compare_exchange_strong((quintptr &)expected, (quintptr)newValue);
+    return _atomicPtr.compare_exchange_strong((quintptr &)expected, (quintptr)newValue);
 }
 
 

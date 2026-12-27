@@ -24,8 +24,8 @@ protected slots:
     void handleDisconnect();
 
 private:
-    QLocalServer *localServer;
-    QSet<QLocalSocket *> socketSet;
+    QLocalServer *_localServer;
+    QSet<QLocalSocket *> _socketSet;
 
     SystemBusDaemon();
 

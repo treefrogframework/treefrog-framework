@@ -9,7 +9,7 @@ class ProcessInfo {
 public:
     ProcessInfo(int64_t pid);
 
-    int64_t pid() const { return processId; }
+    int64_t pid() const { return _processId; }
     int64_t ppid() const;
     QString processName() const;
     bool exists() const;
@@ -26,7 +26,7 @@ public:
     static QList<int64_t> allConcurrentPids();
 
 private:
-    int64_t processId;
+    int64_t _processId;
 };
 
 }

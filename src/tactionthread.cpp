@@ -62,7 +62,7 @@ TActionThread::TActionThread(int socket, int maxThreads) :
     TActionContext(),
     _maxThreads(maxThreads)
 {
-    TActionContext::socketDesc = socket;
+    TActionContext::_socketDesc = socket;
     _readBuffer.reserve(RECV_BUF_SIZE);
 }
 
@@ -73,19 +73,19 @@ TActionThread::~TActionThread()
         _httpSocket->deleteLater();
     }
 
-    if (TActionContext::socketDesc > 0) {
-        tf_close_socket(TActionContext::socketDesc);
+    if (TActionContext::_socketDesc > 0) {
+        tf_close_socket(TActionContext::_socketDesc);
     }
 }
 
 
 void TActionThread::setSocketDescriptor(qintptr socket)
 {
-    if (TActionContext::socketDesc > 0) {
-        tSystemWarn("Socket still open : {}   [{}:{}]", TActionContext::socketDesc, __FILE__, __LINE__);
-        tf_close_socket(TActionContext::socketDesc);
+    if (TActionContext::_socketDesc > 0) {
+        tSystemWarn("Socket still open : {}   [{}:{}]", TActionContext::_socketDesc, __FILE__, __LINE__);
+        tf_close_socket(TActionContext::_socketDesc);
     }
-    TActionContext::socketDesc = socket;
+    TActionContext::_socketDesc = socket;
 }
 
 
@@ -103,10 +103,10 @@ void TActionThread::run()
     Counter counter(threadCounter);
     QEventLoop eventLoop;
     _httpSocket = new THttpSocket(_readBuffer, this);
-    if (TActionContext::socketDesc > 0) {
-        _httpSocket->setSocketDescriptor(TActionContext::socketDesc, QAbstractSocket::ConnectedState);
+    if (TActionContext::_socketDesc > 0) {
+        _httpSocket->setSocketDescriptor(TActionContext::_socketDesc, QAbstractSocket::ConnectedState);
     }
-    TActionContext::socketDesc = 0;
+    TActionContext::_socketDesc = 0;
     TDatabaseContext::setCurrentDatabaseContext(this);
 
     try {
@@ -172,7 +172,7 @@ socket_cleanup:
     }
 
 socket_error:
-    TActionContext::socketDesc = 0;
+    TActionContext::_socketDesc = 0;
     TActionContext::release();
     TDatabaseContext::setCurrentDatabaseContext(nullptr);
     _httpSocket->deleteLater();
@@ -212,7 +212,7 @@ THttpRequest TActionThread::readRequest(THttpSocket *socket)
 
 int64_t TActionThread::writeResponse(THttpResponseHeader &header, QIODevice *body)
 {
-    if (immediateResponse) {
+    if (_immediateResponse) {
         _keepAlive = false;  // Closed after the response
     }
 

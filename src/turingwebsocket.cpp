@@ -41,7 +41,7 @@ public:
     {
         TUringServer::instance()->_webSockets.erase(_socket);
         tf_close(_socket->_sd);
-        _socket->closing = true;
+        _socket->_closing = true;
         _socket->deleteLater();  // Belongs to the main thread
     }
 
@@ -171,7 +171,7 @@ TUringTask TUringWebSocket::start(int socketDescriptor, THttpRequestHeader heade
                 }
             }
 
-            if (socket->closing.load()) {
+            if (socket->_closing.load()) {
                 // Received a close frame. Does nothing here if the endpoint has already replied.
                 socket->sendClose(Tf::GoingAway);
                 break;
@@ -198,7 +198,7 @@ TUringTask TUringWebSocket::start(int socketDescriptor, THttpRequestHeader heade
     }
 
     try {
-        if (socket->_opened && !socket->closing.load()) {
+        if (socket->_opened && !socket->_closing.load()) {
             TThreadPoolAwaiter closing([socket] { socket->executeClosing(); });
             co_await closing;
         }
@@ -244,7 +244,7 @@ TUringTask TUringWebSocket::startWriting()
             break;
         }
 
-        if (closeSent.load()) {
+        if (_closeSent.load()) {
             startCloseTimer();
         }
     }
@@ -264,7 +264,7 @@ TUringTask TUringWebSocket::startWriting()
 
 void TUringWebSocket::timerEvent(QTimerEvent *event)
 {
-    if (keepAliveTimer && event->timerId() == keepAliveTimer->timerId()) {
+    if (_keepAliveTimer && event->timerId() == _keepAliveTimer->timerId()) {
         sendPing();
     } else {
         QObject::timerEvent(event);
@@ -429,15 +429,15 @@ private:
 //
 bool TUringWebSocket::executeOpening()
 {
-    if (!searchEndpoint(reqHeader)) {
+    if (!searchEndpoint(_reqHeader)) {
         return false;
     }
 
-    TWebSocketWorker worker(TWebSocketWorker::RunMode::Opening, this, reqHeader.path());
+    TWebSocketWorker worker(TWebSocketWorker::RunMode::Opening, this, _reqHeader.path());
     DatabaseContextSetter setter(&worker);
 
     TSession session;
-    const QByteArray sessionId = reqHeader.cookie(TSession::sessionName());
+    const QByteArray sessionId = _reqHeader.cookie(TSession::sessionName());
     if (!sessionId.isEmpty()) {
         session = TSessionManager::instance().findSession(sessionId);
     }
@@ -452,7 +452,7 @@ bool TUringWebSocket::executeOpening()
 
 void TUringWebSocket::executeReceiving(const QList<QPair<int, QByteArray>> &messages)
 {
-    TWebSocketWorker worker(TWebSocketWorker::RunMode::Receiving, this, reqHeader.path());
+    TWebSocketWorker worker(TWebSocketWorker::RunMode::Receiving, this, _reqHeader.path());
     DatabaseContextSetter setter(&worker);
     worker.setPayloads(messages);
     worker.run();  // In the current thread
@@ -461,7 +461,7 @@ void TUringWebSocket::executeReceiving(const QList<QPair<int, QByteArray>> &mess
 
 void TUringWebSocket::executeClosing()
 {
-    TWebSocketWorker worker(TWebSocketWorker::RunMode::Closing, this, reqHeader.path());
+    TWebSocketWorker worker(TWebSocketWorker::RunMode::Closing, this, _reqHeader.path());
     DatabaseContextSetter setter(&worker);
     worker.run();  // In the current thread
 }
