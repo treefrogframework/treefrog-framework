@@ -61,7 +61,13 @@ Start the AP server and then the Web server, then try to visit it from the brows
 
 ## Getting the IP address of the client
 
-Behind a reverse proxy, the peer of the connection is the proxy. The IP address of the original client is obtained from the HTTP header that the proxy adds. Set the name of the header and the IP addresses of the proxies in the application.ini file.
+Behind a reverse proxy, the peer of the connection is the proxy. The information about the original client is obtained from the HTTP header that the proxy adds. For example, it's useful for the following:
+
+- IP address of the client: limiting failed logins, restricting access to administration pages, and recording operations
+- Scheme, such as `https`: redirecting from HTTP to HTTPS
+- Host name: creating absolute URLs for emails
+
+Set the name of the header and the IP addresses of the proxies in the application.ini file.
 
 ```
  ForwardedHeader=X-Forwarded-For
@@ -89,4 +95,6 @@ QByteArray scheme = httpRequest().originatingScheme();  // such as "https"
 QByteArray host = httpRequest().originatingHost();
 ```
 
-`originatingScheme()` returns the `proto` value of the `Forwarded` header, or an empty value if there is none. `originatingHost()` returns the `host` value, or the value of the Host header if there is none. `X-Forwarded-Proto` and `X-Forwarded-Host` aren't supported.
+`originatingScheme()` returns the `proto` value of the `Forwarded` header, or an empty value if there is none. `originatingHost()` returns the `host` value, or the value of the Host header if there is none. `X-Forwarded-Proto` and `X-Forwarded-Host` aren't supported, so the scheme is available only if `ForwardedHeader=Forwarded` is set.
+
+- The host name is a value that the client can specify freely. Before using it, for example to create a URL, make sure that it's one of the host names you allow.
