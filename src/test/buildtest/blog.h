@@ -1,5 +1,4 @@
-#ifndef BLOG_H
-#define BLOG_H
+#pragma once
 
 #include <QStringList>
 #include <QDateTime>
@@ -51,5 +50,3 @@ private:
 
 Q_DECLARE_METATYPE(Blog)
 Q_DECLARE_METATYPE(QList<Blog>)
-
-#endif // BLOG_H

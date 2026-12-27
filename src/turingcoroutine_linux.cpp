@@ -75,7 +75,7 @@ TUringCoroutine::~TUringCoroutine()
 {
     TUringServer::instance()->_coroutines.erase(this);
     if (_sd > 0) {
-        tf_close(_sd);
+        tf_close_socket(_sd);
     }
 }
 
@@ -349,7 +349,7 @@ TUringTask TUringCoroutine::start(int socketDescriptor)
                     break;
                 }
 
-                ScopeExitFunction fd_closing([fd]{ tf_close(fd); });
+                ScopeExitFunction fd_closing([fd]{ ::close(fd); });
 
                 struct stat st{};
                 if (fstat(fd, &st) != 0) {

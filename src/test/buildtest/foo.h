@@ -1,5 +1,4 @@
-#ifndef FOO_H
-#define FOO_H
+#pragma once
 
 #include <QStringList>
 #include <QDateTime>
@@ -55,5 +54,3 @@ private:
 
 Q_DECLARE_METATYPE(Foo)
 Q_DECLARE_METATYPE(QList<Foo>)
-
-#endif // FOO_H

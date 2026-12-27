@@ -13,6 +13,7 @@
 #include <TAppSettings>
 #include <TLog>
 #include <TLogger>
+#include <TWebApplication>
 
 /*!
   \class TDebug

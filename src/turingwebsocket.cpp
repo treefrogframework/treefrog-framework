@@ -40,7 +40,7 @@ public:
     ~Holder()
     {
         TUringServer::instance()->_webSockets.erase(_socket);
-        tf_close(_socket->_sd);
+        tf_close_socket(_socket->_sd);
         _socket->_closing = true;
         _socket->deleteLater();  // Belongs to the main thread
     }

@@ -1,29 +1,28 @@
 #pragma once
-#include <TWebApplication>
-#include <TAbstractController>
-#include <TAbstractActionContext>
-#include <TAtomic>
-#include <TAccessLog>
 #include <QtGlobal>
 #include <cerrno>
+#include <concepts>
 #include <cstdio>
 #include <cstring>
+#include <type_traits>
 
-#define TF_EINTR_LOOP(func) {            \
-    int ret;                             \
-    do {                                 \
-        errno = 0;                       \
-        ret = (func);                    \
-    } while (ret < 0 && errno == EINTR); \
-    return ret; }
 
-#define TF_EAGAIN_LOOP(func) {                                \
-    int ret;                                                  \
-    do {                                                      \
-        errno = 0;                                            \
-        ret = (func);                                         \
-    } while (ret < 0 && (errno == EINTR || errno == EAGAIN)); \
-    return ret; }
+namespace Tf {
+
+// Calls the func again while it fails with one of the Errors
+template <int... Errors, std::invocable Func>
+    requires std::signed_integral<std::invoke_result_t<Func>>
+inline auto retryOn(Func &&func)
+{
+    std::invoke_result_t<Func> ret;
+    do {
+        errno = 0;
+        ret = func();
+    } while (ret < 0 && ((errno == Errors) || ...));
+    return ret;
+}
+
+}  // namespace Tf
 
 
 #ifdef Q_OS_UNIX

@@ -120,7 +120,7 @@ void ServerManager::stop()
     _managerState = Stopping;
 
     if (_listeningSocket > 0) {
-        tf_close(_listeningSocket);
+        tf_close_socket(_listeningSocket);
     }
     _listeningSocket = 0;
 
