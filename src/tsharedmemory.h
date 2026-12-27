@@ -54,6 +54,8 @@ private:
     size_t _size {0};
     void *_ptr {nullptr};
     int _fd {0};
+#else
+    bool _locked {false};
 #endif
     bool _ownerDied {false};
 

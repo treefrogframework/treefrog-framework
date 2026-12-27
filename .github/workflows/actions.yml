@@ -45,7 +45,7 @@ jobs:
     - name: Install MongoDB
       run: |
         sudo curl -fsSL https://pgp.mongodb.com/server-9.asc -o /etc/apt/keyrings/mongodb.asc
-        echo "deb [signed-by=/etc/apt/keyrings/mongodb.asc] https://repo.mongodb.org/apt/ubuntu resolute/mongodb-org/9.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb.list
+        echo "deb [signed-by=/etc/apt/keyrings/mongodb.asc] https://repo.mongodb.org/apt/ubuntu $(lsb_release -cs)/mongodb-org/9.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb.list
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends mongodb-org-server
         sudo systemctl start mongod
@@ -102,7 +102,7 @@ jobs:
     - name: Install MongoDB
       run: |
         sudo curl -fsSL https://pgp.mongodb.com/server-9.asc -o /etc/apt/keyrings/mongodb.asc
-        echo "deb [signed-by=/etc/apt/keyrings/mongodb.asc] https://repo.mongodb.org/apt/ubuntu resolute/mongodb-org/9.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb.list
+        echo "deb [signed-by=/etc/apt/keyrings/mongodb.asc] https://repo.mongodb.org/apt/ubuntu $(lsb_release -cs)/mongodb-org/9.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb.list
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends mongodb-org-server
         sudo systemctl start mongod
@@ -159,7 +159,7 @@ jobs:
     - name: Install MongoDB
       run: |
         sudo curl -fsSL https://pgp.mongodb.com/server-9.asc -o /etc/apt/keyrings/mongodb.asc
-        echo "deb [signed-by=/etc/apt/keyrings/mongodb.asc] https://repo.mongodb.org/apt/ubuntu resolute/mongodb-org/9.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb.list
+        echo "deb [signed-by=/etc/apt/keyrings/mongodb.asc] https://repo.mongodb.org/apt/ubuntu $(lsb_release -cs)/mongodb-org/9.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb.list
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends mongodb-org-server
         sudo systemctl start mongod
