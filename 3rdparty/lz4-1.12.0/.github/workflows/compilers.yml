@@ -1,0 +1,142 @@
+# Compiler compatibility testing across multiple C compilers
+name: Compiler Tests
+on:
+  push:
+    branches: ['dev', 'release', 'ci/**']   # ci/** : CI without a pull request ; other branches : through pull_request only (not twice)
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+
+jobs:
+  compiler-matrix:
+    name: ${{ matrix.cc }} on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # System default compilers
+          - { pkgs: '', cc: cc, cxx: c++, x86: true, cxxtest: true, freestanding: true, os: ubuntu-latest }
+          - { pkgs: '', cc: gcc, cxx: g++, x86: true, cxxtest: true, freestanding: true, os: ubuntu-latest }
+          
+          # GCC versions - latest stable and LTS
+          - { pkgs: 'gcc-14 g++-14 lib32gcc-14-dev', cc: gcc-14, cxx: g++-14, x86: true, cxxtest: true, freestanding: true, os: ubuntu-24.04 }
+          - { pkgs: 'gcc-11 g++-11 lib32gcc-11-dev', cc: gcc-11, cxx: g++-11, x86: true, cxxtest: true, freestanding: true, os: ubuntu-22.04 }
+          
+          # Clang versions - system default, latest stable, and older stable
+          - { pkgs: 'lib32gcc-12-dev', cc: clang, cxx: clang++, x86: true, cxxtest: true, freestanding: false, os: ubuntu-latest }
+          - { pkgs: 'clang-18 lib32gcc-12-dev', cc: clang-18, cxx: clang++-18, x86: true, cxxtest: true, freestanding: false, os: ubuntu-24.04 }
+          - { pkgs: 'clang-14 lib32gcc-12-dev', cc: clang-14, cxx: clang++-14, x86: true, cxxtest: true, freestanding: false, os: ubuntu-22.04 }
+
+    runs-on: ${{ matrix.os }}
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+      FIXME__LZ4_CI_IGNORE: ' echo Error. But we ignore it for now.'
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install gcc-multilib
+        if [ "${{ matrix.pkgs }}" != "" ]; then
+          sudo apt-get install ${{ matrix.pkgs }}
+        fi
+
+    - name: Display environment info
+      run: |
+        echo "=== Compiler Information ==="
+        type $CC && which $CC && $CC --version
+        echo "=== C++ Compiler Information ==="
+        type $CXX && which $CXX && $CXX --version
+
+    - name: Basic build test
+      run: make -j V=1
+
+    - name: Installation test
+      run: make -C tests test-install V=1
+
+    - name: Library build options test
+      run: make -C tests test-build-options V=1
+
+    - name: Build all with strict flags
+      run: |
+        make clean
+        CFLAGS="-Werror -O0" make -j all V=1
+
+    - name: C90 standard compliance test
+      run: |
+        make clean
+        make -j c_standards_c90 V=1
+
+    - name: C11 standard compliance test
+      run: |
+        make clean
+        make -j c_standards_c11 V=1
+
+    - name: C library for C++ program test
+      if: ${{ matrix.cxxtest }}
+      run: |
+        make clean
+        make -j ctocxxtest V=1
+
+    - name: C++ compilation test
+      if: ${{ matrix.cxxtest }}
+      run: |
+        make clean
+        make -j cxxtest V=1
+
+    - name: C++ modules test
+      if: ${{ startsWith(matrix.cc, 'clang') }}
+      run: make -C tests test-cxx-modules V=1
+
+    - name: Freestanding environment test
+      if: ${{ matrix.freestanding }}
+      run: |
+        make clean
+        make test-freestanding V=1
+
+    - name: Freestanding test with 32-bit target on 64-bit host
+      # freestanding test must be selected from the compiler's target, not the host (#1464)
+      if: ${{ matrix.x86 }}
+      run: |
+        make clean
+        make test-freestanding V=1 CC="$CC -m32"
+
+    - name: No allocation by the library (LZ4_STATIC_LINKING_ONLY_DISABLE_MEMORY_ALLOCATION)
+      run: make -C tests test-disable-memory-allocation V=1
+
+    - name: No LZ4_decompress_fast*() in the library (LZ4_STATIC_LINKING_ONLY_DISABLE_DECOMPRESS_FAST)
+      run: make -C tests test-disable-decompress-fast V=1
+
+    - name: Freestanding frame decoder test (imported as by the Linux kernel)
+      run: make -C tests test-freestanding-frame V=1
+
+    - name: Freestanding frame decoder test, 32-bit
+      if: ${{ matrix.x86 }}
+      run: |
+        make -C tests clean
+        make -C tests test-freestanding-frame V=1 CC="$CC -m32"
+
+    - name: Fortified build test
+      run: |
+        make clean
+        CFLAGS='-fPIC' LDFLAGS='-pie -fPIE -D_FORTIFY_SOURCE=2' make -j -C programs default V=1
+
+    - name: Core functionality test
+      run: |
+        make clean
+        CPPFLAGS=-DLZ4IO_NO_TSAN_ONLY make -j V=1 -C tests test-lz4
+
+    - name: 32-bit compatibility test
+      if: ${{ matrix.x86 }}
+      run: |
+        make clean
+        CFLAGS='-Werror -O1' make -j -C tests test-lz4c32 V=1
