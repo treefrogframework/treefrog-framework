@@ -6,6 +6,9 @@
 #ifdef Q_OS_LINUX
 #include <pthread.h>
 #endif
+#ifdef Q_OS_DARWIN
+#include <atomic>
+#endif
 
 
 class T_CORE_EXPORT TSharedMemory
@@ -37,7 +40,9 @@ private:
 #ifdef Q_OS_LINUX
         pthread_mutex_t mutex;
 #endif
-        uint lockcounter {0};
+#ifdef Q_OS_DARWIN
+        std::atomic<uint64_t> owner {0};  // thread holding the lock, 0 if unlocked
+#endif
     };
 
     bool initLock(header_t *header) const;
