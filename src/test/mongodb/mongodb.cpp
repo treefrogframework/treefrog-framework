@@ -492,7 +492,7 @@ void TestMongodb::findAll()
     QVERIFY(query.find());
     QVERIFY(query.next());
     QVERIFY(query.find({{"n", 2}}));
-    QCOMPARE(values(query, "n"), QVariantList({2}));
+    QCOMPARE(values(query, "n"), QVariantList{2});
 }
 
 
@@ -504,7 +504,7 @@ void TestMongodb::findOperators_data()
     auto op = [](const QString &name, const QVariant &value) {
         return QVariantMap({{"n", QVariantMap({{name, value}})}});
     };
-    QTest::newRow("equal") << QVariantMap({{"n", 3}}) << QVariantList({3});
+    QTest::newRow("equal") << QVariantMap({{"n", 3}}) << QVariantList{3};
     QTest::newRow("$ne") << op("$ne", 3) << QVariantList({0, 1, 2, 4, 5});
     QTest::newRow("$lt") << op("$lt", 2) << QVariantList({0, 1});
     QTest::newRow("$gte") << op("$gte", 4) << QVariantList({4, 5});
@@ -627,7 +627,7 @@ void TestMongodb::findLimitOffset_data()
     QTest::newRow("limit") << 2 << 0 << QVariantList({0, 1});
     QTest::newRow("offset") << 0 << 3 << QVariantList({3, 4});
     QTest::newRow("both") << 2 << 1 << QVariantList({1, 2});
-    QTest::newRow("beyond the end") << 10 << 4 << QVariantList({4});
+    QTest::newRow("beyond the end") << 10 << 4 << QVariantList{4};
     QTest::newRow("no document") << 10 << 5 << QVariantList();
     QTest::newRow("negative") << -1 << -1 << QVariantList({0, 1, 2, 3, 4});  // ignored
 }
