@@ -465,6 +465,8 @@ windows {
   INCLUDEPATH += ../3rdparty/mongo-driver/src/libmongoc/src ../3rdparty/mongo-driver/src/libbson/src
   LIBS += ../3rdparty/mongo-driver/src/libmongoc/Release/mongoc2.lib ../3rdparty/mongo-driver/src/libbson/Release/bson2.lib
   LIBS += -lws2_32 -lpsapi -lAdvapi32
+  # TLS (Secure Channel)
+  LIBS += -lsecur32 -lcrypt32 -lbcrypt -lncrypt
 }
 
 unix {
@@ -479,6 +481,12 @@ unix {
       # Static link
       INCLUDEPATH += ../3rdparty/mongo-driver/src/libmongoc/src ../3rdparty/mongo-driver/src/libbson/src
       LIBS += ../3rdparty/mongo-driver/src/libmongoc/libmongoc2.a ../3rdparty/mongo-driver/src/libbson/libbson2.a
+      # TLS, must be after the static libraries. See ENABLE_SSL in the configure script
+      macx {
+        LIBS += -framework CoreFoundation -framework Security
+      } else {
+        LIBS += -lssl -lcrypto
+      }
     } else {
       # Shared link
       LIBS += $$system("pkg-config --libs mongoc2 2>/dev/null")
