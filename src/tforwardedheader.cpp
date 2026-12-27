@@ -200,16 +200,16 @@ TForwardedHeader::TForwardedHeader(Type type, const THttpRequestHeader &header)
 {
     switch (type) {
     case Type::Forwarded:
-        for (auto &value : header.rawHeaders(QByteArrayLiteral("Forwarded"))) {
+        for (const auto &value : header.rawHeaders(QByteArrayLiteral("Forwarded"))) {
             if (!parseForwarded(value, _elements)) {
-                tSystemWarn("Invalid Forwarded header: {}", value.data());
+                tSystemWarn("Invalid Forwarded header: {}", value.constData());
                 _elements = {Element()};
             }
         }
         break;
 
     case Type::XForwardedFor:
-        for (auto &value : header.rawHeaders(QByteArrayLiteral("X-Forwarded-For"))) {
+        for (const auto &value : header.rawHeaders(QByteArrayLiteral("X-Forwarded-For"))) {
             parseXForwardedFor(value, _elements);
         }
         break;
