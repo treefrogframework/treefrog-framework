@@ -101,7 +101,7 @@ protected:
     void setAutoRemove(const QString &filePath);
     bool validateAccess(const TAbstractUser *user);
     // For WebSocket
-    void closeWebSokcet(int socket, int closeCode = Tf::NormalClosure);
+    void closeWebSocket(int socket, int closeCode = Tf::NormalClosure);
     void publish(const QString &topic, const QString &text);
     void publish(const QString &topic, const QByteArray &binary);
     void flushResponse();

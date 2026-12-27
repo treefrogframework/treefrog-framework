@@ -5,14 +5,6 @@
 #include <TSqlQuery>
 #include <TSystemGlobal>
 
-/*!
-  \class TSqlQueryORMapper
-  \brief The TSqlQueryORMapper class is a template class that provides
-  concise functionality to object-relational mapping by executing SQL
-  statements. It can be used to retrieve TSqlObject objects with SQL query
-  from a table.
-  \sa TSqlQuery, TSqlObject
-*/
 
 template <class T>
 class TSqlQueryORMapper : public TSqlQuery {
@@ -35,12 +27,20 @@ public:
     QString fieldName(int index) const;
 
     class ConstIterator;
+    /*!
+      Returns an iterator to the first object of the result.
+    */
     inline ConstIterator begin() { return ConstIterator(this, 0); }
+    /*!
+      Returns an iterator to the end of the result. This requires that size() is
+      supported by the database.
+    */
     inline ConstIterator end() { return ConstIterator(this, size()); }
 
     /*!
-      Const iterator
-     */
+      The ConstIterator class is a const iterator for the objects of the result. It
+      is used by the range-based for loop.
+    */
     class ConstIterator {
     public:
         TSqlQueryORMapper<T> *m {nullptr};
@@ -78,6 +78,9 @@ public:
 };
 
 
+/*!
+  Constructs a mapper for the database \a databaseId.
+*/
 template <class T>
 inline TSqlQueryORMapper<T>::TSqlQueryORMapper(int databaseId) :
     TSqlQuery(databaseId)
@@ -85,6 +88,11 @@ inline TSqlQueryORMapper<T>::TSqlQueryORMapper(int databaseId) :
 }
 
 
+/*!
+  Prepares the SQL statement \a query, which retrieves the columns of the class
+  \a T, and returns a reference to this object.
+  \sa TSqlQuery::prepare()
+*/
 template <class T>
 inline TSqlQueryORMapper<T> &TSqlQueryORMapper<T>::prepare(const QString &query)
 {
@@ -93,6 +101,10 @@ inline TSqlQueryORMapper<T> &TSqlQueryORMapper<T>::prepare(const QString &query)
 }
 
 
+/*!
+  Loads a SQL statement from the file \a filename and prepares it.
+  \sa TSqlQuery::load()
+*/
 template <class T>
 inline bool TSqlQueryORMapper<T>::load(const QString &filename)
 {
@@ -100,6 +112,11 @@ inline bool TSqlQueryORMapper<T>::load(const QString &filename)
 }
 
 
+/*!
+  Binds the value \a val to the \a placeholder and returns a reference to this
+  object.
+  \sa TSqlQuery::bind()
+*/
 template <class T>
 inline TSqlQueryORMapper<T> &TSqlQueryORMapper<T>::bind(const QString &placeholder, const QVariant &val)
 {
@@ -108,6 +125,11 @@ inline TSqlQueryORMapper<T> &TSqlQueryORMapper<T>::bind(const QString &placehold
 }
 
 
+/*!
+  Binds the value \a val to the placeholder at the position \a pos and returns a
+  reference to this object.
+  \sa TSqlQuery::bind()
+*/
 template <class T>
 inline TSqlQueryORMapper<T> &TSqlQueryORMapper<T>::bind(int pos, const QVariant &val)
 {
@@ -116,6 +138,11 @@ inline TSqlQueryORMapper<T> &TSqlQueryORMapper<T>::bind(int pos, const QVariant 
 }
 
 
+/*!
+  Binds the value \a val to the next placeholder and returns a reference to this
+  object.
+  \sa TSqlQuery::addBind()
+*/
 template <class T>
 inline TSqlQueryORMapper<T> &TSqlQueryORMapper<T>::addBind(const QVariant &val)
 {
@@ -124,6 +151,10 @@ inline TSqlQueryORMapper<T> &TSqlQueryORMapper<T>::addBind(const QVariant &val)
 }
 
 
+/*!
+  Executes the SQL statement \a query. Returns true if successful; otherwise
+  returns false.
+*/
 template <class T>
 inline bool TSqlQueryORMapper<T>::exec(const QString &query)
 {
@@ -131,6 +162,10 @@ inline bool TSqlQueryORMapper<T>::exec(const QString &query)
 }
 
 
+/*!
+  Executes the prepared SQL statement. Returns true if successful; otherwise
+  returns false.
+*/
 template <class T>
 inline bool TSqlQueryORMapper<T>::exec()
 {
@@ -138,6 +173,10 @@ inline bool TSqlQueryORMapper<T>::exec()
 }
 
 
+/*!
+  Executes the SQL statement \a query and returns the first object. If there is no
+  row or an error occurs, a null object is returned.
+*/
 template <class T>
 inline T TSqlQueryORMapper<T>::execFirst(const QString &query)
 {
@@ -145,6 +184,10 @@ inline T TSqlQueryORMapper<T>::execFirst(const QString &query)
 }
 
 
+/*!
+  Executes the prepared SQL statement and returns the first object. If there is no
+  row or an error occurs, a null object is returned.
+*/
 template <class T>
 inline T TSqlQueryORMapper<T>::execFirst()
 {
@@ -152,6 +195,10 @@ inline T TSqlQueryORMapper<T>::execFirst()
 }
 
 
+/*!
+  Returns the number of the rows affected by the statement.
+  \sa TSqlQuery::numRowsAffected()
+*/
 template <class T>
 inline int TSqlQueryORMapper<T>::numRowsAffected() const
 {
@@ -159,6 +206,10 @@ inline int TSqlQueryORMapper<T>::numRowsAffected() const
 }
 
 
+/*!
+  Returns the number of the rows of the result, or -1 if it can't be determined.
+  \sa TSqlQuery::size()
+*/
 template <class T>
 inline int TSqlQueryORMapper<T>::size() const
 {
@@ -166,6 +217,10 @@ inline int TSqlQueryORMapper<T>::size() const
 }
 
 
+/*!
+  Advances to the next record of the result. Returns true if there is one;
+  otherwise returns false.
+*/
 template <class T>
 inline bool TSqlQueryORMapper<T>::next()
 {
@@ -173,6 +228,9 @@ inline bool TSqlQueryORMapper<T>::next()
 }
 
 
+/*!
+  Returns the object of the current record.
+*/
 template <class T>
 inline T TSqlQueryORMapper<T>::value() const
 {
@@ -183,6 +241,10 @@ inline T TSqlQueryORMapper<T>::value() const
 }
 
 
+/*!
+  Returns the name of the column at the property \a index of the class \a T. If
+  there is no such property, an empty string is returned.
+*/
 template <class T>
 inline QString TSqlQueryORMapper<T>::fieldName(int index) const
 {

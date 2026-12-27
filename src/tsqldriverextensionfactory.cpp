@@ -13,6 +13,7 @@
 #include <QSqlField>
 #include <QSqlRecord>
 #include <QMap>
+#include <atomic>
 
 
 namespace {
@@ -82,13 +83,13 @@ public:
     QString upsertStatement(const QString &tableName, const QSqlRecord &recordToInsert, const QSqlRecord &recordToUpdate,
         const QString &pkField, const QString &lockRevisionField) const override;
     bool isPreparedStatementSupported() const override { return true; }
-    QString prepareStatement(const QString &) const override;
-    QString executeStatement(const QVariantList &) const override;
+    QString prepareStatement(const QString &query, QString &statementName) const override;
+    void discardStatement(const QString &) const override;
+    QString executeStatement(const QString &statementName, const QVariantList &values) const override;
 
 private:
     const QSqlDriver *_driver {nullptr};
     mutable QMap<QString, QString> _preparedQueryMap;  // <prepared-query, name>
-    mutable QString _name;  // name to execute
 };
 
 
@@ -122,23 +123,23 @@ QString TMySQLDriverExtension::upsertStatement(const QString &tableName, const Q
     return statement;
 }
 
-QString TMySQLDriverExtension::prepareStatement(const QString &query) const
+QString TMySQLDriverExtension::prepareStatement(const QString &query, QString &statementName) const
 {
     const QString PREFIX = "ps";
-    static uint32_t seq = 1;
+    static std::atomic<uint32_t> seq {1};  // The name is unique among the connections
 
-    _name = _preparedQueryMap.value(query);
-    if (!_name.isEmpty()) {
+    statementName = _preparedQueryMap.value(query);
+    if (!statementName.isEmpty()) {
         return QString();
     }
 
-    _name = PREFIX + QString::number(seq++);
-    _preparedQueryMap.insert(query, _name);
+    statementName = PREFIX + QString::number(seq++);
+    _preparedQueryMap.insert(query, statementName);
 
     QString statement;
     statement.reserve(query.length() + 32);
     statement += QLatin1String("PREPARE ");
-    statement += _name;
+    statement += statementName;
     statement += QLatin1String(" FROM \"");
     statement += query;
     statement += QChar('"');
@@ -146,9 +147,15 @@ QString TMySQLDriverExtension::prepareStatement(const QString &query) const
 }
 
 
-QString TMySQLDriverExtension::executeStatement(const QVariantList &values) const
+void TMySQLDriverExtension::discardStatement(const QString &query) const
 {
-    if (_name.isEmpty()) {
+    _preparedQueryMap.remove(query);
+}
+
+
+QString TMySQLDriverExtension::executeStatement(const QString &statementName, const QVariantList &values) const
+{
+    if (statementName.isEmpty()) {
         return QString();
     }
 
@@ -160,9 +167,9 @@ QString TMySQLDriverExtension::executeStatement(const QVariantList &values) cons
     vals.chop(1);
 
     QString statement;
-    statement.reserve(_name.length() + vals.length() + 20);
+    statement.reserve(statementName.length() + vals.length() + 20);
     statement += QLatin1String("EXECUTE ");
-    statement += _name;
+    statement += statementName;
     if (!vals.isEmpty()) {
         statement += QLatin1String(" USING ");
         statement += vals;
@@ -180,13 +187,13 @@ public:
     QString upsertStatement(const QString &tableName, const QSqlRecord &recordToInsert, const QSqlRecord &recordToUpdate,
         const QString &pkField, const QString &lockRevisionField) const override;
     bool isPreparedStatementSupported() const override { return true; }
-    QString prepareStatement(const QString &) const override;
-    QString executeStatement(const QVariantList &) const override;
+    QString prepareStatement(const QString &query, QString &statementName) const override;
+    void discardStatement(const QString &) const override;
+    QString executeStatement(const QString &statementName, const QVariantList &values) const override;
 
 private:
     const QSqlDriver *_driver {nullptr};
     mutable QMap<QString, QString> _preparedQueryMap;  // <prepared-query, name>
-    mutable QString _name;  // name to execute
 };
 
 
@@ -223,18 +230,18 @@ QString TPostgreSQLDriverExtension::upsertStatement(const QString &tableName, co
 }
 
 
-QString TPostgreSQLDriverExtension::prepareStatement(const QString &query) const
+QString TPostgreSQLDriverExtension::prepareStatement(const QString &query, QString &statementName) const
 {
     const QString PREFIX = "ps";
-    static uint32_t seq = 1;
+    static std::atomic<uint32_t> seq {1};  // The name is unique among the connections
 
-    _name = _preparedQueryMap.value(query);
-    if (!_name.isEmpty()) {
+    statementName = _preparedQueryMap.value(query);
+    if (!statementName.isEmpty()) {
         return QString();
     }
 
-    _name = PREFIX + QString::number(seq++);
-    _preparedQueryMap.insert(query, _name);
+    statementName = PREFIX + QString::number(seq++);
+    _preparedQueryMap.insert(query, statementName);
 
     QString q = query;
     int pos = q.length();
@@ -252,16 +259,22 @@ QString TPostgreSQLDriverExtension::prepareStatement(const QString &query) const
     QString statement;
     statement.reserve(query.length() + 32);
     statement += QLatin1String("PREPARE ");
-    statement += _name;
+    statement += statementName;
     statement += QLatin1String(" AS ");
     statement += q;
     return statement;
 }
 
 
-QString TPostgreSQLDriverExtension::executeStatement(const QVariantList &values) const
+void TPostgreSQLDriverExtension::discardStatement(const QString &query) const
 {
-    if (_name.isEmpty()) {
+    _preparedQueryMap.remove(query);
+}
+
+
+QString TPostgreSQLDriverExtension::executeStatement(const QString &statementName, const QVariantList &values) const
+{
+    if (statementName.isEmpty()) {
         return QString();
     }
 
@@ -273,9 +286,9 @@ QString TPostgreSQLDriverExtension::executeStatement(const QVariantList &values)
     vals.chop(1);
 
     QString statement;
-    statement.reserve(_name.length() + vals.length() + 15);
+    statement.reserve(statementName.length() + vals.length() + 15);
     statement += QLatin1String("EXECUTE ");
-    statement += _name;
+    statement += statementName;
     if (!vals.isEmpty()) {
         statement += '(';
         statement += vals;

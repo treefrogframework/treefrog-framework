@@ -14,16 +14,59 @@
   \class TWebSocketEndpoint
   \brief The TWebSocketEndpoint is the base class of endpoints for
   WebSocket communication.
- */
 
+  An endpoint is created by the command "tspawn websocket <name>". The name in
+  the URL is the class name without "Endpoint", so browsers connect to the
+  ChatEndpoint class at ws://host/chat. The following example delivers the
+  received messages to all the clients.
+
+  \code
+  bool ChatEndpoint::onOpen(const TSession &httpSession)
+  {
+      if (!isUserLoggedIn(httpSession)) {
+          return false;  // Refuses the connection
+      }
+      session().insert("user", identityKeyOfLoginUser(httpSession));
+      subscribe("chatroom");
+      return true;
+  }
+
+  void ChatEndpoint::onTextReceived(const QString &text)
+  {
+      publish("chatroom", session().value("user").toString() + ": " + text);
+  }
+
+  // Don't remove below this line
+  T_DEFINE_CONTROLLER(ChatEndpoint)
+  \endcode
+
+  An instance is created for each event, i.e.\ for each call of a handler, so
+  values can't be kept in member variables. Use session() to keep values during
+  the connection.
+
+  Functions such as sendText(), publish(), subscribe() and close() only register
+  the request, which is executed in order after the handler returned. If an
+  exception is thrown in the handler, they aren't executed.
+
+  The databases are available in the handlers as in the actions of controllers.
+  Transactions are disabled by default.
+  \sa TWebSocketSession, transactionEnabled()
+*/
+
+/*!
+  Constructor.
+*/
 TWebSocketEndpoint::TWebSocketEndpoint() :
     taskList(), rollback(false)
 {
 }
 
 /*!
-  This handler is called immediately after the WebSocket connection is
-  open. If it returns false then the connection will be closed.
+  This handler is called when a client requests to open a WebSocket connection.
+  If it returns false, the connection is refused and closed. The \a session is
+  the HTTP session of the client; it is read-only and changes to it aren't
+  saved. This function returns true.
+  \sa TWebSocketSession::unite()
 */
 bool TWebSocketEndpoint::onOpen(const TSession &session)
 {
@@ -32,8 +75,12 @@ bool TWebSocketEndpoint::onOpen(const TSession &session)
 }
 
 /*!
-  This handler is called immediately when the WebSocket connection is
-  closed.
+  This handler is called when the WebSocket connection is closed, either by a
+  Close frame from the client or by a disconnection. The \a closeCode is the
+  code sent by the client, or Tf::GoingAway if there is none. The client may no
+  longer receive messages, but publish() is available to notify other clients.
+  The subscriptions are canceled automatically.
+  \sa Tf::CloseCode
 */
 void TWebSocketEndpoint::onClose(int closeCode)
 {
@@ -41,7 +88,7 @@ void TWebSocketEndpoint::onClose(int closeCode)
 }
 
 /*!
-  This handler is called immediately after a text message is received from
+  This handler is called when the text message \a text is received from
   the client.
 */
 void TWebSocketEndpoint::onTextReceived(const QString &text)
@@ -50,7 +97,7 @@ void TWebSocketEndpoint::onTextReceived(const QString &text)
 }
 
 /*!
-  This handler is called immediately after a binary message is received from
+  This handler is called when the binary message \a binary is received from
   the client.
 */
 void TWebSocketEndpoint::onBinaryReceived(const QByteArray &binary)
@@ -59,8 +106,9 @@ void TWebSocketEndpoint::onBinaryReceived(const QByteArray &binary)
 }
 
 /*!
-  This handler is called immediately after a Ping frame is received from
-  the client.
+  This handler is called when a Ping frame is received from the client.
+  This function replies with a Pong frame of the same \a payload, so call it when
+  overriding.
 */
 void TWebSocketEndpoint::onPing(const QByteArray &payload)
 {
@@ -68,8 +116,7 @@ void TWebSocketEndpoint::onPing(const QByteArray &payload)
 }
 
 /*!
-  This handler is called immediately after a Pong frame is received from
-  the client.
+  This handler is called when a Pong frame is received from the client.
 */
 void TWebSocketEndpoint::onPong(const QByteArray &payload)
 {
@@ -77,7 +124,8 @@ void TWebSocketEndpoint::onPong(const QByteArray &payload)
 }
 
 /*!
-  Returns the endpoint name.
+  Returns the endpoint name, i.e.\ the class name without "Endpoint".
+  \sa className()
 */
 QString TWebSocketEndpoint::name() const
 {
@@ -85,7 +133,8 @@ QString TWebSocketEndpoint::name() const
 }
 
 /*!
-  Sends the given \a text over the socket as a text message.
+  Sends the given \a text to the client as a text message.
+  \sa publish()
 */
 void TWebSocketEndpoint::sendText(const QString &text)
 {
@@ -93,7 +142,7 @@ void TWebSocketEndpoint::sendText(const QString &text)
 }
 
 /*!
-  Sends the given \a binary over the socket as a binary message.
+  Sends the given \a binary to the client as a binary message.
 */
 void TWebSocketEndpoint::sendBinary(const QByteArray &binary)
 {
@@ -101,7 +150,9 @@ void TWebSocketEndpoint::sendBinary(const QByteArray &binary)
 }
 
 /*!
-  Pings the client to indicate that the connection is still alive.
+  Sends a Ping frame with the \a payload to the client to check that the
+  connection is still alive.
+  \sa startKeepAlive(), onPong()
 */
 void TWebSocketEndpoint::sendPing(const QByteArray &payload)
 {
@@ -109,7 +160,7 @@ void TWebSocketEndpoint::sendPing(const QByteArray &payload)
 }
 
 /*!
-  Pings the client to indicate that the connection is still alive.
+  Sends a Ping frame. This is the same as sendPing().
 */
 void TWebSocketEndpoint::ping(const QByteArray &payload)
 {
@@ -125,8 +176,9 @@ void TWebSocketEndpoint::sendPong(const QByteArray &payload)
 }
 
 /*!
-  Disconnects the WebSocket's connection with the client, closes
-  the socket.
+  Closes the WebSocket connection with the client by sending a Close frame of
+  the \a closeCode.
+  \sa Tf::CloseCode
 */
 void TWebSocketEndpoint::close(int closeCode)
 {
@@ -134,7 +186,9 @@ void TWebSocketEndpoint::close(int closeCode)
 }
 
 /*!
-  Sends the given \a text over the socket of the \a id as a text message.
+  Sends the given \a text to the socket of the ID \a sid as a text message. Only
+  the sockets in the same application server process can be specified. To send
+  messages to other clients, use publish().
 */
 void TWebSocketEndpoint::sendText(int sid, const QString &text)
 {
@@ -144,7 +198,9 @@ void TWebSocketEndpoint::sendText(int sid, const QString &text)
 }
 
 /*!
-  Sends the given \a binary over the socket of the \a id as a binary message.
+  Sends the given \a binary to the socket of the ID \a sid as a binary message.
+  Only the sockets in the same application server process can be specified. To
+  send messages to other clients, use publish().
 */
 void TWebSocketEndpoint::sendBinary(int sid, const QByteArray &binary)
 {
@@ -154,8 +210,9 @@ void TWebSocketEndpoint::sendBinary(int sid, const QByteArray &binary)
 }
 
 /*!
-  Disconnects the WebSocket's connection of the \a id, closes
-  the socket.
+  Closes the WebSocket connection of the socket ID \a sid by sending a Close
+  frame of the \a closeCode. Only the sockets in the same application server
+  process can be specified.
 */
 void TWebSocketEndpoint::closeSocket(int sid, int closeCode)
 {
@@ -165,8 +222,9 @@ void TWebSocketEndpoint::closeSocket(int sid, int closeCode)
 }
 
 /*!
-  Returns true if a user is logged in to the system; otherwise returns
-  false.
+  Returns true if a user is logged in on the HTTP session \a session; otherwise
+  returns false.
+  \sa TActionController::userLogin()
 */
 bool TWebSocketEndpoint::isUserLoggedIn(const TSession &session)
 {
@@ -174,7 +232,9 @@ bool TWebSocketEndpoint::isUserLoggedIn(const TSession &session)
 }
 
 /*!
-  Returns the identity key of the user, TAbstractUser object, logged in.
+  Returns the identity key of the user logged in on the HTTP session \a session,
+  which is the value of TAbstractUser::identityKey(). If no user is logged in,
+  returns an empty string.
 */
 QString TWebSocketEndpoint::identityKeyOfLoginUser(const TSession &session)
 {
@@ -182,6 +242,10 @@ QString TWebSocketEndpoint::identityKeyOfLoginUser(const TSession &session)
 }
 
 
+/*!
+  Returns the names of the endpoints to which clients can't connect. Internal use
+  only.
+*/
 const QStringList &TWebSocketEndpoint::disabledEndpoints()
 {
     static const QStringList disabledNames = {"application"};
@@ -189,8 +253,10 @@ const QStringList &TWebSocketEndpoint::disabledEndpoints()
 }
 
 /*!
-  Subscribes the \a topic.
-  \sa publish(const QString &topic, const QString &text)
+  Subscribes to the \a topic. The messages published to the topic are sent to the
+  client until it unsubscribes or the connection is closed. If \a local is false,
+  the messages published by this socket itself aren't sent to it.
+  \sa publish(const QString &topic, const QString &text), unsubscribe()
 */
 void TWebSocketEndpoint::subscribe(const QString &topic, bool local)
 {
@@ -200,7 +266,7 @@ void TWebSocketEndpoint::subscribe(const QString &topic, bool local)
 }
 
 /*!
-  Unsubscribes the \a topic.
+  Unsubscribes from the \a topic.
   \sa subscribe(const QString &topic, bool local)
 */
 void TWebSocketEndpoint::unsubscribe(const QString &topic)
@@ -209,7 +275,7 @@ void TWebSocketEndpoint::unsubscribe(const QString &topic)
 }
 
 /*!
-  Unsubscribes all subscribing topics.
+  Unsubscribes from all the topics.
   \sa unsubscribe(const QString &topic)
 */
 void TWebSocketEndpoint::unsubscribeFromAll()
@@ -218,8 +284,9 @@ void TWebSocketEndpoint::unsubscribeFromAll()
 }
 
 /*!
-  Publishes the \a text message to all subscribers of the \a topic.
-  \sa subscribe(const QString &topic, bool local)
+  Sends the \a text message to all the clients that subscribe to the \a topic,
+  including those connected to other application server processes of the host.
+  \sa subscribe(const QString &topic, bool local), TActionController::publish(), TJobScheduler::publish()
 */
 void TWebSocketEndpoint::publish(const QString &topic, const QString &text)
 {
@@ -229,7 +296,8 @@ void TWebSocketEndpoint::publish(const QString &topic, const QString &text)
 }
 
 /*!
-  Publishes the \a binary message to subscribers of \a topic.
+  Sends the \a binary message to all the clients that subscribe to the \a topic,
+  including those connected to other application server processes of the host.
   \sa subscribe(const QString &topic, bool local)
 */
 void TWebSocketEndpoint::publish(const QString &topic, const QByteArray &binary)
@@ -240,9 +308,10 @@ void TWebSocketEndpoint::publish(const QString &topic, const QByteArray &binary)
 }
 
 /*!
-  Starts pinging to this WebSocket. When the interval time expires without
-  communication, sends Ping frame over the connection to check that the link
-  is operating.
+  Starts sending Ping frames to the client: when there is no communication for
+  \a interval seconds, a Ping frame is sent to check that the link is
+  operating. If \a interval is 0 or less, stops it.
+  \sa keepAliveInterval()
 */
 void TWebSocketEndpoint::startKeepAlive(int interval)
 {
@@ -254,6 +323,10 @@ void TWebSocketEndpoint::startKeepAlive(int interval)
 }
 
 
+/*!
+  Clears the session, the registered requests and the peer information. Internal
+  use only.
+*/
 void TWebSocketEndpoint::reset()
 {
     sessionStore.reset();
@@ -265,20 +338,17 @@ void TWebSocketEndpoint::reset()
 
 /*!
   \fn const TWebSocketSession &TWebSocketEndpoint::session() const
-  Returns the current WebSocket session, allows associating information
-  with individual visitors.
+  This is an overloaded function.
 */
 
 /*!
   \fn TWebSocketSession &TWebSocketEndpoint::session()
-  Returns the current WebSocket session, allows associating information
-  with individual visitors.
+  Returns the session of the WebSocket connection, which keeps values while the
+  connection is open. It is different from the HTTP session, and is stored in the
+  memory of the process.
+  \sa TWebSocketSession
 */
 
-/*!
-  \fn QByteArray TWebSocketEndpoint::socketId() const
-  Returns the ID of this socket.
-*/
 
 /*!
   \fn QString TWebSocketEndpoint::className() const
@@ -287,12 +357,35 @@ void TWebSocketEndpoint::reset()
 
 /*!
   \fn void TWebSocketEndpoint::rollbackTransaction()
-  This function is called to rollback a transaction on the database.
+  Requests to roll back the transactions on the databases after the handler
+  returned, instead of committing them. It is effective only when
+  transactionEnabled() returns true.
 */
 
 /*!
   \fn bool TWebSocketEndpoint::transactionEnabled() const
-  Must be overridden by subclasses to disable transaction mechanism.
-  The function must return false to disable the mechanism. This function
-  returns true.
+  Returns true if transactions are used for the SQL databases in the handlers;
+  otherwise returns false. This function returns false. Override it to return
+  true to enable transactions; the transaction is then committed after the
+  handler returned, or rolled back if an exception is thrown or
+  rollbackTransaction() is called.
+*/
+
+/*!
+  \fn int TWebSocketEndpoint::keepAliveInterval() const
+  Returns the interval in seconds of the Ping frames started when the connection
+  is opened. This function returns 0, which means that no Ping frame is sent.
+  Override it to enable the keep-alive.
+  \sa startKeepAlive()
+*/
+
+/*!
+  \fn QHostAddress TWebSocketEndpoint::peerAddress() const
+  Returns the address of the connected client. When a reverse proxy is used, it
+  is the address of the proxy.
+*/
+
+/*!
+  \fn uint16_t TWebSocketEndpoint::peerPort() const
+  Returns the port of the connected client.
 */

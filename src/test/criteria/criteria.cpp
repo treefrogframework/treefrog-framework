@@ -70,6 +70,8 @@ private slots:
     void negate();
     void negateCombined();
     void negateEmpty();
+    void largeIn_data();
+    void largeIn();
 };
 
 
@@ -143,6 +145,52 @@ void TestCriteria::negateEmpty()
     // Empty criteria has no condition
     QCOMPARE(findTitles(!TCriteria()), QString("abcde"));
     QCOMPARE(findTitles(!TCriteria() && TCriteria(ItemObject::Title, "b")), QString("b"));
+}
+
+
+void TestCriteria::largeIn_data()
+{
+    QTest::addColumn<int>("count");
+
+    QTest::newRow("1") << 1;
+    QTest::newRow("999") << 999;
+    QTest::newRow("1000") << 1000;
+    QTest::newRow("1001") << 1001;
+    QTest::newRow("2000") << 2000;
+    QTest::newRow("2001") << 2001;
+    QTest::newRow("3500") << 3500;
+}
+
+
+// The IN clause is divided if there are more than 1000 values
+void TestCriteria::largeIn()
+{
+    QFETCH(int, count);
+
+    // 'b' (2) is at the beginning and 'd' (4) is at the end
+    QVariantList lst;
+    lst << 2;
+    for (int i = 1; i < count - 1; i++) {
+        lst << 10000 + i;
+    }
+    if (count > 1) {
+        lst << 4;
+    }
+    QCOMPARE(lst.count(), count);
+
+    const QString in = (count > 1) ? "bd" : "b";
+    const QString notIn = (count > 1) ? "ace" : "acde";
+    const TCriteria title(ItemObject::Title, "b");
+
+    QCOMPARE(findTitles(TCriteria(ItemObject::Point, TSql::In, lst)), in);
+    QCOMPARE(findTitles(TCriteria(ItemObject::Point, TSql::NotIn, lst)), notIn);
+    QCOMPARE(findTitles(!TCriteria(ItemObject::Point, TSql::NotIn, lst)), in);
+    QCOMPARE(findTitles(TCriteria(ItemObject::Point, TSql::In, lst) && title), QString("b"));
+    QCOMPARE(findTitles(TCriteria(ItemObject::Point, TSql::NotIn, lst) || title), (count > 1) ? QString("abce") : QString("abcde"));
+
+    const QString where = TCriteriaConverter<ItemObject>(TCriteria(ItemObject::Point, TSql::In, lst), QSqlDatabase::database(CONNECTION)).toString();
+    QCOMPARE(where.count(" IN ("), (count + 999) / 1000);
+    QVERIFY(!where.contains("()"));
 }
 
 

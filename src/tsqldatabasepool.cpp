@@ -334,12 +334,7 @@ bool TSqlDatabasePool::openDatabase(TSqlDatabase &database)
     bool ret = database.sqlDatabase().open();
 
     if (ret) {
-        TSqlDriverExtension *extension = database.driverExtension();
-        if (extension) {
-            TSqlDriverExtensionFactory::destroy(database.sqlDatabase().driverName(), extension);
-        }
-
-        extension = TSqlDriverExtensionFactory::create(database.sqlDatabase().driverName(), database.sqlDatabase().driver());
+        auto *extension = TSqlDriverExtensionFactory::create(database.sqlDatabase().driverName(), database.sqlDatabase().driver());
         database.setDriverExtension(std::unique_ptr<TSqlDriverExtension>{extension});
     }
 
@@ -355,10 +350,7 @@ void TSqlDatabasePool::closeDatabase(TSqlDatabase &database)
     QString name = db.connectionName();
     db.close();
 
-    TSqlDriverExtension *extension = database.driverExtension();
-    if (extension) {
-        TSqlDriverExtensionFactory::destroy(database.sqlDatabase().driverName(), extension);
-    }
+    // The driver extension is deleted by the unique_ptr
     database.setDriverExtension(std::unique_ptr<TSqlDriverExtension>{nullptr});
 
     tSystemDebug("Closed database connection, name: {}", name);

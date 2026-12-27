@@ -16,12 +16,37 @@ const QString ObjectIdKey("_id");
 
 /*!
   \class TMongoQuery
-  \brief The TMongoQuery class provides a means of operating a MongoDB
-  system.
+  \brief The TMongoQuery class provides a means of operating a collection of
+  MongoDB with QVariantMap.
+
+  To use this class, set the option MongoDbSettingsFile in config/application.ini
+  and edit config/mongodb.ini. The criteria and the documents are specified by a
+  QVariantMap that represents a JSON object of MongoDB.
+
+  \code
+  TMongoQuery mongo("blog");
+
+  QVariantMap doc = {{"title", "Hello"}, {"point", 10}};
+  mongo.insert(doc);                       // "_id" is set to doc
+
+  // { point: { $gte: 5 } } sorted by point in descending order
+  QVariantMap cri = {{"point", QVariantMap {{"$gte", 5}}}};
+  mongo.setLimit(20);
+  if (mongo.find(cri, QVariantMap {{"point", -1}})) {
+      while (mongo.next()) {
+          QVariantMap doc = mongo.value();
+      }
+  }
+  \endcode
+
+  The cursor is shared by the queries in the same context; read all results of a
+  find() before executing another find().
+  \sa TMongoODMapper, TMongoObject
 */
 
 /*!
-  Constructs a TMongoQuery object using the collection \a collection.
+  Constructs a query for the \a collection, using the connection of the current
+  context.
 */
 TMongoQuery::TMongoQuery(const QString &collection) :
     _database(Tf::currentDatabaseContext()->getKvsDatabase(Tf::KvsEngine::MongoDB)),
@@ -30,6 +55,9 @@ TMongoQuery::TMongoQuery(const QString &collection) :
 }
 
 
+/*!
+  Constructs a query for the \a engine. Internal use only.
+*/
 TMongoQuery::TMongoQuery(Tf::KvsEngine engine, const QString &collection) :
     _database(Tf::currentDatabaseContext()->getKvsDatabase(engine)),
     _collection(collection.trimmed())
@@ -37,10 +65,12 @@ TMongoQuery::TMongoQuery(Tf::KvsEngine engine, const QString &collection) :
 }
 
 /*!
-  Finds documents by the criteria \a criteria in the collection and
-  returns the number of the documents. Use the \a fields parameter to
-  control the fields to return.
-  \sa TMongoQuery::next()
+  Finds the documents that meet the \a criteria. The documents are sorted by the
+  \a orderBy, whose keys are the names of the fields and values are 1 (ascending) or
+  -1 (descending). If \a fields is specified, only these fields are retrieved.
+  Returns true if successful; otherwise returns false. Read the documents by next()
+  and value().
+  \sa setLimit(), setOffset()
 */
 bool TMongoQuery::find(const QVariantMap &criteria, const QVariantMap &orderBy, const QStringList &fields)
 {
@@ -52,9 +82,8 @@ bool TMongoQuery::find(const QVariantMap &criteria, const QVariantMap &orderBy, 
 }
 
 /*!
-  Retrieves the next document in the result set, if available, and positions
-  on the retrieved document. Returns true if the record is successfully
-  retrieved; otherwise returns false.
+  Advances to the next document of the result. Returns true if there is one;
+  otherwise returns false. Call this before reading the first document.
 */
 bool TMongoQuery::next()
 {
@@ -65,7 +94,7 @@ bool TMongoQuery::next()
 }
 
 /*!
-  Returns the current document as a QVariantMap object.
+  Returns the current document.
 */
 QVariantMap TMongoQuery::value() const
 {
@@ -76,9 +105,9 @@ QVariantMap TMongoQuery::value() const
 }
 
 /*!
-  Finds documents by the criteria \a criteria in the collection
-  and returns a retrieved document as a QVariantMap object.
-  Use the \a fields parameter to control the fields to return.
+  Returns the first document that meets the \a criteria. If \a fields is specified,
+  only these fields are retrieved. If there is no such document, an empty map is
+  returned.
 */
 QVariantMap TMongoQuery::findOne(const QVariantMap &criteria, const QStringList &fields)
 {
@@ -90,6 +119,10 @@ QVariantMap TMongoQuery::findOne(const QVariantMap &criteria, const QStringList 
 }
 
 
+/*!
+  Returns the document whose ObjectID is \a id. If \a fields is specified, only these
+  fields are retrieved. If there is no such document, an empty map is returned.
+*/
 QVariantMap TMongoQuery::findById(const QString &id, const QStringList &fields)
 {
     QVariantMap criteria;
@@ -104,7 +137,9 @@ QVariantMap TMongoQuery::findById(const QString &id, const QStringList &fields)
 }
 
 /*!
-  Inserts the document \a document into the collection.
+  Inserts the \a document into the collection. If it has no "_id", an ObjectID is
+  generated and set to the \a document. Returns true if successful; otherwise returns
+  false.
 */
 bool TMongoQuery::insert(QVariantMap &document)
 {
@@ -129,7 +164,9 @@ bool TMongoQuery::insert(QVariantMap &document)
 }
 
 /*!
-  Removes documents that matches the \a criteria from the collection.
+  Removes all documents that meet the \a criteria. Returns the number of the removed
+  documents, or -1 if an error occurs.
+  \warning If \a criteria is empty, all documents are removed.
 */
 int TMongoQuery::remove(const QVariantMap &criteria)
 {
@@ -150,8 +187,8 @@ int TMongoQuery::remove(const QVariantMap &criteria)
 }
 
 /*!
-  Removes an existing document that matches the ObjectID of the
-  \a document from the collection.
+  Removes the document whose ObjectID is equal to the "_id" of the \a document.
+  Returns true if it was removed; otherwise returns false.
 */
 bool TMongoQuery::removeById(const QVariantMap &document)
 {
@@ -167,10 +204,12 @@ bool TMongoQuery::removeById(const QVariantMap &document)
 }
 
 /*!
-  Updates an existing document of the selection criteria \a criteria in
-  the collection with new document \a document.
-  When the \a upsert is true, inserts the document in the collection
-  if no document matches the \a criteria.
+  Updates one document that meets the \a criteria with the \a document. Only the
+  fields of the \a document are updated by the operator $set, and the others remain.
+  If \a upsert is true and there is no such document, a new one is inserted.
+
+  Returns the number of the modified documents, or -1 if an error occurs. It is 0 if
+  the values are the same as the current ones or a document was inserted.
 */
 int TMongoQuery::update(const QVariantMap &criteria, const QVariantMap &document, bool upsert)
 {
@@ -200,8 +239,9 @@ int TMongoQuery::update(const QVariantMap &criteria, const QVariantMap &document
 }
 
 /*!
-  Updates existing documents of the selection criteria \a criteria in
-  the collection with new document \a document.
+  Updates all documents that meet the \a criteria with the \a document. Only the
+  fields of the \a document are updated by the operator $set. Returns the number of
+  the modified documents, or -1 if an error occurs.
 */
 int TMongoQuery::updateMany(const QVariantMap &criteria, const QVariantMap &document)
 {
@@ -229,8 +269,8 @@ int TMongoQuery::updateMany(const QVariantMap &criteria, const QVariantMap &docu
 }
 
 /*!
-  Updates an existing document that matches the ObjectID with the
-  \a document.
+  Updates the document whose ObjectID is equal to the "_id" of the \a document.
+  Returns true if it was modified; otherwise returns false.
 */
 bool TMongoQuery::updateById(const QVariantMap &document)
 {
@@ -247,6 +287,10 @@ bool TMongoQuery::updateById(const QVariantMap &document)
 }
 
 
+/*!
+  Returns the number of the documents that meet the \a criteria, or -1 if an error
+  occurs.
+*/
 int TMongoQuery::count(const QVariantMap &criteria)
 {
     if (!_database || !_database->isValid()) {
@@ -274,7 +318,7 @@ int TMongoQuery::numDocsAffected() const
 */
 
 /*!
-  Returns the string of the most recent error with the current connection.
+  Returns the string of the last error.
 */
 QString TMongoQuery::lastErrorString() const
 {
@@ -325,20 +369,28 @@ const TMongoDriver *TMongoQuery::driver() const
 
 /*!
   \fn void TMongoQuery::setLimit(int limit)
-  Sets the limit to limit, which is the limited number of documents
-  for finding documents.
-  \sa TMongoQuery::find()
+  Sets the maximum number of documents retrieved by find() to \a limit. If it is 0,
+  there is no limit.
 */
 
 /*!
   \fn void TMongoQuery::setOffset(int offset)
-  Sets the offset to offset, which is the number of documents to skip
-  for finding documents.
-  \sa TMongoQuery::find()
+  Sets the number of documents to be skipped by find() to \a offset.
 */
 
 
+
 /*!
-  \fn void TMongoQuery::lastError() const
-  Returns the VariantMap object of the error status of the last operation.
+  \fn int TMongoQuery::limit() const
+  Returns the maximum number of documents retrieved by find().
+*/
+
+/*!
+  \fn int TMongoQuery::offset() const
+  Returns the number of documents to be skipped by find().
+*/
+
+/*!
+  \fn int TMongoQuery::updateMulti(const QVariantMap &criteria, const QVariantMap &document)
+  Equivalent to updateMany().
 */

@@ -12,8 +12,8 @@
 
 /*!
   \class TAbstractSqlORMapper
-  \brief The TAbstractSqlORMapper class is the abstract base class of
-  functionality to object-relational mapping.
+  \brief The TAbstractSqlORMapper class is the abstract base class of the class
+  TSqlORMapper. Internal use only.
   \sa TSqlORMapper
 */
 
@@ -42,11 +42,31 @@ public:
 
 /*!
   \class TSqlORMapper
-  \brief The TSqlORMapper class is a template class that provides
-  concise functionality to object-relational mapping.
-  It can be used to retrieve TSqlObject objects with a TCriteria
-  from a table.
-  \sa TSqlObject, TCriteria
+  \brief The TSqlORMapper class is a template class that retrieves, updates and
+  deletes rows of a table as objects of TSqlObject.
+
+  The template parameter is a subclass of TSqlObject, such as BlogObject. The
+  columns are specified by the enum of the class.
+
+  \code
+  // SELECT * FROM blog WHERE title LIKE 'Qt%' ORDER BY created_at DESC LIMIT 20
+  TSqlORMapper<BlogObject> mapper;
+  mapper.orderBy(BlogObject::CreatedAt, Tf::DescendingOrder).limit(20);
+  int count = mapper.find(TCriteria(BlogObject::Title, TSql::Like, "Qt%"));
+  for (const auto &obj : mapper) {
+      tDebug() << obj.id << obj.title;
+  }
+
+  // The first one only
+  BlogObject obj = mapper.findFirst(TCriteria(BlogObject::Id, 10));
+  if (!obj.isNull()) {
+      // Found
+  }
+  \endcode
+
+  The sort order, the limit, the offset and the join remain after a query; call
+  reset() before executing another query with other conditions.
+  \sa TSqlObject, TCriteria, TSqlJoin, tfGetModelListByCriteria()
 */
 
 template <class T>
@@ -89,12 +109,19 @@ public:
     int removeAll(const TCriteria &cri = TCriteria());
 
     class ConstIterator;
+    /*!
+      Returns an iterator to the first object of the retrieved ones.
+    */
     inline ConstIterator begin() const { return ConstIterator(this, 0); }
+    /*!
+      Returns an iterator to the end of the retrieved objects.
+    */
     inline ConstIterator end() const { return ConstIterator(this, rowCount()); }
 
     /*!
-      Const iterator
-     */
+      The ConstIterator class is a const iterator for the objects retrieved by
+      TSqlORMapper::find(). It is used by the range-based for loop.
+    */
     class ConstIterator {
     public:
         const TSqlORMapper<T> *m {nullptr};
@@ -162,7 +189,8 @@ private:
 };
 
 /*!
-  Constructor.
+  Constructs a mapper for the table of the class \a T, using the database of the
+  current context.
 */
 template <class T>
 inline TSqlORMapper<T>::TSqlORMapper() :
@@ -180,8 +208,8 @@ inline TSqlORMapper<T>::~TSqlORMapper()
 }
 
 /*!
-  Returns the first ORM object retrieved with the criteria \a cri from
-  the table.
+  Returns the first object that meets the criteria \a cri. If there is no such
+  row, a null object is returned, for which isNull() returns true.
 */
 template <class T>
 inline T TSqlORMapper<T>::findFirst(const TCriteria &cri)
@@ -206,8 +234,8 @@ inline T TSqlORMapper<T>::findFirst(const TCriteria &cri)
 }
 
 /*!
-  Returns the first ORM object retrieved with the criteria for the
-  \a column as the \a value in the table.
+  Returns the first object whose \a column is equal to the \a value. If there is no
+  such row, a null object is returned.
 */
 template <class T>
 inline T TSqlORMapper<T>::findFirstBy(int column, const QVariant &value)
@@ -216,8 +244,8 @@ inline T TSqlORMapper<T>::findFirstBy(int column, const QVariant &value)
 }
 
 /*!
-  Returns the ORM object retrieved with the primary key \a pk from
-  the table.
+  Returns the object whose primary key is equal to \a pk. If there is no such row,
+  a null object is returned.
 */
 template <class T>
 inline T TSqlORMapper<T>::findByPrimaryKey(const QVariant &pk)
@@ -232,10 +260,10 @@ inline T TSqlORMapper<T>::findByPrimaryKey(const QVariant &pk)
 }
 
 /*!
-  Retrieves with the criteria \a cri from the table and returns
-  the number of the ORM objects. TSqlORMapperIterator is used to get
-  the retrieved ORM objects.
-  \sa TSqlORMapperIterator
+  Retrieves the objects that meet the criteria \a cri and returns the number of
+  them, or -1 if an error occurs. If \a cri is empty, all rows are retrieved. The
+  objects can be read by a range-based for loop, value() or TSqlORMapperIterator.
+  \sa setLimit(), setOffset(), setSortOrder()
 */
 template <class T>
 inline int TSqlORMapper<T>::find(const TCriteria &cri)
@@ -259,10 +287,9 @@ inline int TSqlORMapper<T>::find(const TCriteria &cri)
 }
 
 /*!
-  Retrieves with the criteria for the \a column as the \a value in the
-  table and returns the number of the ORM objects. TSqlORMapperIterator
-  is used to get the retrieved ORM objects.
-  \sa TSqlORMapperIterator
+  Retrieves the objects whose \a column is equal to the \a value and returns the
+  number of them, or -1 if an error occurs.
+  \sa find()
 */
 template <class T>
 inline int TSqlORMapper<T>::findBy(int column, const QVariant &value)
@@ -271,10 +298,9 @@ inline int TSqlORMapper<T>::findBy(int column, const QVariant &value)
 }
 
 /*!
-  Retrieves with the criteria that the \a column is within the list of values
-  \a values returns the number of the ORM objects. TSqlORMapperIterator is
-  used to get the retrieved ORM objects.
-  \sa TSqlORMapperIterator
+  Retrieves the objects whose \a column is equal to one of the \a values and returns
+  the number of them, or -1 if an error occurs.
+  \sa find()
 */
 template <class T>
 inline int TSqlORMapper<T>::findIn(int column, const QVariantList &values)
@@ -283,8 +309,8 @@ inline int TSqlORMapper<T>::findIn(int column, const QVariantList &values)
 }
 
 /*!
-  Returns the number of rows of the current query.
- */
+  Returns the number of the objects retrieved by the last query.
+*/
 template <class T>
 inline int TSqlORMapper<T>::rowCount() const
 {
@@ -292,8 +318,9 @@ inline int TSqlORMapper<T>::rowCount() const
 }
 
 /*!
-  Returns the number of rows of the current query.
- */
+  Returns the number of the objects retrieved by the last query. Internal use
+  only.
+*/
 template <class T>
 inline int TSqlORMapper<T>::rowCount(const QModelIndex &parent) const
 {
@@ -301,8 +328,7 @@ inline int TSqlORMapper<T>::rowCount(const QModelIndex &parent) const
 }
 
 /*!
-  Returns the first ORM object in the results retrieved by find() function.
-  \sa find(const TCriteria &)
+  Returns the first object retrieved by find(), or a null object if there is none.
 */
 template <class T>
 inline T TSqlORMapper<T>::first() const
@@ -311,8 +337,7 @@ inline T TSqlORMapper<T>::first() const
 }
 
 /*!
-  Returns the last ORM object in the results retrieved by find() function.
-  \sa find(const TCriteria &)
+  Returns the last object retrieved by find(), or a null object if there is none.
 */
 template <class T>
 inline T TSqlORMapper<T>::last() const
@@ -321,9 +346,8 @@ inline T TSqlORMapper<T>::last() const
 }
 
 /*!
-  Returns the ORM object in the results retrieved by find() function.
-  If \a i is the index of a valid row on the results, the ORM object
-  will be populated with values from that row.
+  Returns the object at the index \a i of the ones retrieved by find(). If \a i is
+  out of range, a null object is returned.
 */
 template <class T>
 inline T TSqlORMapper<T>::value(int i) const
@@ -338,8 +362,8 @@ inline T TSqlORMapper<T>::value(int i) const
 }
 
 /*!
-  Sets the limit to \a limit, which is the limited number of rows for
-  execution of SELECT statement.
+  Sets the maximum number of rows to be retrieved to \a limit. If it is 0 or
+  negative, there is no limit.
 */
 template <class T>
 inline void TSqlORMapper<T>::setLimit(int limit)
@@ -348,8 +372,8 @@ inline void TSqlORMapper<T>::setLimit(int limit)
 }
 
 /*!
-  Sets the offset to \a offset, which is the number of rows to skip
-  for execution of SELECT statement.
+  Sets the number of rows to be skipped to \a offset. Some databases, such as MySQL
+  and SQLite, require setLimit() with it.
 */
 template <class T>
 inline void TSqlORMapper<T>::setOffset(int offset)
@@ -358,7 +382,9 @@ inline void TSqlORMapper<T>::setOffset(int offset)
 }
 
 /*!
-  Sets the sort order for \a column to \a order.
+  Adds the \a column to the sort keys with the \a order. If this is called
+  multiple times, the rows are sorted by the first column, then by the second one
+  and so on.
 */
 template <class T>
 inline void TSqlORMapper<T>::setSortOrder(int column, Tf::SortOrder order)
@@ -372,7 +398,8 @@ inline void TSqlORMapper<T>::setSortOrder(int column, Tf::SortOrder order)
 }
 
 /*!
-  Sets the sort order for \a column to \a order.
+  This is an overloaded function. The \a column is the name of the column. If there
+  is no such column, it is ignored with a warning message.
 */
 template <class T>
 inline void TSqlORMapper<T>::setSortOrder(const QString &column, Tf::SortOrder order)
@@ -389,8 +416,9 @@ inline void TSqlORMapper<T>::setSortOrder(const QString &column, Tf::SortOrder o
 }
 
 /*!
-  Sets the limit to \a limit, which is the limited number of rows for
-  execution of SELECT statement.
+  Sets the maximum number of rows to be retrieved to \a l and returns a reference to
+  this object.
+  \sa setLimit()
 */
 template <class T>
 inline TSqlORMapper<T> &TSqlORMapper<T>::limit(int l)
@@ -400,8 +428,9 @@ inline TSqlORMapper<T> &TSqlORMapper<T>::limit(int l)
 }
 
 /*!
-  Sets the offset to \a offset, which is the number of rows to skip
-  for execution of SELECT statement.
+  Sets the number of rows to be skipped to \a o and returns a reference to this
+  object.
+  \sa setOffset()
 */
 template <class T>
 inline TSqlORMapper<T> &TSqlORMapper<T>::offset(int o)
@@ -411,7 +440,9 @@ inline TSqlORMapper<T> &TSqlORMapper<T>::offset(int o)
 }
 
 /*!
-  Sets the sort order for \a column to \a order.
+  Adds the \a column to the sort keys with the \a order and returns a reference to
+  this object.
+  \sa setSortOrder()
 */
 template <class T>
 inline TSqlORMapper<T> &TSqlORMapper<T>::orderBy(int column, Tf::SortOrder order)
@@ -421,7 +452,8 @@ inline TSqlORMapper<T> &TSqlORMapper<T>::orderBy(int column, Tf::SortOrder order
 }
 
 /*!
-  Sets the sort order for \a column to \a order.
+  This is an overloaded function. The \a column is the name of the column.
+  \sa setSortOrder()
 */
 template <class T>
 inline TSqlORMapper<T> &TSqlORMapper<T>::orderBy(const QString &column, Tf::SortOrder order)
@@ -514,8 +546,9 @@ inline QString TSqlORMapper<T>::selectStatement() const
 }
 
 /*!
-  Returns the number of records retrieved with the criteria \a cri
-  from the table.
+  Returns the number of the rows that meet the criteria \a cri, or -1 if an error
+  occurs. The rows themselves aren't retrieved. Note that the limit and the offset
+  are also applied if they are set.
 */
 template <class T>
 inline int TSqlORMapper<T>::findCount(const TCriteria &cri)
@@ -544,8 +577,8 @@ inline int TSqlORMapper<T>::findCount(const TCriteria &cri)
 }
 
 /*!
-  Returns the number of records retrieved with the criteria for the
-  \a column as the \a value from the table.
+  Returns the number of the rows whose \a column is equal to the \a value, or -1 if
+  an error occurs.
 */
 template <class T>
 inline int TSqlORMapper<T>::findCountBy(int column, const QVariant &value)
@@ -554,9 +587,16 @@ inline int TSqlORMapper<T>::findCountBy(int column, const QVariant &value)
 }
 
 /*!
-  Updates the values of the columns specified in the first elements in the each pairs of \a values in
-  all rows that satisfy the criteria \a cri and returns the number of the rows
-  affected by the query executed.
+  Updates all rows that meet the criteria \a cri with the \a values, whose keys are
+  the indexes of the columns, by one query. The column updated_at or modified_at is
+  also updated if it exists. Returns the number of the updated rows, or -1 if an
+  error occurs. If \a cri is empty, all rows of the table are updated.
+
+  \code
+  QMap<int, QVariant> values;
+  values.insert(BlogObject::Title, "No title");
+  mapper.updateAll(TCriteria(BlogObject::Title, TSql::IsEmpty), values);
+  \endcode
 */
 template <class T>
 int TSqlORMapper<T>::updateAll(const TCriteria &cri, const QMap<int, QVariant> &values)
@@ -614,8 +654,8 @@ int TSqlORMapper<T>::updateAll(const TCriteria &cri, const QMap<int, QVariant> &
 }
 
 /*!
-  Updates the value of the specified \a column in all rows that satisfy the criteria
-  \a cri and returns the number of the rows affected by the query executed.
+  Updates the \a column of all rows that meet the criteria \a cri to the \a value by
+  one query. Returns the number of the updated rows, or -1 if an error occurs.
 */
 template <class T>
 inline int TSqlORMapper<T>::updateAll(const TCriteria &cri, int column, const QVariant &value)
@@ -626,8 +666,9 @@ inline int TSqlORMapper<T>::updateAll(const TCriteria &cri, int column, const QV
 }
 
 /*!
-  Removes all rows based on the criteria \a cri from the table and
-  returns the number of the rows affected by the query executed.
+  Deletes all rows that meet the criteria \a cri by one query. Returns the number of
+  the deleted rows, or -1 if an error occurs.
+  \warning If \a cri is empty, all rows of the table are deleted.
 */
 template <class T>
 inline int TSqlORMapper<T>::removeAll(const TCriteria &cri)
@@ -652,8 +693,11 @@ inline int TSqlORMapper<T>::removeAll(const TCriteria &cri)
 }
 
 /*!
-  Sets a JOIN clause for \a column to \a join.
- */
+  Joins the table of the class \a C, whose conditions are defined in \a join, on the
+  \a column of this table. The joined table is used only for the conditions; its
+  columns aren't retrieved.
+  \sa TSqlJoin
+*/
 template <class T>
 template <class C>
 inline void TSqlORMapper<T>::setJoin(int column, const TSqlJoin<C> &join)
@@ -700,6 +744,11 @@ inline void TSqlORMapper<T>::setJoin(int column, const TSqlJoin<C> &join)
     }
 }
 
+/*!
+  Joins the table of the class \a C, whose conditions are defined in \a j, and
+  returns a reference to this object.
+  \sa setJoin()
+*/
 template <class T>
 template <class C>
 inline TSqlORMapper<T> &TSqlORMapper<T>::join(int column, const TSqlJoin<C> &j)
@@ -709,7 +758,8 @@ inline TSqlORMapper<T> &TSqlORMapper<T>::join(int column, const TSqlJoin<C> &j)
 }
 
 /*!
-  Reset the internal state of the mapper object.
+  Clears the criteria, the sort order, the limit, the offset, the joins and the
+  retrieved objects.
 */
 template <class T>
 inline void TSqlORMapper<T>::reset()
@@ -718,7 +768,7 @@ inline void TSqlORMapper<T>::reset()
 }
 
 /*!
-  Clears and releases any acquired resource.
+  Clears the internal state. Internal use only; use reset() instead.
 */
 template <class T>
 inline void TSqlORMapper<T>::clear()
@@ -737,7 +787,7 @@ inline void TSqlORMapper<T>::clear()
 }
 
 /*!
-  Returns a SQL WHERE clause generated from a criteria.
+  Returns the ORDER BY clause generated from the sort keys.
 */
 template <class T>
 inline QString TSqlORMapper<T>::orderBy() const

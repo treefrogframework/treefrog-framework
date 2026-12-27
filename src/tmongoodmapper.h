@@ -7,9 +7,22 @@
 
 /*!
   \class TMongoODMapper
-  \brief The TMongoODMapper class is a template class that provides
-  concise functionality to object-document mapping for MongoDB.
-  \sa TCriteria, TMongoQuery
+  \brief The TMongoODMapper class is a template class that retrieves, updates and
+  removes documents of MongoDB as objects of TMongoObject.
+
+  The template parameter is a subclass of TMongoObject. The fields are specified by
+  the enum of the class.
+
+  \code
+  TMongoODMapper<BlogObject> mapper;
+  mapper.orderBy(BlogObject::CreatedAt, Tf::DescendingOrder).limit(20);
+  if (mapper.find(TCriteria(BlogObject::Title, "Hello"))) {
+      while (mapper.next()) {
+          BlogObject obj = mapper.value();
+      }
+  }
+  \endcode
+  \sa TMongoObject, TCriteria, TMongoQuery, tfGetModelListByMongoCriteria()
 */
 
 
@@ -31,6 +44,9 @@ public:
     void setSortOrder(const QString &column, Tf::SortOrder order = Tf::AscendingOrder);
 
     T findOne(const TCriteria &cri = TCriteria());
+    /*!
+      Equivalent to findOne().
+    */
     T findFirst(const TCriteria &cri = TCriteria()) { return findOne(cri); }
     T findFirstBy(int column, const QVariant &value);
     T findByObjectId(const QString &id);
@@ -72,6 +88,10 @@ inline TMongoODMapper<T>::~TMongoODMapper()
 {
 }
 
+/*!
+  Sets the maximum number of documents retrieved by find() to \a limit. If it is 0,
+  there is no limit.
+*/
 template <class T>
 inline void TMongoODMapper<T>::setLimit(int limit)
 {
@@ -79,6 +99,9 @@ inline void TMongoODMapper<T>::setLimit(int limit)
 }
 
 
+/*!
+  Sets the number of documents to be skipped by find() to \a offset.
+*/
 template <class T>
 inline void TMongoODMapper<T>::setOffset(int offset)
 {
@@ -86,6 +109,10 @@ inline void TMongoODMapper<T>::setOffset(int offset)
 }
 
 
+/*!
+  Sets the sort key to the \a column with the \a order. Only one sort key can be set;
+  the previous one is overwritten.
+*/
 template <class T>
 inline void TMongoODMapper<T>::setSortOrder(int column, Tf::SortOrder order)
 {
@@ -96,6 +123,10 @@ inline void TMongoODMapper<T>::setSortOrder(int column, Tf::SortOrder order)
 }
 
 
+/*!
+  This is an overloaded function. The \a column is the name of the field. If there is
+  no such field, it is ignored with a warning message.
+*/
 template <class T>
 inline void TMongoODMapper<T>::setSortOrder(const QString &column, Tf::SortOrder order)
 {
@@ -112,6 +143,10 @@ inline void TMongoODMapper<T>::setSortOrder(const QString &column, Tf::SortOrder
 }
 
 
+/*!
+  Sets the maximum number of documents to \a l and returns a reference to this object.
+  \sa setLimit()
+*/
 template <class T>
 TMongoODMapper<T> &TMongoODMapper<T>::limit(int l)
 {
@@ -120,6 +155,11 @@ TMongoODMapper<T> &TMongoODMapper<T>::limit(int l)
 }
 
 
+/*!
+  Sets the number of documents to be skipped to \a o and returns a reference to this
+  object.
+  \sa setOffset()
+*/
 template <class T>
 inline TMongoODMapper<T> &TMongoODMapper<T>::offset(int o)
 {
@@ -128,6 +168,11 @@ inline TMongoODMapper<T> &TMongoODMapper<T>::offset(int o)
 }
 
 
+/*!
+  Sets the sort key to the \a column with the \a order and returns a reference to this
+  object.
+  \sa setSortOrder()
+*/
 template <class T>
 inline TMongoODMapper<T> &TMongoODMapper<T>::orderBy(int column, Tf::SortOrder order)
 {
@@ -136,6 +181,10 @@ inline TMongoODMapper<T> &TMongoODMapper<T>::orderBy(int column, Tf::SortOrder o
 }
 
 
+/*!
+  This is an overloaded function. The \a column is the name of the field.
+  \sa setSortOrder()
+*/
 template <class T>
 inline TMongoODMapper<T> &TMongoODMapper<T>::orderBy(const QString &column, Tf::SortOrder order)
 {
@@ -144,6 +193,10 @@ inline TMongoODMapper<T> &TMongoODMapper<T>::orderBy(const QString &column, Tf::
 }
 
 
+/*!
+  Returns the first object that meets the \a criteria. The sort order isn't applied.
+  If there is no such document, a null object is returned.
+*/
 template <class T>
 inline T TMongoODMapper<T>::findOne(const TCriteria &criteria)
 {
@@ -156,6 +209,10 @@ inline T TMongoODMapper<T>::findOne(const TCriteria &criteria)
 }
 
 
+/*!
+  Returns the first object whose \a column is equal to the \a value. If there is no
+  such document, a null object is returned.
+*/
 template <class T>
 inline T TMongoODMapper<T>::findFirstBy(int column, const QVariant &value)
 {
@@ -169,6 +226,10 @@ inline T TMongoODMapper<T>::findFirstBy(int column, const QVariant &value)
 }
 
 
+/*!
+  Returns the object whose ObjectID is \a id. If there is no such document, a null
+  object is returned.
+*/
 template <class T>
 inline T TMongoODMapper<T>::findByObjectId(const QString &id)
 {
@@ -181,6 +242,11 @@ inline T TMongoODMapper<T>::findByObjectId(const QString &id)
 }
 
 
+/*!
+  Finds the objects that meet the \a criteria. If \a criteria is empty, all documents
+  are retrieved. Returns true if successful; otherwise returns false. Read the objects
+  by next() and value().
+*/
 template <class T>
 inline bool TMongoODMapper<T>::find(const TCriteria &criteria)
 {
@@ -193,6 +259,11 @@ inline bool TMongoODMapper<T>::find(const TCriteria &criteria)
 }
 
 
+/*!
+  Finds the objects whose \a column is equal to the \a value. Returns true if
+  successful; otherwise returns false.
+  \sa find()
+*/
 template <class T>
 inline bool TMongoODMapper<T>::findBy(int column, const QVariant &value)
 {
@@ -200,6 +271,11 @@ inline bool TMongoODMapper<T>::findBy(int column, const QVariant &value)
 }
 
 
+/*!
+  Finds the objects whose \a column is equal to one of the \a values. Returns true if
+  successful; otherwise returns false.
+  \sa find()
+*/
 template <class T>
 inline bool TMongoODMapper<T>::findIn(int column, const QVariantList &values)
 {
@@ -207,6 +283,10 @@ inline bool TMongoODMapper<T>::findIn(int column, const QVariantList &values)
 }
 
 
+/*!
+  Advances to the next object of the result. Returns true if there is one; otherwise
+  returns false. Call this before reading the first object.
+*/
 template <class T>
 inline bool TMongoODMapper<T>::next()
 {
@@ -214,6 +294,9 @@ inline bool TMongoODMapper<T>::next()
 }
 
 
+/*!
+  Returns the current object.
+*/
 template <class T>
 inline T TMongoODMapper<T>::value() const
 {
@@ -226,6 +309,10 @@ inline T TMongoODMapper<T>::value() const
 }
 
 
+/*!
+  Returns the number of the documents that meet the \a criteria, or -1 if an error
+  occurs.
+*/
 template <class T>
 inline int TMongoODMapper<T>::findCount(const TCriteria &criteria)
 {
@@ -233,6 +320,10 @@ inline int TMongoODMapper<T>::findCount(const TCriteria &criteria)
 }
 
 
+/*!
+  Returns the number of the documents whose \a column is equal to the \a value, or -1
+  if an error occurs.
+*/
 template <class T>
 inline int TMongoODMapper<T>::findCountBy(int column, const QVariant &value)
 {
@@ -270,6 +361,10 @@ inline int TMongoODMapper<T>::findCountBy(int column, const QVariant &value)
 // }
 
 
+/*!
+  Updates the \a column of all documents that meet the criteria \a cri to the
+  \a value. Returns the number of the modified documents, or -1 if an error occurs.
+*/
 template <class T>
 inline int TMongoODMapper<T>::updateAll(const TCriteria &cri, int column, const QVariant &value)
 {
@@ -283,6 +378,11 @@ inline int TMongoODMapper<T>::updateAll(const TCriteria &cri, int column, const 
 }
 
 
+/*!
+  Updates all documents that meet the criteria \a cri with the \a values, whose keys
+  are the indexes of the fields. Returns the number of the modified documents, or -1 if
+  an error occurs.
+*/
 template <class T>
 inline int TMongoODMapper<T>::updateAll(const TCriteria &cri, const QMap<int, QVariant> &values)
 {
@@ -299,6 +399,11 @@ inline int TMongoODMapper<T>::updateAll(const TCriteria &cri, const QMap<int, QV
 }
 
 
+/*!
+  Removes all documents that meet the \a criteria. Returns the number of the removed
+  documents, or -1 if an error occurs.
+  \warning If \a criteria is empty, all documents of the collection are removed.
+*/
 template <class T>
 inline int TMongoODMapper<T>::removeAll(const TCriteria &criteria)
 {

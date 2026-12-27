@@ -25,12 +25,22 @@ using enum TWebApplication::MultiProcessingModule;
 
 /*!
   \class TWebApplication
-  \brief The TWebApplication class provides an event loop for
+  \brief The TWebApplication class provides an event loop and the settings of
   TreeFrog applications.
+
+  The unique object is obtained by Tf::app().
+
+  \code
+  QString path = Tf::app()->publicPath() + "images/logo.png";
+  QVariant limit = Tf::app()->getConfigValue("myapp", "Limit", 100);  // config/myapp.ini
+  \endcode
+  \sa Tf::app(), Tf::conf(), TAppSettings
 */
 
 /*!
-  Constructor.
+  Constructor. Reads the settings files in the config directory of the web root
+  directory given as a command-line argument. The option '-e' specifies the
+  database environment.
 */
 TWebApplication::TWebApplication(int &argc, char **argv) :
 #ifdef TF_USE_GUI_MODULE
@@ -188,6 +198,9 @@ TWebApplication::TWebApplication(int &argc, char **argv) :
 }
 
 
+/*!
+  Destructor.
+*/
 TWebApplication::~TWebApplication()
 {
 }
@@ -221,7 +234,7 @@ bool TWebApplication::webRootExists() const
 }
 
 /*!
-  Returns the absolute path of the public directory.
+  Returns the absolute path of the public directory, with a trailing slash.
 */
 QString TWebApplication::publicPath() const
 {
@@ -229,7 +242,7 @@ QString TWebApplication::publicPath() const
 }
 
 /*!
-  Returns the absolute path of the config directory.
+  Returns the absolute path of the config directory, with a trailing slash.
 */
 QString TWebApplication::configPath() const
 {
@@ -237,7 +250,7 @@ QString TWebApplication::configPath() const
 }
 
 /*!
-  Returns the absolute path of the library directory.
+  Returns the absolute path of the library directory, with a trailing slash.
 */
 QString TWebApplication::libPath() const
 {
@@ -245,7 +258,7 @@ QString TWebApplication::libPath() const
 }
 
 /*!
-  Returns the absolute path of the log directory.
+  Returns the absolute path of the log directory, with a trailing slash.
 */
 QString TWebApplication::logPath() const
 {
@@ -253,7 +266,7 @@ QString TWebApplication::logPath() const
 }
 
 /*!
-  Returns the absolute path of the plugin directory.
+  Returns the absolute path of the plugin directory, with a trailing slash.
 */
 QString TWebApplication::pluginPath() const
 {
@@ -261,7 +274,7 @@ QString TWebApplication::pluginPath() const
 }
 
 /*!
-  Returns the absolute path of the tmp directory.
+  Returns the absolute path of the tmp directory, with a trailing slash.
 */
 QString TWebApplication::tmpPath() const
 {
@@ -269,8 +282,8 @@ QString TWebApplication::tmpPath() const
 }
 
 /*!
-  Returns true if the file of the application settings exists;
-  otherwise returns false.
+  Returns true if the file of the application settings exists and contains one or
+  more settings; otherwise returns false.
 */
 bool TWebApplication::appSettingsFileExists() const
 {
@@ -278,7 +291,9 @@ bool TWebApplication::appSettingsFileExists() const
 }
 
 /*!
-  Returns the absolute file path of the application settings.
+  Returns the absolute file path of the application settings, the
+  application.ini.
+  \sa Tf::appSettings()
 */
 QString TWebApplication::appSettingsFilePath() const
 {
@@ -286,8 +301,10 @@ QString TWebApplication::appSettingsFilePath() const
 }
 
 /*!
-  Returns a reference to the QSettings object for settings of the
-  SQL database \a databaseId.
+  Returns a reference to the map of the settings of the SQL database
+  \a databaseId for the current database environment. If there is no such
+  database, returns an empty map.
+  \sa databaseEnvironment()
 */
 const QVariantMap &TWebApplication::sqlDatabaseSettings(int databaseId) const
 {
@@ -296,8 +313,10 @@ const QVariantMap &TWebApplication::sqlDatabaseSettings(int databaseId) const
 }
 
 /*!
-  Returns the number of SQL database settings files set by the setting
-  \a DatabaseSettingsFiles in the application.ini.
+  Returns the number of SQL databases, i.e.\ the number of the files set by the
+  setting \a SqlDatabaseSettingsFiles in the application.ini, plus one if an SQL
+  database is used for the cache. The database IDs are from 0 to this number
+  minus 1.
 */
 int TWebApplication::sqlDatabaseSettingsCount() const
 {
@@ -305,14 +324,18 @@ int TWebApplication::sqlDatabaseSettingsCount() const
 }
 
 /*!
- */
+  Returns the ID of the SQL database used for the cache. If the backend of the
+  cache isn't an SQL database, returns -1.
+*/
 int TWebApplication::databaseIdForCache() const
 {
     return _cacheSqlDbIndex;
 }
 
 /*!
-  Returns a reference to the settings object for the specified engine.
+  Returns a reference to the map of the settings of the \a engine for the current
+  database environment.
+  \sa isKvsAvailable()
 */
 const QVariantMap &TWebApplication::kvsSettings(Tf::KvsEngine engine) const
 {
@@ -320,8 +343,8 @@ const QVariantMap &TWebApplication::kvsSettings(Tf::KvsEngine engine) const
 }
 
 /*!
-  Returns true if the settings of the specified engine is available;
-  otherwise returns false.
+  Returns true if the settings of the \a engine exist; otherwise returns false.
+  This function doesn't check the connection to the server.
 */
 bool TWebApplication::isKvsAvailable(Tf::KvsEngine engine) const
 {
@@ -331,7 +354,9 @@ bool TWebApplication::isKvsAvailable(Tf::KvsEngine engine) const
 
 /*!
   Returns the internet media type associated with the file extension
-  \a ext.
+  \a ext, which is defined in the internet_media_types.ini. If it isn't defined,
+  returns "text/plain". If \a appendCharset is true, the character set of the
+  HTTP output is appended to the types of text.
 */
 QByteArray TWebApplication::internetMediaType(const QString &ext, bool appendCharset)
 {
@@ -349,6 +374,7 @@ QByteArray TWebApplication::internetMediaType(const QString &ext, bool appendCha
 /*!
   Returns the error message for validation of the given \a rule. These messages
   are defined in the validation.ini.
+  \sa Tf::ValidationRule, TFormValidator
 */
 QString TWebApplication::validationErrorMessage(int rule) const
 {
@@ -356,8 +382,10 @@ QString TWebApplication::validationErrorMessage(int rule) const
 }
 
 /*!
-  Returns the module name for multi-processing that is set by the setting
-  \a MultiProcessingModule in the application.ini.
+  Returns the multi-processing module that is set by the setting
+  \a MultiProcessingModule in the application.ini, i.e.\ thread, epoll or uring.
+  Since epoll and uring are supported only on Linux, Thread is returned for them
+  on other platforms.
 */
 TWebApplication::MultiProcessingModule TWebApplication::multiProcessingModule() const
 {
@@ -392,8 +420,10 @@ TWebApplication::MultiProcessingModule TWebApplication::multiProcessingModule() 
 }
 
 /*!
-  Returns the maximum number of application servers, which is set in the
-  application.ini.
+  Returns the maximum number of application server processes, which is set by the
+  setting of the current module in the application.ini, such as
+  \a MPM.thread.MaxAppServers. If it is 0 or less, returns the number of the CPU
+  cores.
 */
 int TWebApplication::maxNumberOfAppServers() const
 {
@@ -411,8 +441,11 @@ int TWebApplication::maxNumberOfAppServers() const
 }
 
 /*!
-  Maximum number of action threads allowed to start simultaneously
-  per server process.
+  Returns the maximum number of threads per application server process that
+  execute actions simultaneously. For the modules thread and uring, it is set by
+  the setting in the application.ini, such as
+  \a MPM.thread.MaxThreadsPerAppServer, and 16 if not set. For the module epoll,
+  it is always 128.
 */
 int TWebApplication::maxNumberOfThreadsPerAppServer() const
 {
@@ -442,7 +475,7 @@ int TWebApplication::maxNumberOfThreadsPerAppServer() const
 }
 
 /*!
-  Returns the absolute file path of the routes config.
+  Returns the absolute file path of the routes config, the routes.cfg.
 */
 QString TWebApplication::routesConfigFilePath() const
 {
@@ -461,7 +494,8 @@ QString TWebApplication::systemLogFilePath() const
 
 /*!
   Returns the absolute file path of the access log, which is set by the
-  setting \a AccessLog.FilePath in the application.ini.
+  setting \a AccessLog.FilePath in the application.ini. If it isn't set, returns
+  an empty string.
 */
 QString TWebApplication::accessLogFilePath() const
 {
@@ -476,7 +510,8 @@ QString TWebApplication::accessLogFilePath() const
 
 /*!
   Returns the absolute file path of the SQL query log, which is set by the
-  setting \a SqlQueryLogFile in the application.ini.
+  setting \a SqlQueryLog.FilePath in the application.ini. If it isn't set,
+  returns an empty string.
 */
 QString TWebApplication::sqlQueryLogFilePath() const
 {
@@ -489,6 +524,9 @@ QString TWebApplication::sqlQueryLogFilePath() const
 }
 
 
+/*!
+  Reimplemented from QObject::timerEvent().
+*/
 void TWebApplication::timerEvent(QTimerEvent *event)
 {
     if (event->timerId() == _timer.timerId()) {
@@ -518,18 +556,35 @@ static TDatabaseContextThread *databaseContextMain()
 }
 
 
+/*!
+  Returns the thread that has an event loop and a database context, in which
+  background processes and delayed emails are processed.
+  \sa TBackgroundProcess
+*/
 QThread *TWebApplication::databaseContextMainThread() const
 {
     return databaseContextMain();
 }
 
 
+/*!
+  Returns the database context of the thread databaseContextMainThread().
+  Internal use only.
+*/
 TDatabaseContext *TWebApplication::mainDatabaseContext() const
 {
     return databaseContextMain();
 }
 
 
+/*!
+  Returns the settings of the file config/\a configName.ini or
+  config/\a configName.json as a map. The content of the file is cached at the
+  first time, so the application must be restarted to reflect changes to it. For
+  an INI file, the key of an item in a section is "section/key". If the file
+  doesn't exist, returns an empty map.
+  \sa getConfigValue(), Tf::conf()
+*/
 const QVariantMap &TWebApplication::getConfig(const QString &configName)
 {
     auto cnf = configName.toLower();
@@ -574,12 +629,22 @@ const QVariantMap &TWebApplication::getConfig(const QString &configName)
 }
 
 
+/*!
+  Returns the value of the \a key in the config file \a configName. If the
+  \a key doesn't exist, returns \a defaultValue.
+  \sa getConfig()
+*/
 QVariant TWebApplication::getConfigValue(const QString &configName, const QString &key, const QVariant &defaultValue)
 {
     return getConfig(configName).value(key, defaultValue);
 }
 
 
+/*!
+  Returns true if the cache is available, i.e.\ if the setting
+  \a Cache.SettingsFile is set in the application.ini; otherwise returns false.
+  \sa Tf::cache()
+*/
 bool TWebApplication::cacheEnabled() const
 {
     static bool enable = !Tf::appSettings()->value(Tf::CacheSettingsFile).toString().trimmed().isEmpty();
@@ -587,6 +652,10 @@ bool TWebApplication::cacheEnabled() const
 }
 
 
+/*!
+  Returns the name of the backend of the cache in lowercase, which is set by the
+  setting \a Cache.Backend in the application.ini.
+*/
 QString TWebApplication::cacheBackend() const
 {
     static QString backend = Tf::appSettings()->value(Tf::CacheBackend).toString().toLower();
@@ -594,6 +663,9 @@ QString TWebApplication::cacheBackend() const
 }
 
 
+/*!
+  Initializes the cache. Internal use only.
+*/
 void TWebApplication::initializeCache()
 {
     class CacheInitializer : public TJobScheduler {
@@ -615,6 +687,9 @@ void TWebApplication::initializeCache()
 }
 
 
+/*!
+  Cleans up the cache. Internal use only.
+*/
 void TWebApplication::cleanupCache()
 {
     class CacheCleaner : public TJobScheduler {
@@ -638,45 +713,40 @@ void TWebApplication::cleanupCache()
 
 /*!
   \fn QString TWebApplication::webRootPath() const
-  Returns the absolute path of the web root directory.
+  Returns the absolute path of the web root directory, with a trailing slash.
+*/
+
+
+/*!
+  \fn const QVariantMap &TWebApplication::loggerSettings() const
+  Returns a reference to the map of the settings of the logger, which are read
+  from the logger.ini.
 */
 
 /*!
-  \fn const QVariantMap &TWebApplication::appSettings() const
-  Returns a reference to the QSettings object for settings of the
-  web application, which file is the application.ini.
+  \fn const QVariantMap &TWebApplication::validationSettings() const
+  Returns a reference to the map of the settings of the validation, which are
+  read from the validation.ini.
 */
 
 /*!
-  \fn const QVariantMap &TWebApplication::loggerSettings () const
-  Returns a reference to the QSettings object for settings of the
-  logger, which file is logger.ini.
+  \fn QStringConverter::Encoding TWebApplication::encodingForInternal() const
+  Returns the encoding used internally, which is set by the setting
+  \a InternalEncoding in the application.ini. Default is UTF-8.
 */
 
 /*!
-  \fn const QVariantMap &TWebApplication::validationSettings () const
-  Returns a reference to the QSettings object for settings of the
-  validation, which file is validation.ini.
-*/
-
-/*!
-  \fn QTextCodec *TWebApplication::codecForInternal() const
-  Returns a pointer to the codec used internally, which is set by the
-  setting \a InternalEncoding in the application.ini. This codec is used
-  by QObject::tr() and toLocal8Bit() functions.
-*/
-
-/*!
-  \fn QTextCodec *TWebApplication::codecForHttpOutput() const
-  Returns a pointer to the codec of the HTTP output stream used by an
-  action view, which is set by the setting \a HttpOutputEncoding in
-  the application.ini.
+  \fn QStringConverter::Encoding TWebApplication::encodingForHttpOutput() const
+  Returns the encoding of the HTTP output used by the action views, which is set
+  by the setting \a HttpOutputEncoding in the application.ini. Default is UTF-8.
 */
 
 /*!
   \fn QString TWebApplication::databaseEnvironment() const
-  Returns the database environment, which string is used to load
-  the settings in database.ini.
+  Returns the database environment, such as "product", "dev" or "test", which is
+  the name of the section loaded from the database.ini and the settings files of
+  the KVS. It is set by the option '-e' of the treefrog command. Default is
+  "product".
   \sa setDatabaseEnvironment(const QString &environment)
 */
 
@@ -706,12 +776,20 @@ void TWebApplication::cleanupCache()
   \sa watchUnixSignal()
 */
 
-/*!
-  \fn void TWebApplication::timerEvent(QTimerEvent *)
-  Reimplemented from QObject::timerEvent().
-*/
 
 /*!
   \fn int TWebApplication::signalNumber()
   Returns the integral number of the received signal.
+*/
+
+/*!
+  \fn int TWebApplication::applicationServerId() const
+  Returns the ID of this application server process, which starts from 0. If the
+  process isn't an application server, returns -1.
+  \sa TJobScheduler
+*/
+
+/*!
+  \fn void TWebApplication::setMultiProcessingModule(MultiProcessingModule mpm)
+  Internal use only.
 */

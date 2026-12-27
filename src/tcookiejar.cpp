@@ -31,7 +31,8 @@ TCookieJar::TCookieJar(const TCookieJar &jar) :
 
 
 /*!
-  Adds the cookie \a cookie to the cookie jar.
+  Adds the \a cookie to the cookie jar. If the jar contains a cookie with the
+  same name, it is replaced.
 */
 void TCookieJar::addCookie(const TCookie &cookie)
 {
@@ -52,10 +53,15 @@ void TCookieJar::addCookie(const TCookie &cookie)
 
 /*!
   \fn TCookieJar &TCookieJar::operator=(const TCookieJar &jar)
-  Assigns other to this cookie jar and returns a reference to this cookie jar.
+  Assignment operator.
 */
 
 /*!
   \fn QList<TCookie> TCookieJar::allCookies() const
   Returns a list of all cookies in the cookie jar.
+*/
+
+/*!
+  \fn void TCookieJar::clear()
+  Removes all cookies from the cookie jar.
 */

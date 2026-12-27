@@ -16,7 +16,19 @@
 
 /*!
   \class TDebug
-  \brief The TDebug class provides a file output stream for debugging information.
+  \brief The TDebug class provides an output stream to the application log.
+
+  Use this class through the functions tFatal(), tError(), tWarn(), tInfo(),
+  tDebug() and tTrace(). The message is written when the object is destroyed.
+  The destinations, the layout and the threshold of the log are defined in
+  config/logger.ini.
+
+  \code
+  tDebug() << "id:" << id;
+  tDebug("id: %d", id);        // printf style
+  Tf::debug("id: {}", id);     // std::format style
+  \endcode
+  \sa Tf::debug()
 */
 
 namespace {
@@ -89,6 +101,11 @@ void Tf::releaseAppLoggers()
 }
 
 
+/*!
+  Writes the message \a msg with the \a priority, a value of Tf::LogPriority, to
+  the application log. Usually use the functions such as Tf::error() or
+  Tf::info() instead of this.
+*/
 void Tf::logging(int priority, const QByteArray &msg)
 {
     if (stream) {
@@ -107,6 +124,9 @@ static void tLogging(int priority, const char *msg, va_list ap)
 }
 
 
+/*!
+  Destructor. Writes the message to the application log.
+*/
 TDebug::~TDebug()
 {
     ts.flush();
@@ -119,12 +139,18 @@ TDebug::~TDebug()
 }
 
 
+/*!
+  Copy constructor.
+*/
 TDebug::TDebug(const TDebug &other) :
     buffer(other.buffer), ts(&buffer, QIODevice::WriteOnly), msgPriority(other.msgPriority)
 {
 }
 
 
+/*!
+  Assignment operator.
+*/
 TDebug &TDebug::operator=(const TDebug &other)
 {
     buffer = other.buffer;
@@ -134,7 +160,9 @@ TDebug &TDebug::operator=(const TDebug &other)
 }
 
 /*!
-  Writes the fatal message \a fmt to the file app.log.
+  Writes the fatal message, formatted according to the printf-style format
+  string \a fmt, to the application log. If the option ApplicationAbortOnFatal is
+  true in application.ini, the process is aborted.
 */
 void TDebug::fatal(const char *fmt, ...) const
 {
@@ -154,7 +182,8 @@ void TDebug::fatal(const char *fmt, ...) const
 }
 
 /*!
-  Writes the error message \a fmt to the file app.log.
+  Writes the error message, formatted according to the printf-style format
+  string \a fmt, to the application log.
 */
 void TDebug::error(const char *fmt, ...) const
 {
@@ -166,7 +195,8 @@ void TDebug::error(const char *fmt, ...) const
 }
 
 /*!
-  Writes the warning message \a fmt to the file app.log.
+  Writes the warning message, formatted according to the printf-style format
+  string \a fmt, to the application log.
 */
 void TDebug::warn(const char *fmt, ...) const
 {
@@ -178,7 +208,8 @@ void TDebug::warn(const char *fmt, ...) const
 }
 
 /*!
-  Writes the information message \a fmt to the file app.log.
+  Writes the information message, formatted according to the printf-style format
+  string \a fmt, to the application log.
 */
 void TDebug::info(const char *fmt, ...) const
 {
@@ -189,7 +220,8 @@ void TDebug::info(const char *fmt, ...) const
 }
 
 /*!
-  Writes the debug message \a fmt to the file app.log.
+  Writes the debug message, formatted according to the printf-style format
+  string \a fmt, to the application log.
 */
 void TDebug::debug(const char *fmt, ...) const
 {
@@ -200,7 +232,8 @@ void TDebug::debug(const char *fmt, ...) const
 }
 
 /*!
-  Writes the trace message \a fmt to the file app.log.
+  Writes the trace message, formatted according to the printf-style format
+  string \a fmt, to the application log.
 */
 void TDebug::trace(const char *fmt, ...) const
 {
@@ -209,3 +242,8 @@ void TDebug::trace(const char *fmt, ...) const
     tLogging(Tf::TraceLevel, fmt, ap);
     va_end(ap);
 }
+
+/*!
+  \fn TDebug::TDebug(int priority)
+  Constructs a stream of the \a priority, a value of Tf::LogPriority.
+*/

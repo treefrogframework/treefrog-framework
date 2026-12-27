@@ -18,9 +18,12 @@ QMutex sendMutex;
   \class TSendmailMailer
   \brief The TSendmailMailer class provides a simple functionality to send
   emails by sendmail command.
-  \sa TActionMailer
+  \sa TActionMailer, TSmtpMailer
 */
 
+/*!
+  Constructs a mailer that uses the \a command, such as "/usr/sbin/sendmail".
+*/
 TSendmailMailer::TSendmailMailer(const QString &command, QObject *parent) :
     QObject(parent),
     sendmailCmd(command),
@@ -29,6 +32,9 @@ TSendmailMailer::TSendmailMailer(const QString &command, QObject *parent) :
 }
 
 
+/*!
+  Destructor.
+*/
 TSendmailMailer::~TSendmailMailer()
 {
     if (!mailMessage.isEmpty()) {
@@ -37,6 +43,11 @@ TSendmailMailer::~TSendmailMailer()
 }
 
 
+/*!
+  Sends the \a message by the command and returns true if the command was started
+  for each of the recipients; otherwise returns false. The exit status of the
+  command isn't checked. This function blocks until it is completed.
+*/
 bool TSendmailMailer::send(const TMailMessage &message)
 {
     mailMessage = message;
@@ -46,6 +57,11 @@ bool TSendmailMailer::send(const TMailMessage &message)
 }
 
 
+/*!
+  Queues the \a message and returns immediately. It is sent by the event loop of
+  the thread to which this mailer belongs, and then this mailer is deleted.
+  Therefore the mailer must be created with \a new.
+*/
 void TSendmailMailer::sendLater(const TMailMessage &message)
 {
     mailMessage = message;
@@ -53,6 +69,9 @@ void TSendmailMailer::sendLater(const TMailMessage &message)
 }
 
 
+/*!
+  Sends the queued message and deletes this object. Internal use only.
+*/
 void TSendmailMailer::sendAndDeleteLater()
 {
     send();
@@ -61,6 +80,9 @@ void TSendmailMailer::sendAndDeleteLater()
 }
 
 
+/*!
+  Sends the message that has been set. Internal use only.
+*/
 bool TSendmailMailer::send()
 {
     QMutexLocker locker(&sendMutex);  // Global lock for load reduction of mail server
@@ -91,3 +113,8 @@ bool TSendmailMailer::send()
 
     return true;
 }
+
+/*!
+  \fn QString TSendmailMailer::key() const
+  Returns "sendmail".
+*/

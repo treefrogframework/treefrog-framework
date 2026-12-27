@@ -214,8 +214,17 @@ private:
 
 
 /*!
-  Creates a \<a\> link tag of the given \a text using the given URL
-  \a url and HTML attributes \a attributes.
+  Creates a \<a\> link tag of the \a text to the \a url with the HTML attributes
+  \a attributes.
+
+  \code
+  <%== linkTo("Show", urla("show", blog.id())) %>
+  <%== linkTo("Back", url("Blog", "index"), a("class", "menu")) %>
+  \endcode
+
+  The \a text is output without HTML escape, so that it can contain HTML tags.
+  Escape it by THttpUtility::htmlEscape() if it is given by users.
+  \sa TActionHelper::url(), TActionHelper::urla()
 */
 inline QString TViewHelper::linkTo(const QString &text, const QUrl &url, const THtmlAttribute &attributes) const
 {
@@ -223,9 +232,9 @@ inline QString TViewHelper::linkTo(const QString &text, const QUrl &url, const T
 }
 
 /*!
-  Creates a \<a\> link tag of the given text using the given \a url.
-  This is an overloaded function. Returns a link tag if \a condition is true;
-  otherwise returns a null string.
+  Creates a \<a\> link tag of the \a text to the \a url if \a condition is true;
+  otherwise returns the \a text only.
+  \sa linkTo()
 */
 inline QString TViewHelper::linkToIf(bool condition, const QString &text, const QUrl &url, Tf::HttpMethod method,
     const QString &jsCondition, const THtmlAttribute &attributes) const
@@ -234,9 +243,9 @@ inline QString TViewHelper::linkToIf(bool condition, const QString &text, const 
 }
 
 /*!
-  Creates a \<a\> link tag of the given text using the given \a url.
-  This is an overloaded function. Returns a link tag if \a condition is false;
-  otherwise returns a null string.
+  Creates a \<a\> link tag of the \a text to the \a url if \a condition is false;
+  otherwise returns the \a text only.
+  \sa linkTo()
 */
 inline QString TViewHelper::linkToUnless(bool condition, const QString &text, const QUrl &url, Tf::HttpMethod method,
     const QString &jsCondition, const THtmlAttribute &attributes) const
@@ -317,8 +326,8 @@ inline QString TViewHelper::anchorFunction(const QString &text,
 }
 
 /*!
-  Creates a input tag with type="text", name=\a "name" and value=\a "value".
-  This function overloads inputTag().
+  Creates an input tag of type="text" with name=\a name and value=\a value. The
+  \a value is escaped.
 */
 inline QString TViewHelper::inputTextTag(const QString &name, const QVariant &value,
     const THtmlAttribute &attributes) const
@@ -327,8 +336,9 @@ inline QString TViewHelper::inputTextTag(const QString &name, const QVariant &va
 }
 
 /*!
-  Creates a input tag with type="file", name=\a "name".
-  This function overloads inputTag().
+  Creates an input tag of type="file" with name=\a name. The form must be
+  created with the argument multipart of true.
+  \sa formTag(), TMultipartFormData
 */
 inline QString TViewHelper::inputFileTag(const QString &name,
     const THtmlAttribute &attributes) const
@@ -337,8 +347,7 @@ inline QString TViewHelper::inputFileTag(const QString &name,
 }
 
 /*!
-  Creates a input tag with type="password", name=\a "name" and value=\a "value".
-  This function overloads inputTag().
+  Creates an input tag of type="password" with name=\a name and value=\a value.
 */
 inline QString TViewHelper::inputPasswordTag(const QString &name, const QVariant &value,
     const THtmlAttribute &attributes) const
@@ -347,8 +356,7 @@ inline QString TViewHelper::inputPasswordTag(const QString &name, const QVariant
 }
 
 /*!
-  Creates a input tag with type="hidden", name=\a "name" and value=\a "value".
-  This function overloads inputTag().
+  Creates an input tag of type="hidden" with name=\a name and value=\a value.
 */
 inline QString TViewHelper::inputHiddenTag(const QString &name, const QVariant &value,
     const THtmlAttribute &attributes) const
@@ -357,7 +365,8 @@ inline QString TViewHelper::inputHiddenTag(const QString &name, const QVariant &
 }
 
 /*!
-  Creates a \<img\> image tag with src=\a "src".
+  This is an overloaded function. Creates an \<img\> tag of the image \a src
+  with the HTML attributes \a attributes.
 */
 inline QString TViewHelper::imageTag(const QString &src, const THtmlAttribute &attributes) const
 {
@@ -365,9 +374,10 @@ inline QString TViewHelper::imageTag(const QString &src, const THtmlAttribute &a
 }
 
 /*!
-  \fn QString TViewHelper::imageLinkTo(const QUrl &url, const QString &src, bool withTimestamp, const QString &alt, const THtmlAttribute &attributes) const
-  Creates a \<a\> link tag of a given \a url with a \<img\> tag of
-  src=\a "src".
+  Creates a \<a\> link tag to the \a url that contains the image \a src. If
+  \a withTimestamp is true, the timestamp of the file is appended to the path of
+  the image. The \a attributes are set to the \<img\> tag.
+  \sa imageTag()
 */
 inline QString TViewHelper::imageLinkTo(const QUrl &url, const QString &src, bool withTimestamp,
     const QString &alt, const THtmlAttribute &attributes) const
@@ -376,9 +386,7 @@ inline QString TViewHelper::imageLinkTo(const QUrl &url, const QString &src, boo
 }
 
 /*!
-  \fn QString TViewHelper::imageLinkTo(const QUrl &url, const QString &src, const THtmlAttribute &attributes) const
-  Creates a \<a\> link tag of a given \a url with a \<img\> tag of
-  src=\a "src".
+  This is an overloaded function. The timestamp of the file isn't appended.
 */
 inline QString TViewHelper::imageLinkTo(const QUrl &url, const QString &src, const THtmlAttribute &attributes) const
 {
@@ -386,9 +394,9 @@ inline QString TViewHelper::imageLinkTo(const QUrl &url, const QString &src, con
 }
 
 /*!
-  \fn QString TViewHelper::inlineImageTag(const QString &filePath, const QString &mediaType, const THtmlAttribute &attributes) const
-  Creates a inline image tag with data of \a filePath and \a mediaType.
- */
+  This is an overloaded function. Creates an \<img\> tag in which the content of
+  the image \a file is embedded.
+*/
 inline QString TViewHelper::inlineImageTag(const QFileInfo &file, const QString &mediaType,
     const THtmlAttribute &attributes) const
 {
@@ -396,9 +404,9 @@ inline QString TViewHelper::inlineImageTag(const QFileInfo &file, const QString 
 }
 
 /*!
-  \fn QString TViewHelper::inlineImageTag(const QByteArray &data, const QString &mediaType, const THtmlAttribute &attributes) const
-  Creates a inline image tag with \a data and \a mediaType.
- */
+  This is an overloaded function. Creates an \<img\> tag in which the image
+  \a data is embedded.
+*/
 inline QString TViewHelper::inlineImageTag(const QByteArray &data, const QString &mediaType,
     const THtmlAttribute &attributes) const
 {

@@ -13,9 +13,30 @@
 
 /*!
   \class TCache
-  \brief The TCache class stores items so that can be served faster.
+  \brief The TCache class stores items in the cache, which is shared by all
+  requests.
+
+  Get the object by Tf::cache(). The backend, such as SQLite, Redis, memcached or
+  the shared memory, is specified by the option Cache.Backend in application.ini
+  and configured in cache.ini. If the cache is disabled, nothing is stored and
+  empty values are returned.
+
+  \code
+  QByteArray html = Tf::cache()->get("top");
+  if (html.isEmpty()) {
+      html = generateTopPage();
+      Tf::cache()->set("top", html, 60);  // for 60 seconds
+  }
+  \endcode
+
+  To cache the whole response of an action, use
+  TActionController::renderAndCache() and TActionController::renderOnCache().
+  \sa Tf::cache()
 */
 
+/*!
+  Constructor. Use Tf::cache() to get the object.
+*/
 TCache::TCache()
 {
     static int CacheGcProbability = TAppSettings::instance()->value(Tf::CacheGcProbability).toInt();
@@ -36,6 +57,9 @@ TCache::TCache()
 }
 
 
+/*!
+  Destructor.
+*/
 TCache::~TCache()
 {
     if (_cache) {
@@ -45,6 +69,9 @@ TCache::~TCache()
 }
 
 
+/*!
+  Initializes the backend. Internal use only.
+*/
 void TCache::initialize()
 {
     if (_cache) {
@@ -53,6 +80,9 @@ void TCache::initialize()
 }
 
 
+/*!
+  Cleans up the backend. Internal use only.
+*/
 void TCache::cleanup()
 {
     if (_cache) {
@@ -61,9 +91,10 @@ void TCache::cleanup()
 }
 
 /*!
-  Stores a new item with the \a key and a \a value in the cache and sets the
-  timeout after a given number of \a seconds.
- */
+  Stores the \a value of the \a key in the cache, which expires after \a seconds.
+  If the \a key exists, it is overwritten. Returns true if successful; otherwise
+  returns false.
+*/
 bool TCache::set(const QByteArray &key, const QByteArray &value, int seconds)
 {
     bool ret = false;
@@ -84,8 +115,9 @@ bool TCache::set(const QByteArray &key, const QByteArray &value, int seconds)
 }
 
 /*!
-  Returns the value associated with the \a key.
- */
+  Returns the value of the \a key. If there is no such item or it has expired, an
+  empty array is returned.
+*/
 QByteArray TCache::get(const QByteArray &key)
 {
     QByteArray value;
@@ -100,8 +132,8 @@ QByteArray TCache::get(const QByteArray &key)
 }
 
 /*!
-  Removes the item that have the \a key from the cache.
- */
+  Removes the item of the \a key from the cache.
+*/
 void TCache::remove(const QByteArray &key)
 {
     if (_cache) {
@@ -120,6 +152,10 @@ void TCache::clear()
 }
 
 
+/*!
+  Returns true if the option Cache.EnableCompression is true in application.ini, in
+  which case the values are compressed by LZ4.
+*/
 bool TCache::compressionEnabled()
 {
     static bool compression = Tf::appSettings()->value(Tf::CacheEnableCompression).toBool();

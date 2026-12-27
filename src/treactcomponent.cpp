@@ -9,10 +9,28 @@
 #include <TJSLoader>
 #include <TReactComponent>
 
+/*!
+  \class TReactComponent
+  \brief The TReactComponent class renders a component of React on the server side.
+
+  \code
+  TReactComponent component("Hello");  // script/Hello.jsx
+  QString html = component.renderToString("<Hello name=\"World\"/>");
+  \endcode
+
+  The modules react-with-addons and react-dom-server are required in the search
+  paths of JavaScript.
+  \sa TJSLoader
+*/
+
 //#define tSystemError(fmt, ...)  printf(fmt "\n", ## __VA_ARGS__)
 //#define tSystemDebug(fmt, ...)  printf(fmt "\n", ## __VA_ARGS__)
 
 
+/*!
+  Constructs a component of the JSX module \a moduleName. The \a searchPaths are
+  searched before the default search paths.
+*/
 TReactComponent::TReactComponent(const QString &moduleName, const QStringList &searchPaths) :
     jsLoader(new TJSLoader(moduleName, TJSLoader::Jsx)), loadedTime()
 {
@@ -24,18 +42,31 @@ TReactComponent::TReactComponent(const QString &moduleName, const QStringList &s
 }
 
 
+/*!
+  Adds the module \a moduleName to be loaded before the component.
+  \sa TJSLoader::import()
+*/
 void TReactComponent::import(const QString &moduleName)
 {
     jsLoader->import(moduleName);
 }
 
 
+/*!
+  Adds the module \a moduleName to be assigned to the variable \a defaultMember
+  before the component is loaded.
+*/
 void TReactComponent::import(const QString &defaultMember, const QString &moduleName)
 {
     jsLoader->import(defaultMember, moduleName);
 }
 
 
+/*!
+  Renders the \a component written in JSX, e.g.\ "<Hello/>", and returns the HTML.
+  If the module can't be loaded, returns an empty string. The module is reloaded
+  if its file has been updated.
+*/
 QString TReactComponent::renderToString(const QString &component)
 {
     auto *context = jsLoader->load();
@@ -60,3 +91,8 @@ QString TReactComponent::renderToString(const QString &component)
     tSystemDebug("TReactComponent func: {}", func);
     return context->evaluate(func).toString();
 }
+
+/*!
+  \fn QDateTime TReactComponent::loadedDateTime() const
+  Returns the date and time at which the module was loaded.
+*/

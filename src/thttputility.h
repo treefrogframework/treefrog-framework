@@ -47,65 +47,65 @@ private:
 
 
 /*!
-  Internal use.
- */
+  Returns the string of the number \a n.
+*/
 inline QString THttpUtility::htmlEscape(int n)
 {
     return QString::number(n);
 }
 
 /*!
-  Internal use.
- */
+  Returns the string of the number \a n.
+*/
 inline QString THttpUtility::htmlEscape(uint n)
 {
     return QString::number(n);
 }
 
 /*!
-  Internal use.
- */
+  Returns the string of the number \a n.
+*/
 inline QString THttpUtility::htmlEscape(long n)
 {
     return QString::number(n);
 }
 
 /*!
-  Internal use.
- */
+  Returns the string of the number \a n.
+*/
 inline QString THttpUtility::htmlEscape(ulong n)
 {
     return QString::number(n);
 }
 
 /*!
-  Internal use.
- */
+  Returns the string of the number \a n.
+*/
 inline QString THttpUtility::htmlEscape(qlonglong n)
 {
     return QString::number(n);
 }
 
 /*!
-  Internal use.
- */
+  Returns the string of the number \a n.
+*/
 inline QString THttpUtility::htmlEscape(qulonglong n)
 {
     return QString::number(n);
 }
 
 /*!
-  Internal use.
- */
+  Returns the string of the number \a n.
+*/
 inline QString THttpUtility::htmlEscape(double n)
 {
     return QString::number(n);
 }
 
 /*!
- * Returns a string that has quotes removed from the start and
- * the end.
- */
+  Returns the \a string from which the whitespaces and the pair of the single or
+  double quotes at the start and the end are removed.
+*/
 inline QString THttpUtility::trimmedQuotes(const QString &string)
 {
     QString s = string.trimmed();

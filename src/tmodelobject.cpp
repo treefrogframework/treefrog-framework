@@ -10,11 +10,14 @@
 
 /*!
   \class TModelObject
-  \brief The TModelObject class provides an abstract base for model objects
+  \brief The TModelObject class is the abstract base class of objects that hold the
+  data of a model.
+  \sa TSqlObject, TMongoObject
 */
 
 /*!
-  Returns a map object of the properties.
+  Returns the map of the properties. The keys are the names of the fields in the
+  data storage.
 */
 QVariantMap TModelObject::toVariantMap() const
 {
@@ -31,7 +34,7 @@ QVariantMap TModelObject::toVariantMap() const
 }
 
 /*!
-  Set the \a values to the properties of the object.
+  Sets the \a values to the properties of the object. Unknown keys are ignored.
 */
 void TModelObject::setProperties(const QVariantMap &values)
 {
@@ -65,3 +68,34 @@ QStringList TModelObject::propertyNames() const
     }
     return ret;
 }
+
+/*!
+  \fn TModelObject::TModelObject()
+  Constructor.
+*/
+
+/*!
+  \fn bool TModelObject::isNull() const
+  Must be implemented to return true if the object isn't associated with data in
+  the data storage.
+*/
+
+/*!
+  \fn bool TModelObject::create()
+  Must be implemented to create new data in the data storage.
+*/
+
+/*!
+  \fn bool TModelObject::update()
+  Must be implemented to update the data in the data storage.
+*/
+
+/*!
+  \fn bool TModelObject::save()
+  Must be implemented to create or update the data in the data storage.
+*/
+
+/*!
+  \fn bool TModelObject::remove()
+  Must be implemented to remove the data from the data storage.
+*/

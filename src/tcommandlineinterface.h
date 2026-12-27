@@ -11,6 +11,30 @@
 #include <QtCore>
 
 
+/*!
+  \def TF_CLI_MAIN(STATICFUNCTION)
+  Defines the main() function of a command-line program that uses the models and
+  the databases of an application. The function STATICFUNCTION, which returns the
+  exit code as int, is executed in a thread with a database context. The
+  transactions are committed after it returned.
+
+  \code
+  #include <TCommandLineInterface>
+  #include "blog.h"
+
+  static int countBlogs()
+  {
+      std::printf("%d\n", (int)Blog::getAll().count());
+      return 0;
+  }
+
+  TF_CLI_MAIN(countBlogs)
+  \endcode
+
+  The root directory of the application is given as an argument of the program,
+  or the current directory is used. The option "-e" specifies the database
+  environment; default is "product".
+*/
 #define TF_CLI_MAIN(STATICFUNCTION)                                                                                 \
     int main(int argc, char *argv[])                                                                                \
     {                                                                                                               \

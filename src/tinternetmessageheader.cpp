@@ -12,7 +12,9 @@ using namespace Tf;
 
 /*!
   \class TInternetMessageHeader
-  \brief The TInternetMessageHeader class contains internet message headers.
+  \brief The TInternetMessageHeader class contains the header fields of an
+  internet message, such as an HTTP message or an e-mail. The names of the
+  fields are case-insensitive.
 */
 
 /*!
@@ -46,8 +48,9 @@ bool TInternetMessageHeader::hasRawHeader(const QByteArray &key) const
 }
 
 /*!
-  Returns the raw value for the entry with the given \a key. If no entry
-  has this key, an empty byte array is returned.
+  Returns the value of the header field \a key. If there are multiple fields with
+  the \a key, the first one is returned. If there is no such field, a null byte
+  array is returned.
 */
 QByteArray TInternetMessageHeader::rawHeader(const QByteArray &key) const
 {
@@ -60,7 +63,7 @@ QByteArray TInternetMessageHeader::rawHeader(const QByteArray &key) const
 }
 
 /*!
-  Returns a list of all raw headers.
+  Returns the list of the names of all header fields.
 */
 QByteArrayList TInternetMessageHeader::rawHeaderList() const
 {
@@ -73,8 +76,8 @@ QByteArrayList TInternetMessageHeader::rawHeaderList() const
 }
 
 /*!
-  Sets the raw header \a key to be of value \a value.
-  If \a key was previously set, it is overridden.
+  Sets the header field \a key to the \a value. If there is already a field with
+  the \a key, it is overwritten; if \a value is null, it is removed.
 */
 void TInternetMessageHeader::setRawHeader(const QByteArray &key, const QByteArray &value)
 {
@@ -98,8 +101,9 @@ void TInternetMessageHeader::setRawHeader(const QByteArray &key, const QByteArra
 }
 
 /*!
-  Sets the raw header \a key to be of value \a value.
-  If \a key was previously set, it is added multiply.
+  Adds a header field \a key of the \a value. Even if there is already a field
+  with the \a key, another one is added. Nothing is done if \a key is empty or
+  \a value is null.
 */
 void TInternetMessageHeader::addRawHeader(const QByteArray &key, const QByteArray &value)
 {
@@ -126,7 +130,8 @@ void TInternetMessageHeader::setContentType(const QByteArray &type)
 }
 
 /*!
-  Returns the value of the header field content-length.
+  Returns the value of the header field content-length, or 0 if there is no such
+  field.
 */
 int64_t TInternetMessageHeader::contentLength() const
 {
@@ -162,16 +167,16 @@ void TInternetMessageHeader::setDate(const QByteArray &date)
 }
 
 /*!
-  Sets the value of the header field Date to the current date/time.
- */
+  Sets the header field Date to the current time in GMT.
+*/
 void TInternetMessageHeader::setCurrentDate()
 {
     setDate(THttpUtility::getUTCTimeString());
 }
 
 /*!
-  Sets the value of the header field Date to \a localTime
-  as the local time on the computer.
+  Sets the header field Date to the \a dateTime with the offset of the time zone,
+  in the format for e-mails.
 */
 void TInternetMessageHeader::setDate(const QDateTime &dateTime)
 {
@@ -248,7 +253,7 @@ void TInternetMessageHeader::parse(const QByteArray &header)
 }
 
 /*!
-  Removes all the entries with the key \a key from the HTTP header.
+  Removes all header fields with the \a key.
 */
 void TInternetMessageHeader::removeAllRawHeaders(const QByteArray &key)
 {
@@ -261,7 +266,7 @@ void TInternetMessageHeader::removeAllRawHeaders(const QByteArray &key)
 }
 
 /*!
-  Removes the entries with the key \a key from the HTTP header.
+  Removes the first header field with the \a key.
 */
 void TInternetMessageHeader::removeRawHeader(const QByteArray &key)
 {

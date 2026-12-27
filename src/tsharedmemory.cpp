@@ -54,12 +54,12 @@
 */
 
 /*!
-  \fn TSharedMemory::size_t size() const;
+  \fn size_t TSharedMemory::size() const
   Returns the size of the attached shared memory segment.
 */
 
 /*!
-  \fn TSharedMemory::size_t dataSize() const;
+  \fn size_t TSharedMemory::dataSize() const
   Returns the size of the memory area that data() points to.
 */
 

@@ -26,10 +26,18 @@ thread_local TDatabaseContext *databaseContextPtrTls = nullptr;
 
 /*!
   \class TDatabaseContext
-  \brief The TDatabaseContext class is the base class of contexts for
-  database access.
+  \brief The TDatabaseContext class holds the connections and the transactions of
+  the databases in a context, such as a request.
+
+  Usually applications don't use this class directly; the current one is returned
+  by Tf::currentDatabaseContext(). A connection is taken from the pool when it is
+  accessed first, and is returned to the pool when the context ends.
+  \sa Tf::currentDatabaseContext()
 */
 
+/*!
+  Constructor.
+*/
 TDatabaseContext::TDatabaseContext()
 {
     const int count = Tf::app()->sqlDatabaseSettingsCount();
@@ -44,6 +52,9 @@ TDatabaseContext::TDatabaseContext()
 }
 
 
+/*!
+  Destructor. Rolls back the active transactions and releases the connections.
+*/
 TDatabaseContext::~TDatabaseContext()
 {
     release();
@@ -51,6 +62,10 @@ TDatabaseContext::~TDatabaseContext()
 }
 
 
+/*!
+  Returns the SQL database of the \a id and begins a transaction if it hasn't begun.
+  If the \a id is invalid, RuntimeException is thrown.
+*/
 TSqlDatabase &TDatabaseContext::getSqlDatabase(int id)
 {
     if (id < 0) {
@@ -86,6 +101,10 @@ TSqlDatabase &TDatabaseContext::getSqlDatabase(int id)
 }
 
 
+/*!
+  Rolls back the active transactions and returns the connections of the SQL
+  databases to the pool.
+*/
 void TDatabaseContext::releaseSqlDatabases()
 {
     rollbackTransactions();
@@ -98,6 +117,9 @@ void TDatabaseContext::releaseSqlDatabases()
 }
 
 
+/*!
+  Returns the handle of the KVS database of the \a engine.
+*/
 TKvsDatabase::Handle &TDatabaseContext::getKvsDatabase(Tf::KvsEngine engine)
 {
     auto &handle = kvsDatabases[(int)engine];
@@ -110,6 +132,9 @@ TKvsDatabase::Handle &TDatabaseContext::getKvsDatabase(Tf::KvsEngine engine)
 }
 
 
+/*!
+  Returns the connections of the KVS databases to the pool.
+*/
 void TDatabaseContext::releaseKvsDatabases()
 {
     for (auto &handle : kvsDatabases) {
@@ -120,6 +145,9 @@ void TDatabaseContext::releaseKvsDatabases()
 }
 
 
+/*!
+  Rolls back the active transactions and returns all connections to the pool.
+*/
 void TDatabaseContext::release()
 {
     // Releases all SQL database sessions
@@ -132,6 +160,10 @@ void TDatabaseContext::release()
 }
 
 
+/*!
+  Enables the transaction of the SQL database \a id if \a enable is true; otherwise
+  disables it. This must be called before the database is accessed.
+*/
 void TDatabaseContext::setTransactionEnabled(bool enable, int id)
 {
     if (id < 0 || id >= (int)sqlTransactions.size()) {
@@ -143,6 +175,9 @@ void TDatabaseContext::setTransactionEnabled(bool enable, int id)
 }
 
 
+/*!
+  Commits the transactions of all SQL databases.
+*/
 void TDatabaseContext::commitTransactions()
 {
     for (auto it = sqlTransactions.begin(); it != sqlTransactions.end(); ++it) {
@@ -151,6 +186,10 @@ void TDatabaseContext::commitTransactions()
 }
 
 
+/*!
+  Commits the transaction of the SQL database \a id. Returns true if successful;
+  otherwise returns false.
+*/
 bool TDatabaseContext::commitTransaction(int id)
 {
     bool res = false;
@@ -166,6 +205,9 @@ bool TDatabaseContext::commitTransaction(int id)
 }
 
 
+/*!
+  Rolls back the transactions of all SQL databases.
+*/
 void TDatabaseContext::rollbackTransactions()
 {
     for (auto it = sqlTransactions.begin(); it != sqlTransactions.end(); ++it) {
@@ -174,6 +216,10 @@ void TDatabaseContext::rollbackTransactions()
 }
 
 
+/*!
+  Rolls back the transaction of the SQL database \a id. Returns true if successful;
+  otherwise returns false.
+*/
 bool TDatabaseContext::rollbackTransaction(int id)
 {
     bool res = false;
@@ -187,18 +233,29 @@ bool TDatabaseContext::rollbackTransaction(int id)
 }
 
 
+/*!
+  Returns the seconds since a database was accessed last, or -1 if no database has
+  been accessed.
+*/
 int TDatabaseContext::idleTime() const
 {
     return (idleElapsed > 0) ? (uint)std::time(nullptr) - idleElapsed : -1;
 }
 
 
+/*!
+  Returns the context set to the current thread, or null if there is none. Use
+  Tf::currentDatabaseContext() instead in applications.
+*/
 TDatabaseContext *TDatabaseContext::currentDatabaseContext()
 {
     return databaseContextPtrTls;
 }
 
 
+/*!
+  Sets the \a context to the current thread. Internal use only.
+*/
 void TDatabaseContext::setCurrentDatabaseContext(TDatabaseContext *context)
 {
     if (context && databaseContextPtrTls) {
@@ -208,6 +265,10 @@ void TDatabaseContext::setCurrentDatabaseContext(TDatabaseContext *context)
 }
 
 
+/*!
+  Returns the cache of this context.
+  \sa Tf::cache()
+*/
 TCache *TDatabaseContext::cache()
 {
     if (!cachep) {

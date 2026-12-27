@@ -9,53 +9,23 @@
 
 /*!
   \class TSqlQueryORMapper
-  \brief The TSqlQueryORMapper class is a template class that creates
-         ORM objects by executing and manipulating SQL statements.
-*/
+  \brief The TSqlQueryORMapper class is a template class that retrieves objects of
+  TSqlObject by executing SQL statements.
 
+  The template parameter is a subclass of TSqlObject. The columns of the result
+  are set to the properties with the same name.
 
-/*!
-  \fn TSqlQueryORMapper<T>::TSqlQueryORMapper(const QString &, int)
-  Constructs a TSqlQueryORMapper object using the SQL \a query and the
-  database \a databaseId. The \a query string must be to retrieve the
-  ORM objects specified by the class \a T.
-*/
+  \code
+  TSqlQueryORMapper<BlogObject> mapper;
+  mapper.prepare("SELECT * FROM blog WHERE title LIKE ? ORDER BY id").addBind("Qt%");
+  if (mapper.exec()) {
+      while (mapper.next()) {
+          BlogObject obj = mapper.value();
+      }
+  }
+  \endcode
 
-
-/*!
-  \fn TSqlQueryORMapper<T>::TSqlQueryORMapper(int)
-  Constructs a TSqlQueryORMapper object using the database \a databaseId.
-*/
-
-
-/*!
-  \fn TSqlQueryORMapper<T> &TSqlQueryORMapper<T>::prepare(const QString &)
-  Prepares the SQL query \a query to retrieve the ORM objects specified by
-  the class \a T.
-*/
-
-
-/*!
-  \fn int TSqlQueryORMapper<T>::find()
-  Executes the prepared SQL query and returns the number of the ORM objects.
-  TSqlQueryORMapperIterator is used to get the retrieved ORM objects.
-*/
-
-
-/*!
-  \fn T TSqlQueryORMapper<T>::findFirst()
-  Executes the prepared SQL query and returns the first ORM object.
-*/
-
-
-/*!
-  \fn T TSqlQueryORMapper<T>::value() const
-  Returns the current ORM object in the results retrieved by the query.
-*/
-
-
-/*!
-  \fn QString TSqlQueryORMapper<T>::fieldName(int index) const
-  Returns the name of the field at position \a index in the class \a T.
-  If the field does not exist, an empty string is returned.
+  If the database reports the number of the rows, i.e. size() isn't -1, a
+  range-based for loop can also be used. For SQLite, use next().
+  \sa TSqlQuery, TSqlObject, TSqlORMapper
 */

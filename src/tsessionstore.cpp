@@ -9,6 +9,10 @@
 #include <TSessionStore>
 
 
+/*!
+  Returns the lifetime of sessions in seconds, which is specified by the option
+  Session.GcMaxLifeTime in application.ini.
+*/
 int64_t TSessionStore::lifeTimeSecs()
 {
     static int64_t lifetime = []() {
@@ -21,37 +25,35 @@ int64_t TSessionStore::lifeTimeSecs()
 
 /*!
   \class TSessionStore
-  \brief The TSessionStore is an abstract class that stores HTTP sessions.
+  \brief The TSessionStore class is the abstract base class of session stores.
+
+  To add an original session store, implement a subclass of this class and make
+  it a plugin by TSessionStorePlugin. The store to be used is specified by the
+  option Session.StoreType in application.ini.
+  \sa TSession
+*/
+
+
+/*!
+  \fn TSession TSessionStore::find(const QByteArray &id)
+  Must be implemented to return the session with the ID \a id. If there is no
+  such session or it has expired, an empty session must be returned.
 */
 
 /*!
-  \fn virtual QString TSessionStore::key() const
-  Returns the key i.e.\ the name of the sesseion store.
-  This function should be called from any reimplementations of key().
+  \fn bool TSessionStore::store(TSession &session)
+  Must be implemented to store the \a session. Returns true if successful;
+  otherwise returns false.
 */
 
 /*!
-  \fn virtual TSession TSessionStore::find(const QByteArray &id, const QDateTime &expiration)
-  Returns the session which has the ID \a id and is newer than or equal
-  to the \a expiration datetime in the session store. If the store
-  contains no such session, the function returns a empty session.
-  This function should be called from any reimplementations of find().
+  \fn int TSessionStore::gc(const QDateTime &expire)
+  Must be implemented to remove all sessions that were updated before the
+  \a expire. Returns the number of the removed sessions.
 */
 
 /*!
-  \fn virtual bool TSessionStore::store(TSession &sesion)
-  Stores the \a session in the session store.
-  This function should be called from any reimplementations of store().
-*/
-
-/*!
-  \fn virtual bool TSessionStore::remove(const QDateTime &expiration)
-  Removes all sessions older than the \a expiration datetime.
-  This function should be called from any reimplementations of remove().
-*/
-
-/*!
-  \fn virtual bool TSessionStore::remove(const QByteArray &id)
-  Removes the session with the ID \a id.
-  This function should be called from any reimplementations of remove().
+  \fn bool TSessionStore::remove(const QByteArray &id)
+  Must be implemented to remove the session with the ID \a id. Returns true if
+  successful; otherwise returns false.
 */

@@ -23,7 +23,8 @@ const QFile::Permissions TMimeEntity::DefaultPermissions = TMultipartFormData::D
 
 /*!
   \class TMimeHeader
-  \brief The TMimeHeader class contains MIME header information for internet.
+  \brief The TMimeHeader class contains the header of a MIME entity.
+  \sa TMimeEntity
 */
 
 /*!
@@ -44,7 +45,8 @@ TMimeHeader &TMimeHeader::operator=(const TMimeHeader &other)
 }
 
 /*!
-  Returns the value of the header \a headerName.
+  Returns the value of the header field \a headerName, which is
+  case-insensitive.
 */
 QByteArray TMimeHeader::header(const QByteArray &headerName) const
 {
@@ -58,7 +60,7 @@ QByteArray TMimeHeader::header(const QByteArray &headerName) const
 }
 
 /*!
-  Sets the header \a headerName to be of value \a value.
+  Adds the header field \a headerName of the \a value.
 */
 void TMimeHeader::setHeader(const QByteArray &headerName, const QByteArray &value)
 {
@@ -86,9 +88,9 @@ QByteArray TMimeHeader::dataName() const
 }
 
 /*!
-  Returns the value of the 'filename' parameter in the header field
-  content-disposition, indicating the original name of the file before
-  uploading.
+  Returns the parameter 'filename' of the header field content-disposition, i.e.
+  the name of the file on the client. As it is given by the client, don't use it
+  as a path on the server without validation.
 */
 QString TMimeHeader::originalFileName() const
 {
@@ -110,8 +112,8 @@ int TMimeHeader::skipWhitespace(const QByteArray &text, int from)
 }
 
 /*!
-  Parses the MIME header \a header and returns the map of those headers.
-  This function is for internal use only.
+  Parses the value \a header of a header field and returns the map of its
+  parameters. Internal use only.
 */
 QMap<QByteArray, QByteArray> TMimeHeader::parseHeaderParameter(const QByteArray &header)
 {
@@ -185,7 +187,9 @@ QMap<QByteArray, QByteArray> TMimeHeader::parseHeaderParameter(const QByteArray 
 
 /*!
   \class TMimeEntity
-  \brief The TMimeEntity represents a MIME entity.
+  \brief The TMimeEntity class represents an uploaded file in the
+  multipart/form-data.
+  \sa TMultipartFormData::entity(), TMultipartFormData::entityList()
 */
 
 /*!
@@ -215,7 +219,8 @@ TMimeEntity::TMimeEntity(const TMimeHeader &header, const QString &body)
 }
 
 /*!
-  Returns the value of the MIME header field content-type.
+  Returns the header field content-type, i.e. the media type declared by the
+  client.
 */
 QString TMimeEntity::contentType() const
 {
@@ -223,8 +228,8 @@ QString TMimeEntity::contentType() const
 }
 
 /*!
-  Returns the file size in bytes. If the file does not exist,
-  -1 is returned.
+  Returns the size of the uploaded file in bytes. If the file doesn't exist, e.g.
+  after renameUploadedFile(), -1 is returned.
 */
 int64_t TMimeEntity::fileSize() const
 {
@@ -236,10 +241,13 @@ int64_t TMimeEntity::fileSize() const
 }
 
 /*!
-  Renames the file contained in this entity to \a newName.
+  Moves the uploaded file, which is a temporary file, to \a newName and sets the
+  \a permissions. If \a newName is a relative path, it is regarded as a path from
+  the application root directory. If the file \a newName exists, it is overwritten
+  if \a overwrite is true; otherwise false is returned.
+
+  Uploaded files that aren't moved are removed when the request is completed.
   Returns true if successful; otherwise returns false.
-  This function will overwrite it if the \a overwrite is true.
-  The \a newName can have a relative path or an absolute path.
 */
 bool TMimeEntity::renameUploadedFile(const QString &newName, bool overwrite, QFile::Permissions permissions)
 {
@@ -274,8 +282,8 @@ bool TMimeEntity::renameUploadedFile(const QString &newName, bool overwrite, QFi
 }
 
 /*!
-  Returns the path of the temporary file contained in this entity,
-  including the absolute path.
+  Returns the absolute path of the temporary file. If this isn't an uploaded
+  file, an empty string is returned.
 */
 QString TMimeEntity::uploadedFilePath() const
 {
@@ -286,7 +294,31 @@ QString TMimeEntity::uploadedFilePath() const
 
 /*!
   \class TMultipartFormData
-  \brief The TMultipartFormData represents a media-type multipart/form-data.
+  \brief The TMultipartFormData class represents data of the media type
+  multipart/form-data, i.e. uploaded files and form items.
+
+  The files are stored in temporary files, which are removed when the request is
+  completed; move the necessary files by renameUploadedFile(). The maximum size of
+  a request is specified by the option LimitRequestBody in application.ini.
+
+  \code
+  // <input type="file" name="picture">
+  void PictureController::upload()
+  {
+      auto &formdata = request().multipartFormData();
+      if (formdata.size("picture") > 0) {
+          QString path = "public/pictures/" + QUuid::createUuid().toString(QUuid::WithoutBraces);
+          formdata.renameUploadedFile("picture", path);
+      }
+
+      // <input type="file" name="photos[]" multiple>
+      for (auto &entity : formdata.entityList("photos")) {
+          tDebug() << entity.originalFileName() << entity.fileSize();
+      }
+      redirect(urla("index"));
+  }
+  \endcode
+  \sa THttpRequest::multipartFormData(), TViewHelper::formTag()
 */
 
 /*!
@@ -330,19 +362,27 @@ bool TMultipartFormData::isEmpty() const
     return postParameters.isEmpty() && uploadedFiles.isEmpty();
 }
 
+/*!
+  Returns true if there is a form item whose name is \a name, \a name[...] or
+  \a name[...][...]; otherwise returns false.
+*/
 bool TMultipartFormData::hasFormItem(const QString &name) const
 {
     return THttpRequest::hasItem(name, postParameters);
 }
 
+/*!
+  Returns the value of the form item \a name. If there is no such item, an empty
+  string is returned.
+*/
 QString TMultipartFormData::formItemValue(const QString &name) const
 {
     return THttpRequest::itemValue(name, QString(), postParameters);
 }
 
 /*!
-    Clears this data.
- */
+  Clears the data.
+*/
 void TMultipartFormData::clear()
 {
     dataBoundary.resize(0);
@@ -351,9 +391,8 @@ void TMultipartFormData::clear()
 }
 
 /*!
-  Returns a list of form string values whose name is equal to \a name
-  from the multipart/form-data.
- */
+  Returns the values of all form items whose name is equal to \a name.
+*/
 QStringList TMultipartFormData::allFormItemValues(const QString &name) const
 {
     return THttpRequest::allItemValues(name, postParameters);
@@ -369,17 +408,17 @@ QVariantList TMultipartFormData::formItemVariantList(const QString &key) const
 }
 
 /*!
-  Returns the map of variant value whose key is equal to \a key from
-  the multipart/form-data.
- */
+  Returns the map of the form items whose name is \a key[...]. The keys of the map
+  are the strings in the brackets.
+  \sa THttpRequest::formItems()
+*/
 QVariantMap TMultipartFormData::formItems(const QString &key) const
 {
     return THttpRequest::itemMap(key, postParameters);
 }
 
 /*!
-  Returns a QVariantMap object with the form items of this
-  multipart/form-data.
+  Returns all form items as a map of names and values.
 */
 QVariantMap TMultipartFormData::formItems() const
 {
@@ -387,8 +426,8 @@ QVariantMap TMultipartFormData::formItems() const
 }
 
 /*!
-  Returns the value of the header field content-type in the MIME entity
-  associated with the name \a dataName.
+  Returns the media type of the uploaded file of the item \a dataName, which is
+  declared by the client.
 */
 QString TMultipartFormData::contentType(const QByteArray &dataName) const
 {
@@ -396,8 +435,8 @@ QString TMultipartFormData::contentType(const QByteArray &dataName) const
 }
 
 /*!
-  Returns the original name of the file contained in the MIME entity
-  associated with the name \a dataName.
+  Returns the original name of the uploaded file of the item \a dataName.
+  \sa TMimeHeader::originalFileName()
 */
 QString TMultipartFormData::originalFileName(const QByteArray &dataName) const
 {
@@ -405,31 +444,29 @@ QString TMultipartFormData::originalFileName(const QByteArray &dataName) const
 }
 
 /*!
-  Returns the size of the file contained in the MIME entity
-  associated with the name \a dataName.
-  \warning Note that this method must be called before
-  renameUploadedFile() method calls.
- */
+  Returns the size in bytes of the uploaded file of the item \a dataName. If there
+  is no such file, -1 is returned.
+  \warning This function must be called before renameUploadedFile().
+*/
 int64_t TMultipartFormData::size(const QByteArray &dataName) const
 {
     return entity(dataName).fileSize();
 }
 
 /*!
-  Renames the file contained in the MIME entity associated with the
-  name \a dataName.
-  \warning Note that this method must not be called more than once.
+  Moves the uploaded file of the item \a dataName to \a newName. Returns true if
+  successful; otherwise returns false.
+  \warning This function must not be called more than once for a file.
   \sa TMimeEntity::renameUploadedFile()
- */
+*/
 bool TMultipartFormData::renameUploadedFile(const QByteArray &dataName, const QString &newName, bool overwrite, QFile::Permissions permissions)
 {
     return entity(dataName).renameUploadedFile(newName, overwrite, permissions);
 }
 
 /*!
-  Returns the path of the temporary file contained in the MIME entity
-  associated with the name \a dataName, including the absolute path.
- */
+  Returns the absolute path of the temporary file of the item \a dataName.
+*/
 QString TMultipartFormData::uploadedFilePath(const QByteArray &dataName) const
 {
     return entity(dataName).uploadedFilePath();
@@ -544,8 +581,8 @@ QString TMultipartFormData::writeContent(QIODevice *dev, TActionContext *context
 }
 
 /*!
-  Returns true if the MIME entity object associated with the name \a dataName
-  exists; otherwise false.
+  Returns true if there is an uploaded file of the item \a dataName; otherwise
+  returns false.
 */
 bool TMultipartFormData::hasEntity(const QByteArray &dataName) const
 {
@@ -558,7 +595,8 @@ bool TMultipartFormData::hasEntity(const QByteArray &dataName) const
 }
 
 /*!
-  Returns the MIME entity object associated with the name \a dataName.
+  Returns the uploaded file of the item \a dataName. If there is no such file, an
+  empty entity is returned.
 */
 TMimeEntity TMultipartFormData::entity(const QByteArray &dataName) const
 {
@@ -571,8 +609,8 @@ TMimeEntity TMultipartFormData::entity(const QByteArray &dataName) const
 }
 
 /*!
-  Returns a list of the MIME entity objects associated with the name
-  \a dataName.
+  Returns the list of the uploaded files of the item \a dataName[]. The brackets
+  can be omitted.
 */
 QList<TMimeEntity> TMultipartFormData::entityList(const QByteArray &dataName) const
 {
@@ -621,16 +659,4 @@ QList<TMimeEntity> TMultipartFormData::entityList(const QByteArray &dataName) co
 /*!
   \fn bool TMimeHeader::isEmpty() const
   Returns true if the MIME header is empty; otherwise returns false.
-*/
-
-/*!
-  \fn bool TMultipartFormData::hasFormItem(const QString &name) const
-  Returns true if there is a string pair whose name is equal to
-  \a name from the multipart/form-data; otherwise returns false.
-*/
-
-/*!
-  \fn QString TMultipartFormData::formItemValue(const QString &name) const
-  Returns the first form string value whose name is equal to \a name
-  from the multipart/form-data.
 */

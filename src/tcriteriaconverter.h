@@ -190,14 +190,17 @@ inline QString TCriteriaConverter<T>::criteriaToString(const QVariant &var) cons
                     sqlString += name;
                     sqlString += TSql::formatArg(cri.op1, str);
                 } else {
+                    // x IN (..) OR x IN (..),  x NOT IN (..) AND x NOT IN (..)
+                    const QString separator = (cri.op1 == TSql::In) ? QStringLiteral(" OR ") : QStringLiteral(" AND ");
                     QString clause;
-                    for (int i = 0; i < (lst.count() / LIMIT_WORDS_IN_CLAUSE) + 1; i++) {
-                        QString str = inclause(lst, LIMIT_WORDS_IN_CLAUSE * i, LIMIT_WORDS_IN_CLAUSE);
+                    for (int pos = 0; pos < lst.count(); pos += LIMIT_WORDS_IN_CLAUSE) {
+                        QString str = inclause(lst, pos, LIMIT_WORDS_IN_CLAUSE);
+                        if (pos > 0) {
+                            clause += separator;
+                        }
                         clause += name;
                         clause += TSql::formatArg(cri.op1, str);
-                        clause += QLatin1String(" OR ");
                     }
-                    clause.chop(4);
 
                     sqlString += QLatin1Char('(');
                     sqlString += clause;

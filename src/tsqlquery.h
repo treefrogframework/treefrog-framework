@@ -36,7 +36,10 @@ public:
     static QString formatValue(const QVariant &val, const QSqlDatabase &database) { return formatValue(val, database.driver()); }
 
 private:
+    bool prepareQuery(const QString &query);
+
     int _databaseId {0};
+    QString _statementName;  // Name of the statement prepared by this object
     QVariantList _boundValues;  // For prepared query
 };
 

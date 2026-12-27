@@ -12,6 +12,22 @@
 #include <TSystemGlobal>
 #include <cstdio>
 
+/*!
+  \class TAppSettings
+  \brief The TAppSettings class provides the settings in the application.ini.
+
+  The unique object is obtained by Tf::appSettings().
+
+  \code
+  int port = Tf::appSettings()->value(Tf::ListenPort).toInt();
+  QString v = Tf::appSettings()->readValue("MyApp.Option", "default").toString();
+  \endcode
+
+  For the settings of an application, a file of its own in the config directory
+  is recommended; see Tf::conf().
+  \sa Tf::AppAttribute, Tf::appSettings()
+*/
+
 namespace {
 TAppSettings *appSettings = nullptr;
 }
@@ -110,18 +126,29 @@ const QMap<Tf::AppAttribute, QVariant> defaultValueMap = {
 };
 
 
+/*!
+  Constructor.
+*/
 TAppSettings::TAppSettings(const QString &path) :
     appIniSettings(new QSettings(path, QSettings::IniFormat))
 {
 }
 
 
+/*!
+  Returns the key in the application.ini of the attribute \a attr.
+*/
 QString TAppSettings::key(Tf::AppAttribute attr) const
 {
     return attributeMap.value(attr);
 }
 
 
+/*!
+  Returns the value of the attribute \a attr. If the key doesn't exist in the
+  application.ini, returns the default value of the framework. The value is
+  cached.
+*/
 QVariant TAppSettings::value(Tf::AppAttribute attr) const
 {
     QVariant ret = settingsCache.value((int)attr, QVariant());
@@ -142,12 +169,19 @@ QVariant TAppSettings::value(Tf::AppAttribute attr) const
 }
 
 
+/*!
+  Returns the value of the key \a attr in the application.ini. If the key doesn't
+  exist, returns \a defaultValue. The value isn't cached by this class.
+*/
 QVariant TAppSettings::readValue(const QString &attr, const QVariant &defaultValue) const
 {
     return appIniSettings->value(attr, defaultValue);
 }
 
 
+/*!
+  Returns all the attributes.
+*/
 QList<Tf::AppAttribute> TAppSettings::keys() const
 {
     auto keylist = attributeMap.keys();
@@ -155,12 +189,18 @@ QList<Tf::AppAttribute> TAppSettings::keys() const
 }
 
 
+/*!
+  Returns the unique object. Use Tf::appSettings() in applications.
+*/
 TAppSettings *TAppSettings::instance()
 {
     return appSettings;
 }
 
 
+/*!
+  Creates the unique object from the file \a path. Internal use only.
+*/
 void TAppSettings::instantiate(const QString &path)
 {
     if (!appSettings) {

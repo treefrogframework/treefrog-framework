@@ -17,13 +17,37 @@
 
 /*!
   \class TViewHelper
-  \brief The TViewHelper class provides some functionality for views.
+  \brief The TViewHelper class provides functions for views to create HTML
+  tags.
+
+  TActionView inherits this class, so that the functions can be called in the
+  templates. They return a string of HTML tags; output it without escape by the
+  tag <tt>&lt;%== ... %&gt;</tt> or echo().
+
+  The functions formTag(), selectTag() and tag() return only the start-tag and
+  remember the end-tag, which is output by endTag().
+
+  \code
+  <%== formTag(urla("create")) %>
+    <p>Title: <%== inputTextTag("blog[title]", blog["title"]) %></p>
+    <p>Body: <%== textAreaTag("blog[body]", 5, 40, THttpUtility::htmlEscape(blog["body"].toString())) %></p>
+    <%== submitTag("Create") %>
+  <%== endTag() %>
+  \endcode
+
+  The values of the HTML attributes are escaped, but the texts and the contents
+  of the elements are not. To specify HTML attributes, use the function a():
+
+  \code
+  <%== inputTextTag("name", "", a("class", "wide") | a("maxlength", "20")) %>
+  \endcode
+  \sa TActionView, THtmlAttribute
 */
 
 /*!
-  Creates a \<a\> link tag of the given \a text using the given URL
-  \a url and HTML attributes \a attributes. If \a method is Tf::Post,
-  the link submits a POST request instead of GET.
+  Creates a \<a\> link tag of the \a text to the \a url with the HTML attributes
+  \a attributes. If \a method is Tf::Post, the link submits a POST request with
+  the authenticity token by JavaScript; otherwise a GET request is sent.
 */
 QString TViewHelper::linkTo(const QString &text, const QUrl &url, Tf::HttpMethod method, const THtmlAttribute &attributes) const
 {
@@ -31,12 +55,12 @@ QString TViewHelper::linkTo(const QString &text, const QUrl &url, Tf::HttpMethod
 }
 
 /*!
-  Creates a \<a\> link tag of the given \a text using the given \a url.
-  This is an overloaded function.
-  The \a jsCondition argument serves for for creating Javascript confirm
-  alerts where if you pass 'confirm' => 'Are you sure?', the link will be
-  guarded with a Javascript popup asking that question. If the user accepts,
-  the link is processed, otherwise not.
+  Creates a \<a\> link tag of the \a text to the \a url. The link is processed
+  only if the JavaScript expression \a jsCondition is evaluated as true.
+
+  \code
+  <%== linkTo("Delete", urla("remove", blog.id()), Tf::Post, "confirm('Are you sure?')") %>
+  \endcode
 */
 QString TViewHelper::linkTo(const QString &text, const QUrl &url, Tf::HttpMethod method, const QString &jsCondition, const THtmlAttribute &attributes) const
 {
@@ -75,8 +99,12 @@ QString TViewHelper::linkTo(const QString &text, const QUrl &url, Tf::HttpMethod
 }
 
 /*!
-  Creates a \<a\> link tag of the given \a text using a given URL
-  \a url in a popup window  with the name \a windowName.
+  Creates a \<a\> link tag of the \a text that opens the \a url in a popup window
+  with the name \a windowName. The \a size and the position \a topLeft of the
+  window can be specified. The \a windowStyle is a string of the other window
+  features passed to the JavaScript function window.open(), such as
+  "menubar=no,scrollbars=yes". The link is processed only if the JavaScript
+  expression \a jsCondition is empty or evaluated as true.
 */
 QString TViewHelper::linkToPopup(const QString &text, const QUrl &url, const QString &windowName,
     const QSize &size, const QPoint &topLeft, const QString &windowStyle,
@@ -123,7 +151,8 @@ QString TViewHelper::linkToPopup(const QString &text, const QUrl &url, const QSt
 }
 
 /*!
-  Creates a \<a\> link tag whose onclick handler triggers the passed JavaScript.
+  Creates a \<a\> link tag of the \a text whose onclick handler executes the
+  JavaScript code \a function.
 */
 QString TViewHelper::linkToFunction(const QString &text, const QString &function,
     const THtmlAttribute &attributes) const
@@ -143,8 +172,8 @@ QString TViewHelper::linkToFunction(const QString &text, const QString &function
 }
 
 /*!
-  Creates a input tag (type="button") whose onclick handler triggers
-  the passed JavaScript.
+  Creates an input tag of type="button" with the label \a text, whose onclick
+  handler executes the JavaScript code \a function.
 */
 QString TViewHelper::buttonToFunction(const QString &text, const QString &function,
     const THtmlAttribute &attributes) const
@@ -163,8 +192,21 @@ QString TViewHelper::buttonToFunction(const QString &text, const QString &functi
 }
 
 /*!
-  Creates a form tag that points to an \a url. If \a multipart is true,
-  this function creates a form tag of multipart/form-data.
+  Creates the start-tag of a form that is submitted to the \a url, and a hidden
+  input tag of the authenticity token if the CSRF protection is enabled.
+  Output the end-tag by endTag().
+
+  The \a method must be Tf::Post or Tf::Get; the other methods are regarded as
+  Tf::Get. To upload files, set \a multipart to true, which creates a form of
+  multipart/form-data.
+
+  \code
+  <%== formTag(urla("upload"), Tf::Post, true) %>
+    <%== inputFileTag("picture") %>
+    <%== submitTag("Upload") %>
+  <%== endTag() %>
+  \endcode
+  \sa endTag(), inputAuthenticityTag()
 */
 QString TViewHelper::formTag(const QUrl &url, Tf::HttpMethod method, bool multipart,
     const THtmlAttribute &attributes)
@@ -185,7 +227,7 @@ QString TViewHelper::formTag(const QUrl &url, Tf::HttpMethod method, bool multip
 }
 
 /*!
-  Creates a end-tag of \a name.
+  Creates an end-tag of the element \a name.
 */
 QString TViewHelper::endTag(const QString &name) const
 {
@@ -196,7 +238,9 @@ QString TViewHelper::endTag(const QString &name) const
 }
 
 /*!
-  Returns an end tag if there is a buffered tags.
+  Returns the end-tag of the element that was opened last by formTag(),
+  selectTag() or tag(), and forgets it. Returns an empty string if there is no
+  such element.
 */
 QString TViewHelper::endTag()
 {
@@ -204,7 +248,9 @@ QString TViewHelper::endTag()
 }
 
 /*!
-  Returns all end tags if there are buffered tags.
+  Returns the end-tags of all elements opened by formTag(), selectTag() or
+  tag(), in the order in which they were opened, and forgets them. For nested
+  elements, call endTag() for each of them.
 */
 QString TViewHelper::allEndTags()
 {
@@ -214,8 +260,8 @@ QString TViewHelper::allEndTags()
 }
 
 /*!
-  Creates a \<input\> input tag with type=\a "type", name=\a "name" and
-  value=\a "value".
+  Creates an \<input\> tag with the attributes type=\a type, name=\a name and
+  value=\a value. The attribute value is omitted if \a value is null.
 */
 QString TViewHelper::inputTag(const QString &type, const QString &name, const QVariant &value,
     const THtmlAttribute &attributes) const
@@ -230,7 +276,8 @@ QString TViewHelper::inputTag(const QString &type, const QString &name, const QV
 }
 
 /*!
-  Creates a input tag with type="checkbox", name=\a "name" and value=\a "value".
+  Creates an input tag of type="checkbox" with name=\a name and
+  value=\a value. If \a checked is true, it is checked.
 */
 QString TViewHelper::checkBoxTag(const QString &name, const QVariant &value, bool checked, const THtmlAttribute &attributes) const
 {
@@ -241,8 +288,9 @@ QString TViewHelper::checkBoxTag(const QString &name, const QVariant &value, boo
 }
 
 /*!
-  Creates a input tag with type="checkbox", name=\a "name" and value=\a "value".
-  If the \a checkedValue parameter is equal to the \a value parameter, this checkbox is checked.
+  Creates an input tag of type="checkbox" with name=\a name and
+  value=\a value. It is checked if \a value is not empty and equal to
+  \a checkedValue.
 */
 QString TViewHelper::checkBoxTag(const QString &name, const QVariant &value, const QVariant &checkedValue, const THtmlAttribute &attributes) const
 {
@@ -250,8 +298,9 @@ QString TViewHelper::checkBoxTag(const QString &name, const QVariant &value, con
 }
 
 /*!
-  Creates a input tag with type="checkbox", name=\a "name" and value=\a "value".
-  If the \a checkedValues parameter contains the \a value parameter, this checkbox is checked.
+  Creates an input tag of type="checkbox" with name=\a name and
+  value=\a value. It is checked if \a value is not empty and contained in
+  \a checkedValues.
 */
 QString TViewHelper::checkBoxTag(const QString &name, const QString &value, const QStringList &checkedValues, const THtmlAttribute &attributes) const
 {
@@ -259,8 +308,9 @@ QString TViewHelper::checkBoxTag(const QString &name, const QString &value, cons
 }
 
 /*!
-  Creates a input tag with type="checkbox", name=\a "name" and value=\a "value".
-  If the \a checkedValues parameter contains the \a value parameter, this checkbox is checked.
+  Creates an input tag of type="checkbox" with name=\a name and
+  value=\a value. It is checked if \a value is not empty and contained in
+  \a checkedValues.
 */
 QString TViewHelper::checkBoxTag(const QString &name, const QVariant &value, const QVariantList &checkedValues, const THtmlAttribute &attributes) const
 {
@@ -268,7 +318,8 @@ QString TViewHelper::checkBoxTag(const QString &name, const QVariant &value, con
 }
 
 /*!
-  Creates a input tag with type="radio", name=\a "name" and value=\a "value".
+  Creates an input tag of type="radio" with name=\a name and value=\a value.
+  If \a checked is true, it is checked.
 */
 QString TViewHelper::radioButtonTag(const QString &name, const QVariant &value, bool checked, const THtmlAttribute &attributes) const
 {
@@ -279,8 +330,8 @@ QString TViewHelper::radioButtonTag(const QString &name, const QVariant &value, 
 }
 
 /*!
-  Creates a input tag with type="radio", name=\a "name" and value=\a "value".
-  If the \a checkedValue parameter is equal to the \a value parameter, this radio button is checked.
+  Creates an input tag of type="radio" with name=\a name and value=\a value.
+  It is checked if \a value is not empty and equal to \a checkedValue.
 */
 QString TViewHelper::radioButtonTag(const QString &name, const QVariant &value, const QVariant &checkedValue,
     const THtmlAttribute &attributes) const
@@ -289,8 +340,17 @@ QString TViewHelper::radioButtonTag(const QString &name, const QVariant &value, 
 }
 
 /*!
-  Creates a select tag with name=\a "name".
- */
+  Creates the start-tag of a \<select\> element with name=\a name and
+  size=\a size. If \a multiple is true, multiple options can be selected. Output
+  the end-tag by endTag().
+
+  \code
+  <%== selectTag("color") %>
+    <%== optionTags(QStringList {"red", "green", "blue"}, "green") %>
+  <%== endTag() %>
+  \endcode
+  \sa optionTag(), optionTags(), endTag()
+*/
 QString TViewHelper::selectTag(const QString &name, int size, bool multiple, const THtmlAttribute &attributes)
 {
     THtmlAttribute attr = attributes;
@@ -304,8 +364,10 @@ QString TViewHelper::selectTag(const QString &name, int size, bool multiple, con
 }
 
 /*!
-  Creates a option tag for a select tag;
- */
+  Creates an \<option\> element with the \a text and value=\a value for a select
+  element. If \a selected is true, it is selected.
+  \sa selectTag()
+*/
 QString TViewHelper::optionTag(const QString &text, const QVariant &value, bool selected,
     const THtmlAttribute &attributes) const
 {
@@ -320,9 +382,11 @@ QString TViewHelper::optionTag(const QString &text, const QVariant &value, bool 
 }
 
 /*!
-  Creates option tags for a select tag;
-  The option tag which value is equal to \a selectedValue parameter is selected.
- */
+  Creates \<option\> elements for a select element. Each string of \a valueList
+  is used as both of the text and the value. The option whose value is equal to
+  \a selectedValue is selected.
+  \sa selectTag()
+*/
 QString TViewHelper::optionTags(const QStringList &valueList, const QVariant &selectedValue, const THtmlAttribute &attributes) const
 {
     QString ret;
@@ -340,9 +404,11 @@ QString TViewHelper::optionTags(const QStringList &valueList, const QVariant &se
 }
 
 /*!
-  Creates option tags for a select tag;
-  The option tag which value is equal to \a selectedValue parameter is selected.
- */
+  Creates \<option\> elements for a select element. Each item of \a valueList
+  is used as both of the text and the value. The option whose value is equal to
+  \a selectedValue is selected.
+  \sa selectTag()
+*/
 QString TViewHelper::optionTags(const QVariantList &valueList, const QVariant &selectedValue, const THtmlAttribute &attributes) const
 {
     QString ret;
@@ -360,8 +426,16 @@ QString TViewHelper::optionTags(const QVariantList &valueList, const QVariant &s
 }
 
 /*!
-  Creates option tags for a select tag;
- */
+  Creates \<option\> elements for a select element. Each item of \a valueList is
+  a pair of the text and the value. The option whose value is equal to
+  \a selectedValue is selected.
+
+  \code
+  QList<QPair<QString, QVariant>> list = {{"Japan", 81}, {"France", 33}};
+  echo(optionTags(list, 81));
+  \endcode
+  \sa selectTag()
+*/
 QString TViewHelper::optionTags(const QList<QPair<QString, QVariant>> &valueList, const QVariant &selectedValue, const THtmlAttribute &attributes) const
 {
     QString ret;
@@ -379,7 +453,9 @@ QString TViewHelper::optionTags(const QList<QPair<QString, QVariant>> &valueList
 }
 
 /*!
-  Creates a input tag with a authenticity token for CSRF protection.
+  Creates a hidden input tag of the authenticity token for CSRF protection.
+  Returns an empty string if the CSRF protection is disabled in application.ini.
+  It isn't necessary to call this function if the form is created by formTag().
 */
 QString TViewHelper::inputAuthenticityTag() const
 {
@@ -394,8 +470,9 @@ QString TViewHelper::inputAuthenticityTag() const
 }
 
 /*!
-  Creates a \<textarea\> text area tag with name=\a "name", rows=\a "rows"
-  and cols=\a "cols".
+  Creates a \<textarea\> element with name=\a name, rows=\a rows and
+  cols=\a cols. The \a content is output without HTML escape; escape it by
+  THttpUtility::htmlEscape().
 */
 QString TViewHelper::textAreaTag(const QString &name, int rows, int cols, const QString &content, const THtmlAttribute &attributes) const
 {
@@ -407,7 +484,7 @@ QString TViewHelper::textAreaTag(const QString &name, int rows, int cols, const 
 }
 
 /*!
-  Creates a input tag with type="submit" and value=\a "value".
+  Creates an input tag of type="submit" with the label \a value.
 */
 QString TViewHelper::submitTag(const QString &value, const THtmlAttribute &attributes) const
 {
@@ -418,9 +495,8 @@ QString TViewHelper::submitTag(const QString &value, const THtmlAttribute &attri
 }
 
 /*!
-  Creates a input tag with type="image" and src=\a "src". The \a src must
-  be one of URL, a absolute path or a relative path. If \a src is a relative
-  path, it must exist in the public/images directory.
+  Creates an input tag of type="image" with the image \a src.
+  \sa imagePath()
 */
 QString TViewHelper::submitImageTag(const QString &src, const THtmlAttribute &attributes) const
 {
@@ -431,7 +507,7 @@ QString TViewHelper::submitImageTag(const QString &src, const THtmlAttribute &at
 }
 
 /*!
-  Creates a input tag with type="reset" and value=\a "value".
+  Creates an input tag of type="reset" with the label \a value.
 */
 QString TViewHelper::resetTag(const QString &value, const THtmlAttribute &attributes) const
 {
@@ -442,9 +518,14 @@ QString TViewHelper::resetTag(const QString &value, const THtmlAttribute &attrib
 }
 
 /*!
-  Creates a \<img\> image tag with src=\a "src". The \a src must be one
-  of URL, a absolute path or a relative path. If \a src is a relative path,
-  it must exist in the public/images directory.
+  Creates an \<img\> tag of the image \a src, which must be a URL, an absolute
+  path from the public directory, or a relative path from the public/images
+  directory. If the \a size or the text \a alt is specified, it is set as the
+  attributes. The timestamp of the file isn't appended.
+
+  \code
+  <%== imageTag("logo.png", QSize(120, 40), "Logo") %>
+  \endcode
 */
 QString TViewHelper::imageTag(const QString &src, const QSize &size,
     const QString &alt,
@@ -454,11 +535,11 @@ QString TViewHelper::imageTag(const QString &src, const QSize &size,
 }
 
 /*!
-  Creates a \<img\> image tag with src=\a "src". The \a src must be one
-  of URL, a absolute path or a relative path. If \a src is a relative path,
-  it must exist in the public/images directory. If \a withTimestamp is
-  true, the timestamp of the image file is append to \a src as a query
-  parameter.
+  Creates an \<img\> tag of the image \a src, which must be a URL, an absolute
+  path from the public directory, or a relative path from the public/images
+  directory. If \a withTimestamp is true, the timestamp of the file is appended
+  to the path as a query string, which prevents browsers from using an old
+  cache after the file is updated.
 */
 QString TViewHelper::imageTag(const QString &src, bool withTimestamp,
     const QSize &size, const QString &alt,
@@ -483,6 +564,11 @@ QString TViewHelper::imageTag(const QString &src, bool withTimestamp,
 }
 
 
+/*!
+  Creates an \<img\> tag in which the content of the image \a file is embedded
+  as a data URL. The \a mediaType is the media type of the image, such as
+  "image/png".
+*/
 QString TViewHelper::inlineImageTag(const QFileInfo &file, const QString &mediaType,
     const QSize &size, const QString &alt,
     const THtmlAttribute &attributes) const
@@ -497,6 +583,10 @@ QString TViewHelper::inlineImageTag(const QFileInfo &file, const QString &mediaT
 }
 
 
+/*!
+  Creates an \<img\> tag in which the image \a data is embedded as a data URL.
+  The \a mediaType is the media type of the image, such as "image/png".
+*/
 QString TViewHelper::inlineImageTag(const QByteArray &data, const QString &mediaType,
     const QSize &size, const QString &alt,
     const THtmlAttribute &attributes) const
@@ -523,9 +613,13 @@ QString TViewHelper::inlineImageTag(const QByteArray &data, const QString &media
 }
 
 /*!
-  Creates a \<link\> link tag for a style sheet with href=\a "src". The
-  \a src must be one of URL, a absolute path or a relative path. If \a src
-  is a relative path, it must exist in the public/css directory.
+  Creates a \<link\> tag of the style sheet \a src with the timestamp of the
+  file. The \a src must be a URL, an absolute path from the public directory, or
+  a relative path from the public/css directory.
+
+  \code
+  <%== styleSheetTag("main.css") %>
+  \endcode
 */
 QString TViewHelper::styleSheetTag(const QString &src, const THtmlAttribute &attributes) const
 {
@@ -533,9 +627,10 @@ QString TViewHelper::styleSheetTag(const QString &src, const THtmlAttribute &att
 }
 
 /*!
-  Creates a \<link\> link tag for a style sheet with href=\a "src". The
-  \a src must be one of URL, a absolute path or a relative path. If \a src
-  is a relative path, it must exist in the public/css directory.
+  Creates a \<link\> tag of the style sheet \a src. The \a src must be a URL, an
+  absolute path from the public directory, or a relative path from the
+  public/css directory. If \a withTimestamp is true, the timestamp of the file
+  is appended to the path as a query string.
 */
 QString TViewHelper::styleSheetTag(const QString &src, bool withTimestamp, const THtmlAttribute &attributes) const
 {
@@ -571,6 +666,13 @@ static QJsonObject readManifest(const QString &path)
 }
 
 
+/*!
+  Creates \<link\> tags of the style sheets that were built by Vite for the entry
+  point \a src, such as "src/main.js". The names of the files are read from the
+  manifest file public/.vite/manifest.json. Returns an empty string if there
+  is no style sheet.
+  \sa viteScriptTag()
+*/
 QString TViewHelper::viteStyleSheetTag(const QString &src, const THtmlAttribute &attributes) const
 {
     constexpr auto MANIFEST_PATH = ".vite/manifest.json";
@@ -589,9 +691,13 @@ QString TViewHelper::viteStyleSheetTag(const QString &src, const THtmlAttribute 
 }
 
 /*!
-  Creates a \<script\> script tag with src=\a "src". The \a src must
-  be one of URL, a absolute path or a relative path. If \a src is a
-  relative path, it must exist in the public/js directory.
+  Creates a \<script\> element of the JavaScript file \a src with the timestamp
+  of the file. The \a src must be a URL, an absolute path from the public
+  directory, or a relative path from the public/js directory.
+
+  \code
+  <%== scriptTag("main.js", a("type", "module")) %>
+  \endcode
 */
 QString TViewHelper::scriptTag(const QString &src, const THtmlAttribute &attributes) const
 {
@@ -599,9 +705,11 @@ QString TViewHelper::scriptTag(const QString &src, const THtmlAttribute &attribu
 }
 
 /*!
-  Creates a \<script\> script tag with src=\a "src". The \a src must
-  be one of URL, a absolute path or a relative path. If \a src is a
-  relative path, it must exist in the public/js directory.
+  Creates a \<script\> element of the JavaScript file \a src. The \a src must be a
+  URL, an absolute path from the public directory, or a relative path from the
+  public/js directory. If \a withTimestamp is true, the timestamp of the file is
+  appended to the path as a query string. The attribute type is
+  "text/javascript" unless it is specified in \a attributes.
 */
 QString TViewHelper::scriptTag(const QString &src, bool withTimestamp, const THtmlAttribute &attributes) const
 {
@@ -614,6 +722,17 @@ QString TViewHelper::scriptTag(const QString &src, bool withTimestamp, const THt
 }
 
 
+/*!
+  Creates a \<script\> element of the JavaScript file that was built by Vite for
+  the entry point \a name, such as "src/main.js". The name of the file is read
+  from the manifest file public/.vite/manifest.json. If the entry point isn't
+  found in it, \a name is used as the path.
+
+  \code
+  <%== viteScriptTag("src/main.js", a("type", "module")) %>
+  \endcode
+  \sa viteStyleSheetTag()
+*/
 QString TViewHelper::viteScriptTag(const QString &name, const THtmlAttribute &attributes) const
 {
     constexpr auto MANIFEST_PATH = ".vite/manifest.json";
@@ -635,7 +754,12 @@ QString TViewHelper::viteScriptTag(const QString &name, const THtmlAttribute &at
 }
 
 /*!
-  Creates and returns a THtmlAttribute object with \a key =\a "value".
+  Returns an HTML attribute \a key="\a value". Multiple attributes can be joined
+  by the operator |.
+
+  \code
+  a("class", "menu") | a("id", "top")
+  \endcode
 */
 THtmlAttribute TViewHelper::a(const QString &key, const QString &value) const
 {
@@ -645,7 +769,8 @@ THtmlAttribute TViewHelper::a(const QString &key, const QString &value) const
 }
 
 /*!
-  Creates a start-tag of \a name with the given HTML attributes \a attributes.
+  Creates a start-tag of the element \a name with the HTML attributes
+  \a attributes. Output the end-tag by endTag().
 */
 QString TViewHelper::tag(const QString &name, const THtmlAttribute &attributes)
 {
@@ -658,7 +783,8 @@ QString TViewHelper::tag(const QString &name, const THtmlAttribute &attributes)
 }
 
 /*!
-  Creates a start-tag of \a name with the given HTML attributes \a attributes.
+  Creates a self closing tag of the element \a name if \a selfClose is true;
+  otherwise creates a start-tag, whose end-tag must be output by endTag().
 */
 QString TViewHelper::tag(const QString &name, const THtmlAttribute &attributes, bool selfClose)
 {
@@ -666,9 +792,10 @@ QString TViewHelper::tag(const QString &name, const THtmlAttribute &attributes, 
 }
 
 /*!
-  Creates an HTML element composed of a start-tag of \a name with
-  HTML attributes \a attributes, a content \a content and an end-tag.
- */
+  Creates an element \a name, which consists of the start-tag with the HTML
+  attributes \a attributes, the \a content and the end-tag. The \a content is
+  output without HTML escape.
+*/
 QString TViewHelper::tag(const QString &name, const THtmlAttribute &attributes, const QString &content) const
 {
     QString string = QLatin1String("<");
@@ -694,9 +821,10 @@ QString TViewHelper::selfClosingTag(const QString &name, const THtmlAttribute &a
 }
 
 /*!
-  Returns a image path to \a src. The \a src must be one of URL, a absolute
-  path or a relative path. If \a src is a relative path, it must exist
-  in the public/images directory.
+  Returns the path of the image \a src. The \a src must be a URL, an absolute
+  path from the public directory, or a relative path from the public/images
+  directory. If \a withTimestamp is true, the timestamp of the file is appended
+  to the path as a query string.
 */
 QString TViewHelper::imagePath(const QString &src, bool withTimestamp) const
 {
@@ -704,9 +832,10 @@ QString TViewHelper::imagePath(const QString &src, bool withTimestamp) const
 }
 
 /*!
-  Returns a css path to \a src. The \a src must be one of URL, a absolute
-  path or a relative path. If \a src is a relative path, it must exist
-  in the public/css directory.
+  Returns the path of the style sheet \a src. The \a src must be a URL, an
+  absolute path from the public directory, or a relative path from the
+  public/css directory. If \a withTimestamp is true, the timestamp of the file is
+  appended to the path as a query string.
 */
 QString TViewHelper::cssPath(const QString &src, bool withTimestamp) const
 {
@@ -714,19 +843,21 @@ QString TViewHelper::cssPath(const QString &src, bool withTimestamp) const
 }
 
 /*!
-  Returns a javascript path to \a src. The \a src must be one of URL, a absolute
-  path or a relative path. If \a src is a relative path, it must exist
-  in the public/js directory.
- */
+  Returns the path of the JavaScript file \a src. The \a src must be a URL, an
+  absolute path from the public directory, or a relative path from the public/js
+  directory. If \a withTimestamp is true, the timestamp of the file is appended to
+  the path as a query string.
+*/
 QString TViewHelper::jsPath(const QString &src, bool withTimestamp) const
 {
     return srcPath(src, "/js/", withTimestamp);
 }
 
 /*!
-  Returns a path to \a src. The \a src must be one of URL, a absolute
-  path or a relative path. If \a src is a relative path, it must exist
-  in the public directory.
+  Returns the path of the file \a src. A URL is returned as it is. If \a src is
+  a relative path, it is regarded as a path from the directory \a dir, such as
+  "/images/", in the public directory. If \a withTimestamp is true and the file
+  exists, the timestamp of the file is appended to the path as a query string.
 */
 QString TViewHelper::srcPath(const QString &src, const QString &dir, bool withTimestamp) const
 {
@@ -747,12 +878,19 @@ QString TViewHelper::srcPath(const QString &src, const QString &dir, bool withTi
 }
 
 
+/*!
+  Returns the database environment, such as "product" or "dev", which is
+  specified by the option -e of the command treefrog.
+*/
 QString TViewHelper::databaseEnvironment() const
 {
     return Tf::app()->databaseEnvironment();
 }
 
 
+/*!
+  Forgets all end-tags. Internal use only.
+*/
 void TViewHelper::clear()
 {
     endTags.clear();
@@ -761,7 +899,7 @@ void TViewHelper::clear()
 
 /*!
   \fn THtmlAttribute TViewHelper::a() const
-  Returns a null THtmlAttribute object.
+  Returns empty HTML attributes.
 */
 
 /*!

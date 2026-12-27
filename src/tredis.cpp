@@ -11,33 +11,50 @@
 
 /*!
   \class TRedis
-  \brief The TRedis class provides a means of operating a Redis
-  system.
+  \brief The TRedis class provides a means of operating a Redis system.
 
-  Edit conf/redis.ini and conf/application.ini to use this class.
-
-  redis.ini:
-  \code
-    HostName=xxx.xxx.xxx.xxx
-    UserName=your_username
-    Password=your_password
-  \endcode
+  To use this class, set the option RedisSettingsFile in config/application.ini and
+  edit config/redis.ini.
 
   application.ini:
   \code
     RedisSettingsFile=redis.ini
   \endcode
+
+  redis.ini:
+  \code
+    HostName=localhost
+    Port=6379
+    UserName=your_username
+    Password=your_password
+  \endcode
+
+  \code
+  TRedis redis;
+  redis.setsEx("greeting", "Hello", 60);        // expires after 60 seconds
+  QString str = redis.gets("greeting");
+
+  redis.rpushs("list", {"a", "b", "c"});
+  QStringList list = redis.lranges("list", 0, -1);
+  \endcode
+
+  The functions with 's' in their names, such as gets() and sets(), handle strings
+  in UTF-8, and the others handle binaries. If the connection isn't open or an error
+  occurs, false, 0 or an empty value is returned.
   <a href="https://redis.io/documentation">See also Redis documentation.</a>
 */
 
 /*!
-  Constructs a TRedis object.
+  Constructs a TRedis object, using the connection of the current context.
 */
 TRedis::TRedis() :
     _database(Tf::currentDatabaseContext()->getKvsDatabase(Tf::KvsEngine::Redis))
 {
 }
 
+/*!
+  Constructs a TRedis object for the \a engine. Internal use only.
+*/
 TRedis::TRedis(Tf::KvsEngine engine) :
     _database(Tf::currentDatabaseContext()->getKvsDatabase(engine))
 {
@@ -108,9 +125,10 @@ bool TRedis::exists(const QByteArray &key)
 }
 
 /*!
-  Returns the value associated with the \a key; otherwise
-  returns an empty byte array.
- */
+  Returns the value of the \a key. If the \a key doesn't exist, an empty array is
+  returned.
+  \sa gets()
+*/
 QByteArray TRedis::get(const QByteArray &key)
 {
     if (!driver()) {
@@ -124,9 +142,10 @@ QByteArray TRedis::get(const QByteArray &key)
 }
 
 /*!
-  Sets the \a key to hold the \a value. If the key already holds a
-  value, it is overwritten, regardless of its type.
- */
+  Sets the \a key to the \a value without expiration. If the \a key already has a
+  value, it is overwritten regardless of its type. Returns true if successful;
+  otherwise returns false.
+*/
 bool TRedis::set(const QByteArray &key, const QByteArray &value)
 {
     if (!driver()) {
@@ -139,9 +158,9 @@ bool TRedis::set(const QByteArray &key, const QByteArray &value)
 }
 
 /*!
-  Sets the \a key to hold the \a value and set the key to timeout
-  after a given number of \a seconds.
- */
+  Sets the \a key to the \a value, which expires after \a seconds. Returns true if
+  successful; otherwise returns false.
+*/
 bool TRedis::setEx(const QByteArray &key, const QByteArray &value, int seconds)
 {
     if (!driver()) {
@@ -154,10 +173,9 @@ bool TRedis::setEx(const QByteArray &key, const QByteArray &value, int seconds)
 }
 
 /*!
-  Set the \a key to hold the \a value if key does not exist. In that case,
-  it is equal to SET. When key already holds a value, no operation is
-  performed.
- */
+  Sets the \a key to the \a value only if the \a key doesn't exist. Returns true if
+  it was set; otherwise returns false.
+*/
 bool TRedis::setNx(const QByteArray &key, const QByteArray &value)
 {
     if (!driver()) {
@@ -171,9 +189,8 @@ bool TRedis::setNx(const QByteArray &key, const QByteArray &value)
 }
 
 /*!
-  Atomically sets the \a key to the \a value and returns the old value
-  stored at the \a key.
- */
+  Atomically sets the \a key to the \a value and returns the old value.
+*/
 QByteArray TRedis::getSet(const QByteArray &key, const QByteArray &value)
 {
     if (!driver()) {
@@ -187,9 +204,8 @@ QByteArray TRedis::getSet(const QByteArray &key, const QByteArray &value)
 }
 
 /*!
-  Removes the specified \a key. A key is ignored if it does
-  not exist.
- */
+  Removes the \a key. Returns true if it was removed, or false if it doesn't exist.
+*/
 bool TRedis::del(const QByteArray &key)
 {
     QByteArrayList keys = {key};
@@ -198,9 +214,8 @@ bool TRedis::del(const QByteArray &key)
 }
 
 /*!
-  Removes the specified \a keys. A key is ignored if it does
-  not exist.
- */
+  Removes the \a keys and returns the number of the removed ones.
+*/
 int TRedis::del(const QByteArrayList &keys)
 {
     if (!driver()) {
@@ -215,9 +230,10 @@ int TRedis::del(const QByteArrayList &keys)
 }
 
 /*!
-  Inserts all the \a values at the tail of the list stored at the \a key.
-  Returns the length of the list after the push operation.
- */
+  Inserts all the \a values at the tail of the list of the \a key. If the \a key
+  doesn't exist, a list is created. Returns the length of the list after the
+  operation.
+*/
 int TRedis::rpush(const QByteArray &key, const QByteArrayList &values)
 {
     if (!driver()) {
@@ -232,9 +248,10 @@ int TRedis::rpush(const QByteArray &key, const QByteArrayList &values)
 }
 
 /*!
-  Inserts all the \a values at the tail of the list stored at the \a key.
-  Returns the length of the list after the push operation.
- */
+  Inserts all the \a values at the head of the list of the \a key. As they are
+  inserted one after the other, the last one becomes the first element. Returns the
+  length of the list after the operation.
+*/
 int TRedis::lpush(const QByteArray &key, const QByteArrayList &values)
 {
     if (!driver()) {
@@ -249,8 +266,10 @@ int TRedis::lpush(const QByteArray &key, const QByteArrayList &values)
 }
 
 /*!
-  Returns the specified elements of the list stored at the \a key.
- */
+  Returns the elements from the index \a start to \a end, inclusive, of the list of
+  the \a key. The indexes start at 0, and negative ones are the offsets from the
+  tail; -1 is the last element.
+*/
 QByteArrayList TRedis::lrange(const QByteArray &key, int start, int end = -1)
 {
     if (!driver()) {
@@ -270,8 +289,9 @@ QByteArrayList TRedis::lrange(const QByteArray &key, int start, int end = -1)
 }
 
 /*!
-  Returns the element at the \a index in the list stored at the \a key.
- */
+  Returns the element at the \a index of the list of the \a key. A negative index is
+  the offset from the tail. If there is no such element, an empty array is returned.
+*/
 QByteArray TRedis::lindex(const QByteArray &key, int index)
 {
     if (!driver()) {
@@ -285,7 +305,8 @@ QByteArray TRedis::lindex(const QByteArray &key, int index)
 }
 
 /*!
-  Returns the length of the list stored at the \a key.
+  Returns the length of the list of the \a key, or -1 if an error occurs. If the
+  \a key doesn't exist, 0 is returned.
 */
 int TRedis::llen(const QByteArray &key)
 {
@@ -300,6 +321,9 @@ int TRedis::llen(const QByteArray &key)
 }
 
 
+/*!
+  Converts the \a values to a list of byte arrays in UTF-8.
+*/
 QByteArrayList TRedis::toByteArrayList(const QStringList &values)
 {
     QByteArrayList ret;
@@ -310,6 +334,9 @@ QByteArrayList TRedis::toByteArrayList(const QStringList &values)
 }
 
 
+/*!
+  Converts the \a values in UTF-8 to a list of strings.
+*/
 QStringList TRedis::toStringList(const QByteArrayList &values)
 {
     QStringList ret;
@@ -320,6 +347,11 @@ QStringList TRedis::toStringList(const QByteArrayList &values)
 }
 
 
+/*!
+  Sets the \a field in the hash of the \a key to the \a value. Returns true if the
+  \a field was created. Note that false is returned if an existing field was
+  overwritten, as well as if an error occurs.
+*/
 bool TRedis::hset(const QByteArray &key, const QByteArray &field, const QByteArray &value)
 {
     if (!driver()) {
@@ -333,6 +365,10 @@ bool TRedis::hset(const QByteArray &key, const QByteArray &field, const QByteArr
 }
 
 
+/*!
+  Sets the \a field in the hash of the \a key to the \a value only if the \a field
+  doesn't exist. Returns true if it was set; otherwise returns false.
+*/
 bool TRedis::hsetNx(const QByteArray &key, const QByteArray &field, const QByteArray &value)
 {
     if (!driver()) {
@@ -346,6 +382,10 @@ bool TRedis::hsetNx(const QByteArray &key, const QByteArray &field, const QByteA
 }
 
 
+/*!
+  Returns the value of the \a field in the hash of the \a key. If there is no such
+  field, an empty array is returned.
+*/
 QByteArray TRedis::hget(const QByteArray &key, const QByteArray &field)
 {
     if (!driver()) {
@@ -359,6 +399,10 @@ QByteArray TRedis::hget(const QByteArray &key, const QByteArray &field)
 }
 
 
+/*!
+  Returns true if the \a field exists in the hash of the \a key; otherwise returns
+  false.
+*/
 bool TRedis::hexists(const QByteArray &key, const QByteArray &field)
 {
     if (!driver()) {
@@ -372,6 +416,10 @@ bool TRedis::hexists(const QByteArray &key, const QByteArray &field)
 }
 
 
+/*!
+  Removes the \a field from the hash of the \a key. Returns true if it was removed;
+  otherwise returns false.
+*/
 bool TRedis::hdel(const QByteArray &key, const QByteArray &field)
 {
     QByteArrayList fields = {field};
@@ -380,6 +428,10 @@ bool TRedis::hdel(const QByteArray &key, const QByteArray &field)
 }
 
 
+/*!
+  Removes the \a fields from the hash of the \a key and returns the number of the
+  removed ones.
+*/
 int TRedis::hdel(const QByteArray &key, const QByteArrayList &fields)
 {
     if (!driver()) {
@@ -394,6 +446,10 @@ int TRedis::hdel(const QByteArray &key, const QByteArrayList &fields)
 }
 
 
+/*!
+  Returns the number of the fields in the hash of the \a key, or -1 if an error
+  occurs.
+*/
 int TRedis::hlen(const QByteArray &key)
 {
     if (!driver()) {
@@ -407,6 +463,10 @@ int TRedis::hlen(const QByteArray &key)
 }
 
 
+/*!
+  Returns the list of the pairs of the field and the value in the hash of the
+  \a key.
+*/
 QList<QPair<QByteArray, QByteArray>> TRedis::hgetAll(const QByteArray &key)
 {
     QList<QPair<QByteArray, QByteArray>> ret;
@@ -431,6 +491,9 @@ QList<QPair<QByteArray, QByteArray>> TRedis::hgetAll(const QByteArray &key)
 }
 
 
+/*!
+  Removes all keys of the current database.
+*/
 void TRedis::flushDb()
 {
     if (!driver()) {
@@ -444,46 +507,74 @@ void TRedis::flushDb()
 
 /*!
   \fn QString TRedis::gets(const QByteArray &key)
-  Returns the string associated with the \a key; otherwise returns a
-  null string.
- */
+  Returns the string of the \a key. If the \a key doesn't exist, an empty string is
+  returned.
+*/
 
 /*!
   \fn bool TRedis::sets(const QByteArray &key, const QString &value)
-  Sets the \a key to hold the string \a value. If the key already holds
-  a value, it is overwritten, regardless of its type.
- */
+  Sets the \a key to the string \a value.
+  \sa set()
+*/
 
 /*!
   \fn bool TRedis::setsEx(const QByteArray &key, const QString &value, int seconds)
-  Sets the \a key to hold the string \a value and set the key to timeout
-  after a given number of \a seconds.
- */
+  Sets the \a key to the string \a value, which expires after \a seconds.
+  \sa setEx()
+*/
 
 /*!
   \fn QString TRedis::getsSets(const QByteArray &key, const QString &value)
-  Atomically sets the \a key to the string \a value and returns the old string
-  value stored at the \a key.
- */
-
-/*!
-  \fn int TRedis::rpushs(const QByteArray &key, const QStringList &values);
-  Inserts all the string \a values at the tail of the list stored at the
-  \a key. Returns the length of the list after the push operation.
+  Atomically sets the \a key to the string \a value and returns the old string.
+  \sa getSet()
 */
 
 /*!
-  \fn int TRedis::lpushs(const QByteArray &key, const QStringList &values);
-  Inserts all the string \a values at the tail of the list stored at the
-  \a key. Returns the length of the list after the push operation.
+  \fn int TRedis::rpushs(const QByteArray &key, const QStringList &values)
+  Inserts all the strings \a values at the tail of the list of the \a key.
+  \sa rpush()
 */
 
 /*!
-  \fn QStringList TRedis::lranges(const QByteArray &key, int start, int end);
-  Returns the specified elements of the list stored at the \a key.
+  \fn int TRedis::lpushs(const QByteArray &key, const QStringList &values)
+  Inserts all the strings \a values at the head of the list of the \a key.
+  \sa lpush()
 */
 
 /*!
-  \fn QString TRedis::lindexs(const QByteArray &key, int index);
-  Returns the string at the \a index in the list stored at the \a key.
+  \fn QStringList TRedis::lranges(const QByteArray &key, int start, int end)
+  Returns the strings from the index \a start to \a end, inclusive, of the list of
+  the \a key.
+  \sa lrange()
+*/
+
+/*!
+  \fn QString TRedis::lindexs(const QByteArray &key, int index)
+  Returns the string at the \a index of the list of the \a key.
+  \sa lindex()
+*/
+
+/*!
+  \fn bool TRedis::setsNx(const QByteArray &key, const QString &value)
+  Sets the \a key to the string \a value only if the \a key doesn't exist.
+  \sa setNx()
+*/
+
+/*!
+  \fn bool TRedis::hsets(const QByteArray &key, const QByteArray &field, const QString &value)
+  Sets the \a field in the hash of the \a key to the string \a value.
+  \sa hset()
+*/
+
+/*!
+  \fn bool TRedis::hsetsNx(const QByteArray &key, const QByteArray &field, const QString &value)
+  Sets the \a field in the hash of the \a key to the string \a value only if the
+  \a field doesn't exist.
+  \sa hsetNx()
+*/
+
+/*!
+  \fn QString TRedis::hgets(const QByteArray &key, const QByteArray &field)
+  Returns the string of the \a field in the hash of the \a key.
+  \sa hget()
 */

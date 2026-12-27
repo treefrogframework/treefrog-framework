@@ -16,8 +16,26 @@ constexpr auto DEFAULT_CONTENT_TYPE = "text/plain";
 /*!
   \class TMailMessage
   \brief The TMailMessage class represents one email message.
+
+  \code
+  TMailMessage mail;
+  mail.setSubject("Hello");
+  mail.setFrom("info@example.com", "Information");
+  mail.addTo("foo@example.com", "Foo");
+  mail.setBody("Hello,\nThis is a test.\n");
+
+  TSmtpMailer mailer("smtp.example.com", 587);
+  mailer.send(mail);
+  \endcode
+
+  The Date header is set to the current date and the content type to text/plain
+  by the constructor. Attachments are not supported.
+  \sa TActionMailer, TSmtpMailer, TSendmailMailer
 */
 
+/*!
+  Copy constructor.
+*/
 TMailMessage::TMailMessage(const TMailMessage &other) :
     TInternetMessageHeader(*static_cast<const TInternetMessageHeader *>(&other)),
     _mailBody(other._mailBody),
@@ -27,6 +45,10 @@ TMailMessage::TMailMessage(const TMailMessage &other) :
 }
 
 
+/*!
+  Constructs an empty message with the character set \a encoding in the
+  Content-Type header.
+*/
 TMailMessage::TMailMessage(const QByteArray &encoding) :
     TInternetMessageHeader()
 {
@@ -34,6 +56,9 @@ TMailMessage::TMailMessage(const QByteArray &encoding) :
 }
 
 
+/*!
+  This is an overloaded function.
+*/
 TMailMessage::TMailMessage(const char *encoding) :
     TInternetMessageHeader()
 {
@@ -41,6 +66,12 @@ TMailMessage::TMailMessage(const char *encoding) :
 }
 
 
+/*!
+  Constructs a message by parsing the string \a str, which consists of the mail
+  headers, an empty line and the body. The addresses of the To, Cc and Bcc
+  headers are added to the recipients. If \a str contains no empty line, the
+  whole of it is set to the body.
+*/
 TMailMessage::TMailMessage(const QString &str, const QByteArray &encoding) :
     TInternetMessageHeader()
 {
@@ -49,6 +80,9 @@ TMailMessage::TMailMessage(const QString &str, const QByteArray &encoding) :
 }
 
 
+/*!
+  Sets default values. Internal use only.
+*/
 void TMailMessage::init(const QByteArray &encoding)
 {
     QStringEncoder encoder(encoding.data());
@@ -76,6 +110,9 @@ inline int indexOfUsAscii(const QString &str, int from)
 }
 
 
+/*!
+  Parses the string \a str of the headers and the body.
+*/
 void TMailMessage::parse(const QString &str)
 {
     static const QRegularExpression rx("(\\n\\n|\\r\\n\\r\\n)");
@@ -121,18 +158,28 @@ void TMailMessage::parse(const QString &str)
 }
 
 
+/*!
+  Returns the subject, decoded if it is MIME-encoded.
+*/
 QString TMailMessage::subject() const
 {
     return THttpUtility::fromMimeEncoded(rawHeader("Subject"));
 }
 
 
+/*!
+  Sets the subject to \a subject, which is MIME-encoded if necessary.
+*/
 void TMailMessage::setSubject(const QString &subject)
 {
     setRawHeader("Subject", THttpUtility::toMimeEncoded(subject, _encoding));
 }
 
 
+/*!
+  Adds the \a address with the display name \a friendlyName to the header
+  \a field.
+*/
 void TMailMessage::addAddress(const QByteArray &field, const QByteArray &address, const QString &friendlyName)
 {
     QByteArray addr = rawHeader(field);
@@ -158,12 +205,19 @@ void TMailMessage::addAddress(const QByteArray &field, const QByteArray &address
 }
 
 
+/*!
+  Returns the value of the From header.
+  \sa fromAddress()
+*/
 QByteArray TMailMessage::from() const
 {
     return rawHeader("From");
 }
 
 
+/*!
+  Returns only the mail address of the From header, without the display name.
+*/
 QByteArray TMailMessage::fromAddress() const
 {
     QByteArrayList addr = addresses("From");
@@ -171,6 +225,10 @@ QByteArray TMailMessage::fromAddress() const
 }
 
 
+/*!
+  Returns the mail addresses contained in the header \a field, without the
+  display names.
+*/
 QByteArrayList TMailMessage::addresses(const QByteArray &field) const
 {
     QByteArrayList addrList;
@@ -195,6 +253,9 @@ QByteArrayList TMailMessage::addresses(const QByteArray &field) const
 }
 
 
+/*!
+  Sets the From header to the \a address with the display name \a friendlyName.
+*/
 void TMailMessage::setFrom(const QByteArray &address, const QString &friendlyName)
 {
     removeAllRawHeaders("From");
@@ -202,12 +263,20 @@ void TMailMessage::setFrom(const QByteArray &address, const QString &friendlyNam
 }
 
 
+/*!
+  Returns the value of the To header.
+*/
 QByteArray TMailMessage::to() const
 {
     return rawHeader("To");
 }
 
 
+/*!
+  Adds the \a address with the display name \a friendlyName to the To header and
+  to the recipients.
+  \sa recipients()
+*/
 void TMailMessage::addTo(const QByteArray &address, const QString &friendlyName)
 {
     addAddress("To", address, friendlyName);
@@ -215,12 +284,19 @@ void TMailMessage::addTo(const QByteArray &address, const QString &friendlyName)
 }
 
 
+/*!
+  Returns the value of the Cc header.
+*/
 QByteArray TMailMessage::cc() const
 {
     return rawHeader("Cc");
 }
 
 
+/*!
+  Adds the \a address with the display name \a friendlyName to the Cc header and
+  to the recipients.
+*/
 void TMailMessage::addCc(const QByteArray &address, const QString &friendlyName)
 {
     addAddress("Cc", address, friendlyName);
@@ -228,12 +304,22 @@ void TMailMessage::addCc(const QByteArray &address, const QString &friendlyName)
 }
 
 
+/*!
+  Returns the value of the Bcc header.
+*/
 QByteArray TMailMessage::bcc() const
 {
     return rawHeader("Bcc");
 }
 
 
+/*!
+  Adds the \a address with the display name \a friendlyName to the Bcc header and
+  to the recipients.
+
+  \note The Bcc header isn't contained in the message returned by
+  toByteArray(), so that the addresses aren't disclosed to other recipients.
+*/
 void TMailMessage::addBcc(const QByteArray &address, const QString &friendlyName)
 {
     addAddress("Bcc", address, friendlyName);
@@ -241,6 +327,9 @@ void TMailMessage::addBcc(const QByteArray &address, const QString &friendlyName
 }
 
 
+/*!
+  Returns the body. Line breaks are LF.
+*/
 QString TMailMessage::body() const
 {
     QByteArray ba = _mailBody;
@@ -252,6 +341,9 @@ QString TMailMessage::body() const
 }
 
 
+/*!
+  Sets the body to \a body. Line breaks of LF are converted to CRLF.
+*/
 void TMailMessage::setBody(const QString &body)
 {
     QByteArray ba = QStringEncoder(_encoding).encode(body);
@@ -268,12 +360,22 @@ void TMailMessage::setBody(const QString &body)
 }
 
 
+/*!
+  Returns the whole message to be sent, i.e.\ the headers and the body. The Bcc
+  header is not contained.
+  \sa recipients()
+*/
 QByteArray TMailMessage::toByteArray() const
 {
-    return TInternetMessageHeader::toByteArray() + _mailBody;
+    TInternetMessageHeader header(*this);
+    header.removeAllRawHeaders("Bcc");  // Must not be disclosed to the recipients
+    return header.toByteArray() + _mailBody;
 }
 
 
+/*!
+  Adds the \a address to the recipients unless it is already contained.
+*/
 void TMailMessage::addRecipient(const QByteArray &address)
 {
     // Duplication check
@@ -285,6 +387,9 @@ void TMailMessage::addRecipient(const QByteArray &address)
 }
 
 
+/*!
+  Adds the \a addresses to the recipients.
+*/
 void TMailMessage::addRecipients(const QByteArrayList &addresses)
 {
     for (const auto &addr : (const QByteArrayList &)addresses) {
@@ -293,6 +398,9 @@ void TMailMessage::addRecipients(const QByteArrayList &addresses)
 }
 
 
+/*!
+  Assignment operator.
+*/
 TMailMessage &TMailMessage::operator=(const TMailMessage &other)
 {
     TInternetMessageHeader::operator=(*static_cast<const TInternetMessageHeader *>(&other));
@@ -301,3 +409,9 @@ TMailMessage &TMailMessage::operator=(const TMailMessage &other)
     _recipientList = other._recipientList;
     return *this;
 }
+
+/*!
+  \fn QByteArrayList TMailMessage::recipients() const
+  Returns the mail addresses to which the message is sent, i.e.\ the ones of To,
+  Cc and Bcc.
+*/

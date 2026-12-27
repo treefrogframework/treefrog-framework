@@ -13,7 +13,8 @@
 
 /*!
   \class THttpResponse
-  \brief The THttpResponse class contains response information for HTTP.
+  \brief The THttpResponse class contains the information of an HTTP response.
+  \sa TActionController::httpResponse(), THttpClient
 */
 
 /*!
@@ -49,8 +50,8 @@ bool THttpResponse::isBodyNull() const
 }
 
 /*!
-  Sets the body to \a body.
- */
+  Sets the body to \a body. If \a body is null, the response has no body.
+*/
 void THttpResponse::setBody(const QByteArray &body)
 {
     delete bodyDevice;
@@ -59,8 +60,9 @@ void THttpResponse::setBody(const QByteArray &body)
 }
 
 /*!
-  Returns the body.
- */
+  Returns the body. If the body is a file set by setBodyFile(), an empty array
+  is returned; use bodyIODevice() for it.
+*/
 QByteArray THttpResponse::body() const
 {
     if (bodyDevice) {
@@ -73,7 +75,8 @@ QByteArray THttpResponse::body() const
 }
 
 /*!
-  Sets the file to read the content from the given \a filePath.
+  Sets the content of the file \a filePath as the body. If the file can't be
+  opened, the response has no body.
 */
 void THttpResponse::setBodyFile(const QString &filePath)
 {
@@ -98,6 +101,9 @@ void THttpResponse::setBodyFile(const QString &filePath)
 }
 
 
+/*!
+  Clears the header and the body.
+*/
 void THttpResponse::clear()
 {
     resHeader.clear();
@@ -109,17 +115,17 @@ void THttpResponse::clear()
 
 /*!
   \fn THttpResponseHeader &THttpResponse::header()
-  Return the HTTP header.
+  Returns the header of the response.
 */
 
 /*!
   \fn const THttpResponseHeader &THttpResponse::header() const
-  Return the HTTP header.
+  Returns the header of the response.
 */
 
 /*!
   \fn QIODevice *THttpResponse::bodyIODevice()
-  Returns the IO device of the body currently set.
+  Returns the device to read the body, or null if there is no body.
 */
 
 /*!

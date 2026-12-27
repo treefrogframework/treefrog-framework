@@ -32,6 +32,19 @@ private:
 
 /*!
   \class TCookie
-  \brief The TCookie class holds one network cookie.
-  \sa TCookieJar
+  \brief The TCookie class holds one HTTP cookie.
+
+  It adds the attributes Max-Age and SameSite to the class QNetworkCookie. The
+  functions of QNetworkCookie, such as setPath(), setDomain(), setSecure(),
+  setHttpOnly() and setExpirationDate(), are also available.
+
+  \code
+  TCookie cookie("theme", "dark");
+  cookie.setPath("/");
+  cookie.setMaxAge(30 * 24 * 3600);  // 30 days
+  cookie.setHttpOnly(true);
+  cookie.setSameSite("Lax");
+  addCookie(cookie);                 // in an action
+  \endcode
+  \sa TCookieJar, TActionController::addCookie(), THttpRequest::cookie()
 */

@@ -42,6 +42,11 @@ public slots:
         publish("topic", httpRequest().queryItemValue("s"));
         renderText("ok");
     }
+    void publishingBinary()
+    {
+        publish("topic", QByteArray::fromHex("00ff80fe") + httpRequest().queryItemValue("s").toLatin1());
+        renderText("ok");
+    }
     void body()
     {
         QIODevice *body = httpRequest().rawBody();
@@ -1229,7 +1234,7 @@ void TestUringServer::webSocketPublish()
 {
     using W = WebSocketClient;
     QByteArrayList a, b, c, d;
-    W::Message binary;
+    W::Message binary, binary2;
     bool ok = true;
 
     runWithEventLoop([&]() {
@@ -1255,6 +1260,9 @@ void TestUringServer::webSocketPublish()
         ok &= (http.get("/test/publishing?s=4").body == "ok");  // By an action
         a << subscriber.receiveMessage().payload;
         b << others.receiveMessage().payload;
+        ok &= (http.get("/test/publishingBinary?s=5").body == "ok");
+        binary2 = subscriber.receiveMessage();
+        ok &= (others.receiveMessage().payload == binary2.payload);
 
         // No extra message
         a << subscriber.echo("end");
@@ -1267,6 +1275,8 @@ void TestUringServer::webSocketPublish()
     QCOMPARE(b, QByteArrayList({"1", "4", "end"}));
     QCOMPARE(binary.opCode, (int)W::Binary);
     QCOMPARE(binary.payload, QByteArray("3"));
+    QCOMPARE(binary2.opCode, (int)W::Binary);
+    QCOMPARE(binary2.payload, QByteArray::fromHex("00ff80fe") + "5");
     QCOMPARE(c, QByteArrayList({"end"}));
     QCOMPARE(d, QByteArrayList({"end"}));
 }

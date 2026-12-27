@@ -369,7 +369,7 @@ void TActionContext::flushResponse(TActionController *controller, bool immediate
             case TActionController::PublishBinary: {
                 lst = taskData.toList();
                 QString topic = lst[0].toString();
-                QString binary = lst[1].toByteArray();
+                QByteArray binary = lst[1].toByteArray();
                 TPublisher::instance()->publish(topic, binary, nullptr);
             } break;
 

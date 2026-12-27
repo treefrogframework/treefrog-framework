@@ -82,13 +82,14 @@ const QMap<int, QByteArray> reasonPhrase = {
 
 /*!
   \class THttpUtility
-  \brief The THttpUtility class contains utility functions.
+  \brief The THttpUtility class contains static utility functions for HTTP, such
+  as escaping, URL encoding and conversion of date and time.
 */
 
 /*!
-  Returns a decoded copy of \a enc. \a enc is first decoded from URL
-  encoding, then converted from UTF-8 to unicode.
-  @sa toUrlEncoding(const QString &, const QByteArray &)
+  Decodes the URL-encoded string \a enc of UTF-8. A plus sign is decoded to a
+  space.
+  \sa toUrlEncoding()
 */
 QString THttpUtility::fromUrlEncoding(const QByteArray &enc)
 {
@@ -98,10 +99,10 @@ QString THttpUtility::fromUrlEncoding(const QByteArray &enc)
 }
 
 /*!
-  Returns an encoded copy of \a input. \a input is first converted to UTF-8,
-  and all ASCII-characters that are not in the unreserved group are URL
+  Encodes the string \a input to a URL-encoded string of UTF-8. A space is encoded
+  to a plus sign. ASCII letters, digits and the characters of \a exclude are not
   encoded.
-  @sa fromUrlEncoding(const QByteArray &)
+  \sa fromUrlEncoding()
 */
 QByteArray THttpUtility::toUrlEncoding(const QString &input, const QByteArray &exclude)
 {
@@ -109,6 +110,10 @@ QByteArray THttpUtility::toUrlEncoding(const QString &input, const QByteArray &e
 }
 
 
+/*!
+  Parses \a enc of the format application/x-www-form-urlencoded, such as
+  "a=1&b=2", and returns the list of the pairs of the decoded name and value.
+*/
 QList<QPair<QString, QString>> THttpUtility::fromFormUrlEncoded(const QByteArray &enc)
 {
     QList<QPair<QString, QString>> items;
@@ -253,8 +258,10 @@ QString THttpUtility::jsonEscape(const QVariant &input)
 }
 
 /*!
-  This function overloads toMimeEncoded(const QString &, QTextCodec *).
-  @sa fromMimeEncoded(const QByteArray &)
+  Encodes the string \a input to an encoded-word of MIME, such as
+  "=?UTF-8?B?...?=", which is used in headers of e-mails. The \a encoding is the
+  name of the character set; if it is unknown, UTF-8 is used.
+  \sa fromMimeEncoded()
 */
 QByteArray THttpUtility::toMimeEncoded(const QString &input, const QByteArray &encoding)
 {
@@ -264,8 +271,8 @@ QByteArray THttpUtility::toMimeEncoded(const QString &input, const QByteArray &e
 }
 
 /*!
-  Returns a decoded copy of the MIME-Base64 array \a mime.
-  @sa toMimeEncoded(const QString &, QTextCodec *)
+  This is an overloaded function.
+  \sa fromMimeEncoded()
 */
 QByteArray THttpUtility::toMimeEncoded(const QString &input, QStringConverter::Encoding encoding)
 {
@@ -287,8 +294,9 @@ QByteArray THttpUtility::toMimeEncoded(const QString &input, QStringConverter::E
 
 
 /*!
-  Returns a byte array copy of \a input, encoded as MIME-Base64.
-  @sa fromMimeEncoded(const QByteArray &)
+  Decodes the encoded-word \a mime of MIME. Only the B (Base64) encoding is
+  supported; an empty string is returned for the others.
+  \sa toMimeEncoded()
 */
 QString THttpUtility::fromMimeEncoded(const QByteArray &mime)
 {
@@ -329,7 +337,8 @@ QString THttpUtility::fromMimeEncoded(const QByteArray &mime)
 }
 
 /*!
-  Returns a reason phrase of the HTTP status code \a statusCode.
+  Returns the reason phrase of the HTTP status code \a statusCode, such as
+  "Not Found" for 404.
 */
 QByteArray THttpUtility::getResponseReasonPhrase(Tf::StatusCode statusCode)
 {
@@ -337,8 +346,7 @@ QByteArray THttpUtility::getResponseReasonPhrase(Tf::StatusCode statusCode)
 }
 
 /*!
-  Returns the numeric timezone "[+|-]hhmm" of the current computer
-  as a bytes array.
+  Returns the numeric time zone of this computer, such as "+0900".
 */
 QByteArray THttpUtility::timeZone()
 {
@@ -389,8 +397,10 @@ static QByteArray formatHttpDateTime(std::time_t time)
 }
 
 /*!
-  Returns a byte array for Date field of an HTTP header, containing
-  the datetime equivalent of \a localTime.
+  Returns the string of the \a dateTime with the offset of the time zone, such as
+  "Mon, 1 Jan 2024 09:00:00 +0900". The time specification of \a dateTime must be
+  Qt::LocalTime or Qt::UTC. This is the format for e-mails; for the header
+  fields of HTTP, use toHttpDateTimeUTCString().
 */
 QByteArray THttpUtility::toHttpDateTimeString(const QDateTime &dateTime)
 {
@@ -447,8 +457,9 @@ QDateTime THttpUtility::fromHttpDateTimeString(const QByteArray &dateTime)
 }
 
 /*!
-  Returns a byte array for a date field of an HTTP header, such as
-  Last-Modified, containing the GMT datetime equivalent of \a dateTime.
+  Returns the string of the \a dateTime converted to GMT, such as
+  "Mon, 01 Jan 2024 00:00:00 GMT", for the header fields of HTTP such as
+  Last-Modified.
 */
 QByteArray THttpUtility::toHttpDateTimeUTCString(const QDateTime &dateTime)
 {
@@ -456,8 +467,10 @@ QByteArray THttpUtility::toHttpDateTimeUTCString(const QDateTime &dateTime)
 }
 
 /*!
-  Parses the UTC datetime array given in \a utc and returns
-  the datetime.
+  Parses the date and time \a utc, which must end with "GMT" or "+0000". The
+  returned object holds the date and time as written in \a utc, but its time
+  specification is the local time. To get the correct time, use
+  fromHttpDateTimeString().
 */
 QDateTime THttpUtility::fromHttpDateTimeUTCString(const QByteArray &utc)
 {
@@ -468,6 +481,11 @@ QDateTime THttpUtility::fromHttpDateTimeUTCString(const QByteArray &utc)
 }
 
 
+/*!
+  Returns the string of the current time in GMT for the header fields of HTTP,
+  such as Date.
+  \sa toHttpDateTimeUTCString()
+*/
 QByteArray THttpUtility::getUTCTimeString()
 {
     // Formats once a second
