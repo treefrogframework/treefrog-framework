@@ -34,7 +34,7 @@ const TSession &TDirectView::session() const
 */
 TSession &TDirectView::session()
 {
-    return actionController->session();
+    return _actionController->session();
 }
 
 
@@ -44,7 +44,7 @@ TSession &TDirectView::session()
 */
 bool TDirectView::addCookie(const TCookie &cookie)
 {
-    return actionController->addCookie(cookie);
+    return _actionController->addCookie(cookie);
 }
 
 
@@ -54,7 +54,7 @@ bool TDirectView::addCookie(const TCookie &cookie)
 */
 bool TDirectView::addCookie(const QByteArray &name, const QByteArray &value, const QDateTime &expire, const QString &path, const QString &domain, bool secure, bool httpOnly)
 {
-    return actionController->addCookie(name, value, expire, path, domain, secure, httpOnly);
+    return _actionController->addCookie(name, value, expire, path, domain, secure, httpOnly);
 }
 
 /*!

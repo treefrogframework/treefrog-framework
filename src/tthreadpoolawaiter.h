@@ -1,6 +1,7 @@
 #pragma once
 #include "turingserver.h"
 #include "tfcore.h"
+#include <TWebApplication>
 #include <chrono>
 #include <coroutine>
 #include <functional>

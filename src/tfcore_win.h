@@ -41,12 +41,6 @@ inline int tf_poll_send(int socket, int timeout)
 }
 
 
-inline int tf_close(int fd)
-{
-    return ::_close(fd);
-}
-
-
 inline int tf_read(int fd, void *buf, size_t count)
 {
     return ::_read(fd, buf, (uint)count);

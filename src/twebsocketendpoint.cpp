@@ -57,7 +57,7 @@
   Constructor.
 */
 TWebSocketEndpoint::TWebSocketEndpoint() :
-    taskList(), rollback(false)
+    _taskList(), _rollback(false)
 {
 }
 
@@ -138,7 +138,7 @@ QString TWebSocketEndpoint::name() const
 */
 void TWebSocketEndpoint::sendText(const QString &text)
 {
-    taskList << qMakePair((int)SendText, QVariant(text));
+    _taskList << qMakePair((int)SendText, QVariant(text));
 }
 
 /*!
@@ -146,7 +146,7 @@ void TWebSocketEndpoint::sendText(const QString &text)
 */
 void TWebSocketEndpoint::sendBinary(const QByteArray &binary)
 {
-    taskList << qMakePair((int)SendBinary, QVariant(binary));
+    _taskList << qMakePair((int)SendBinary, QVariant(binary));
 }
 
 /*!
@@ -164,7 +164,7 @@ void TWebSocketEndpoint::sendPing(const QByteArray &payload)
 */
 void TWebSocketEndpoint::ping(const QByteArray &payload)
 {
-    taskList << qMakePair((int)SendPing, QVariant(payload));
+    _taskList << qMakePair((int)SendPing, QVariant(payload));
 }
 
 /*!
@@ -172,7 +172,7 @@ void TWebSocketEndpoint::ping(const QByteArray &payload)
 */
 void TWebSocketEndpoint::sendPong(const QByteArray &payload)
 {
-    taskList << qMakePair((int)SendPong, QVariant(payload));
+    _taskList << qMakePair((int)SendPong, QVariant(payload));
 }
 
 /*!
@@ -182,7 +182,7 @@ void TWebSocketEndpoint::sendPong(const QByteArray &payload)
 */
 void TWebSocketEndpoint::close(int closeCode)
 {
-    taskList << qMakePair((int)SendClose, QVariant(closeCode));
+    _taskList << qMakePair((int)SendClose, QVariant(closeCode));
 }
 
 /*!
@@ -194,7 +194,7 @@ void TWebSocketEndpoint::sendText(int sid, const QString &text)
 {
     QVariantList info;
     info << sid << text;
-    taskList << qMakePair((int)SendTextTo, QVariant(info));
+    _taskList << qMakePair((int)SendTextTo, QVariant(info));
 }
 
 /*!
@@ -206,7 +206,7 @@ void TWebSocketEndpoint::sendBinary(int sid, const QByteArray &binary)
 {
     QVariantList info;
     info << sid << binary;
-    taskList << qMakePair((int)SendBinaryTo, QVariant(info));
+    _taskList << qMakePair((int)SendBinaryTo, QVariant(info));
 }
 
 /*!
@@ -218,7 +218,7 @@ void TWebSocketEndpoint::closeSocket(int sid, int closeCode)
 {
     QVariantList info;
     info << sid << closeCode;
-    taskList << qMakePair((int)SendCloseTo, QVariant(info));
+    _taskList << qMakePair((int)SendCloseTo, QVariant(info));
 }
 
 /*!
@@ -262,7 +262,7 @@ void TWebSocketEndpoint::subscribe(const QString &topic, bool local)
 {
     QVariantList subinfo;
     subinfo << topic << local;
-    taskList << qMakePair((int)Subscribe, QVariant(subinfo));
+    _taskList << qMakePair((int)Subscribe, QVariant(subinfo));
 }
 
 /*!
@@ -271,7 +271,7 @@ void TWebSocketEndpoint::subscribe(const QString &topic, bool local)
 */
 void TWebSocketEndpoint::unsubscribe(const QString &topic)
 {
-    taskList << qMakePair((int)Unsubscribe, QVariant(topic));
+    _taskList << qMakePair((int)Unsubscribe, QVariant(topic));
 }
 
 /*!
@@ -280,7 +280,7 @@ void TWebSocketEndpoint::unsubscribe(const QString &topic)
 */
 void TWebSocketEndpoint::unsubscribeFromAll()
 {
-    taskList << qMakePair((int)UnsubscribeFromAll, QVariant());
+    _taskList << qMakePair((int)UnsubscribeFromAll, QVariant());
 }
 
 /*!
@@ -292,7 +292,7 @@ void TWebSocketEndpoint::publish(const QString &topic, const QString &text)
 {
     QVariantList message;
     message << topic << text;
-    taskList << qMakePair((int)PublishText, QVariant(message));
+    _taskList << qMakePair((int)PublishText, QVariant(message));
 }
 
 /*!
@@ -304,7 +304,7 @@ void TWebSocketEndpoint::publish(const QString &topic, const QByteArray &binary)
 {
     QVariantList message;
     message << topic << binary;
-    taskList << qMakePair((int)PublishBinary, QVariant(message));
+    _taskList << qMakePair((int)PublishBinary, QVariant(message));
 }
 
 /*!
@@ -316,9 +316,9 @@ void TWebSocketEndpoint::publish(const QString &topic, const QByteArray &binary)
 void TWebSocketEndpoint::startKeepAlive(int interval)
 {
     if (interval > 0) {
-        taskList << qMakePair((int)StartKeepAlive, QVariant(interval));
+        _taskList << qMakePair((int)StartKeepAlive, QVariant(interval));
     } else {
-        taskList << qMakePair((int)StopKeepAlive, QVariant(0));
+        _taskList << qMakePair((int)StopKeepAlive, QVariant(0));
     }
 }
 
@@ -329,11 +329,11 @@ void TWebSocketEndpoint::startKeepAlive(int interval)
 */
 void TWebSocketEndpoint::reset()
 {
-    sessionStore.reset();
-    taskList.clear();
-    rollback = false;
-    peerAddr.clear();
-    peerPortNumber = 0;
+    _sessionStore.reset();
+    _taskList.clear();
+    _rollback = false;
+    _peerAddr.clear();
+    _peerPortNumber = 0;
 }
 
 /*!

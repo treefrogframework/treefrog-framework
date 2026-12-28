@@ -63,6 +63,20 @@ QByteArray TInternetMessageHeader::rawHeader(const QByteArray &key) const
 }
 
 /*!
+  Returns the values of all the header fields \a key, in the order of the fields.
+*/
+QByteArrayList TInternetMessageHeader::rawHeaders(const QByteArray &key) const
+{
+    QByteArrayList list;
+    for (const auto &p : _headerPairList) {
+        if (qstricmp(p.first.constData(), key.constData()) == 0) {
+            list << p.second;
+        }
+    }
+    return list;
+}
+
+/*!
   Returns the list of the names of all header fields.
 */
 QByteArrayList TInternetMessageHeader::rawHeaderList() const

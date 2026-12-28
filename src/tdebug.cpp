@@ -13,6 +13,7 @@
 #include <TAppSettings>
 #include <TLog>
 #include <TLogger>
+#include <TWebApplication>
 
 /*!
   \class TDebug
@@ -129,9 +130,9 @@ static void tLogging(int priority, const char *msg, va_list ap)
 */
 TDebug::~TDebug()
 {
-    ts.flush();
-    if (!buffer.isNull()) {
-        TLog log(msgPriority, buffer.toLocal8Bit());
+    _ts.flush();
+    if (!_buffer.isNull()) {
+        TLog log(_msgPriority, _buffer.toLocal8Bit());
         if (stream) {
             stream->writeLog(log);
         }
@@ -143,7 +144,7 @@ TDebug::~TDebug()
   Copy constructor.
 */
 TDebug::TDebug(const TDebug &other) :
-    buffer(other.buffer), ts(&buffer, QIODevice::WriteOnly), msgPriority(other.msgPriority)
+    _buffer(other._buffer), _ts(&_buffer, QIODevice::WriteOnly), _msgPriority(other._msgPriority)
 {
 }
 
@@ -153,9 +154,9 @@ TDebug::TDebug(const TDebug &other) :
 */
 TDebug &TDebug::operator=(const TDebug &other)
 {
-    buffer = other.buffer;
-    ts.setString(&buffer, QIODevice::WriteOnly);
-    msgPriority = other.msgPriority;
+    _buffer = other._buffer;
+    _ts.setString(&_buffer, QIODevice::WriteOnly);
+    _msgPriority = other._msgPriority;
     return *this;
 }
 

@@ -39,12 +39,12 @@ public:
 
     THtmlParser(TrimMode trimMode = NormalTrim);
     void parse(const QString &text);
-    int elementCount() const { return elements.count(); }
-    int lastIndex() const { return elements.count() - 1; }
-    const THtmlElement &at(int i) const { return elements.at(i); }
-    THtmlElement &at(int i) { return elements[i]; }
-    THtmlElement &last() { return elements.last(); }
-    const THtmlElement &last() const { return elements.last(); }
+    int elementCount() const { return _elements.count(); }
+    int lastIndex() const { return _elements.count() - 1; }
+    const THtmlElement &at(int i) const { return _elements.at(i); }
+    THtmlElement &at(int i) { return _elements[i]; }
+    THtmlElement &last() { return _elements.last(); }
+    const THtmlElement &last() const { return _elements.last(); }
     bool isElementClosed(int i) const;
     THtmlElement &appendNewElement(int parent);
     THtmlElement &insertNewElement(int parent, int index);
@@ -81,8 +81,8 @@ protected:
     //void dumpHtml() const;
 
 private:
-    int trimMode;
-    QVector<THtmlElement> elements;
-    QString txt;
-    int pos;
+    int _trimMode;
+    QVector<THtmlElement> _elements;
+    QString _txt;
+    int _pos;
 };

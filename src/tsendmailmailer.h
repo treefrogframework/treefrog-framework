@@ -23,8 +23,8 @@ protected:
     bool send();
 
 private:
-    QString sendmailCmd;
-    TMailMessage mailMessage;
+    QString _sendmailCmd;
+    TMailMessage _mailMessage;
 
     T_DISABLE_COPY(TSendmailMailer)
     T_DISABLE_MOVE(TSendmailMailer)

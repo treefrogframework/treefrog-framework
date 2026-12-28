@@ -63,8 +63,8 @@ public:
     int removeAll(const TCriteria &cri = TCriteria());
 
 private:
-    QString sortColumn;
-    Tf::SortOrder sortOrder;
+    QString _sortColumn;
+    Tf::SortOrder _sortOrder;
 
     T_DISABLE_COPY(TMongoODMapper)
     T_DISABLE_MOVE(TMongoODMapper)
@@ -76,7 +76,7 @@ private:
 */
 template <class T>
 inline TMongoODMapper<T>::TMongoODMapper() :
-    TMongoQuery(T().collectionName()), sortColumn(), sortOrder(Tf::AscendingOrder)
+    TMongoQuery(T().collectionName()), _sortColumn(), _sortOrder(Tf::AscendingOrder)
 {
 }
 
@@ -117,8 +117,8 @@ template <class T>
 inline void TMongoODMapper<T>::setSortOrder(int column, Tf::SortOrder order)
 {
     if (column >= 0) {
-        sortColumn = TCriteriaMongoConverter<T>::propertyName(column);
-        sortOrder = order;
+        _sortColumn = TCriteriaMongoConverter<T>::propertyName(column);
+        _sortOrder = order;
     }
 }
 
@@ -133,8 +133,8 @@ inline void TMongoODMapper<T>::setSortOrder(const QString &column, Tf::SortOrder
     if (!column.isEmpty()) {
         T obj;
         if (obj.propertyNames().contains(column, Qt::CaseSensitive)) {
-            sortColumn = column;
-            sortOrder = order;
+            _sortColumn = column;
+            _sortOrder = order;
         } else {
             Tf::warn("Unable to set sort order : '{}' field not found in '{}' collection",
                 qUtf8Printable(column), qUtf8Printable(obj.collectionName()));
@@ -251,8 +251,8 @@ template <class T>
 inline bool TMongoODMapper<T>::find(const TCriteria &criteria)
 {
     QVariantMap order;
-    if (!sortColumn.isEmpty()) {
-        order.insert(sortColumn, ((sortOrder == Tf::AscendingOrder) ? 1 : -1));
+    if (!_sortColumn.isEmpty()) {
+        order.insert(_sortColumn, ((_sortOrder == Tf::AscendingOrder) ? 1 : -1));
     }
 
     return TMongoQuery::find(TCriteriaMongoConverter<T>(criteria).toVariantMap(), order);

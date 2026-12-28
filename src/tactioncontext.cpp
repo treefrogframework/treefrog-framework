@@ -83,10 +83,10 @@ void TActionContext::execute(THttpRequest &request)
             firstLine += ' ';
             firstLine += reqHeader.path();
             firstLine += QStringLiteral(" HTTP/%1.%2").arg(reqHeader.majorVersion()).arg(reqHeader.minorVersion()).toLatin1();
-            accessLogger.setTimestamp(QDateTime::currentDateTime());
-            accessLogger.setRequest(firstLine);
-            accessLogger.setRemoteHost((ListenPort > 0) ? originatingClientAddress().toString().toLatin1() : QByteArrayLiteral("(unix)"));
-            accessLogger.startElapsedTimer();
+            _accessLogger.setTimestamp(QDateTime::currentDateTime());
+            _accessLogger.setRequest(firstLine);
+            _accessLogger.setRemoteHost((ListenPort > 0) ? originatingClientAddress().toString().toLatin1() : QByteArrayLiteral("(unix)"));
+            _accessLogger.startElapsedTimer();
         }
 
         tSystemDebug("method : {}", reqHeader.method().data());
@@ -160,10 +160,10 @@ void TActionContext::execute(THttpRequest &request)
 
             if (_currController->sessionEnabled()) {
                 if (SessionAutoIdRegeneration || _currController->session().id().isEmpty()) {
-                    TSessionManager::instance().remove(_currController->session().sessionId);  // Removes the old session
+                    TSessionManager::instance().remove(_currController->session()._sessionId);  // Removes the old session
                     // Re-generate session ID
-                    _currController->session().sessionId = TSessionManager::instance().generateId();
-                    tSystemDebug("Re-generate session ID: {}", (const char*)_currController->session().sessionId.data());
+                    _currController->session()._sessionId = TSessionManager::instance().generateId();
+                    tSystemDebug("Re-generate session ID: {}", (const char*)_currController->session()._sessionId.data());
                 }
 
                 // Sets CSRF protection information
@@ -254,31 +254,31 @@ void TActionContext::execute(THttpRequest &request)
                 responseBytes = writeResponse(Tf::StatusCode::BadRequest, responseHeader);
             }
 
-            accessLogger.setResponseBytes(responseBytes);
-            accessLogger.setStatusCode(responseHeader.statusCode());
+            _accessLogger.setResponseBytes(responseBytes);
+            _accessLogger.setStatusCode(responseHeader.statusCode());
         }
 
     } catch (ClientErrorException &e) {
         Tf::warn("Caught {}: status code:{}", e.className(), e.statusCode());
         tSystemWarn("Caught {}: status code:{}", e.className(), e.statusCode());
         int responseBytes = writeResponse(static_cast<Tf::StatusCode>(e.statusCode()), responseHeader);
-        accessLogger.setResponseBytes(responseBytes);
-        accessLogger.setStatusCode(e.statusCode());
+        _accessLogger.setResponseBytes(responseBytes);
+        _accessLogger.setStatusCode(e.statusCode());
     } catch (TfException &e) {
         Tf::error("Caught {}: {}  [{}:{}]", e.className(), e.message(), e.fileName(), e.lineNumber());
         tSystemError("Caught {}: {}  [{}:{}]", e.className(), e.message(), e.fileName(), e.lineNumber());
         closeSocket();
-        accessLogger.setResponseBytes(0);
-        accessLogger.setStatusCode(Tf::StatusCode::InternalServerError);
+        _accessLogger.setResponseBytes(0);
+        _accessLogger.setStatusCode(Tf::StatusCode::InternalServerError);
     } catch (std::exception &e) {
         Tf::error("Caught Exception: {}", e.what());
         tSystemError("Caught Exception: {}", e.what());
         closeSocket();
-        accessLogger.setResponseBytes(0);
-        accessLogger.setStatusCode(Tf::StatusCode::InternalServerError);
+        _accessLogger.setResponseBytes(0);
+        _accessLogger.setStatusCode(Tf::StatusCode::InternalServerError);
     }
 
-    accessLogger.write();  // Writes access log
+    _accessLogger.write();  // Writes access log
     _currController = nullptr;
 }
 
@@ -292,10 +292,10 @@ void TActionContext::release()
     }
     _tempFiles.clear();
 
-    for (auto &file : (const QStringList &)autoRemoveFiles) {
+    for (auto &file : (const QStringList &)_autoRemoveFiles) {
         QFile(file).remove();
     }
-    autoRemoveFiles.clear();
+    _autoRemoveFiles.clear();
 }
 
 
@@ -313,8 +313,8 @@ void TActionContext::flushResponse(TActionController *controller, bool immediate
         return;
     }
 
-    immediateResponse = immediate;
-    autoRemoveFiles << controller->_autoRemoveFiles;  // Adds auto-remove files
+    _immediateResponse = immediate;
+    _autoRemoveFiles << controller->_autoRemoveFiles;  // Adds auto-remove files
 
     // Post filter
     controller->postFilter();
@@ -394,7 +394,7 @@ void TActionContext::flushResponse(TActionController *controller, bool immediate
     if (Q_UNLIKELY(controller->_response.isBodyNull())) {
         THttpResponseHeader header;
         responseBytes = writeResponse(Tf::StatusCode::NotFound, header);
-        accessLogger.setStatusCode(header.statusCode());
+        _accessLogger.setStatusCode(header.statusCode());
 
     } else {
         controller->_response.header().setStatusLine(controller->statusCode(), THttpUtility::getResponseReasonPhrase(controller->statusCode()));
@@ -402,13 +402,13 @@ void TActionContext::flushResponse(TActionController *controller, bool immediate
         // Writes a response and access log
         int64_t bodyLength = (controller->_response.header().contentLength() > 0) ? controller->_response.header().contentLength() : controller->response().bodyLength();
         responseBytes = writeResponse(controller->_response.header(), controller->_response.bodyIODevice(), bodyLength);
-        accessLogger.setStatusCode(controller->statusCode());
+        _accessLogger.setStatusCode(controller->statusCode());
     }
-    accessLogger.setResponseBytes(responseBytes);
+    _accessLogger.setResponseBytes(responseBytes);
 
     if (immediate) {
         flushSocket();
-        accessLogger.write();  // Writes access log
+        _accessLogger.write();  // Writes access log
         closeSocket();
     }
 }

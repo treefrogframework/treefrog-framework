@@ -49,7 +49,7 @@
   Constructs an empty criteria.
 */
 TCriteria::TCriteria() :
-    logiOp(None)
+    _logiOp(None)
 {
 }
 
@@ -57,9 +57,9 @@ TCriteria::TCriteria() :
   Copy constructor.
 */
 TCriteria::TCriteria(const TCriteria &other) :
-    cri1(other.cri1),
-    cri2(other.cri2),
-    logiOp(other.logiOp)
+    _cri1(other._cri1),
+    _cri2(other._cri2),
+    _logiOp(other._logiOp)
 {
 }
 
@@ -69,9 +69,9 @@ TCriteria::TCriteria(const TCriteria &other) :
   TSql::IsNotEmpty.
 */
 TCriteria::TCriteria(int property, TSql::ComparisonOperator op) :
-    logiOp(None)
+    _logiOp(None)
 {
-    cri1 = QVariant::fromValue(TCriteriaData(property, op));
+    _cri1 = QVariant::fromValue(TCriteriaData(property, op));
 }
 
 /*!
@@ -79,9 +79,9 @@ TCriteria::TCriteria(int property, TSql::ComparisonOperator op) :
   compare with NULL, use TSql::IsNull.
 */
 TCriteria::TCriteria(int property, const QVariant &val) :
-    logiOp(None)
+    _logiOp(None)
 {
-    cri1 = QVariant::fromValue(TCriteriaData(property, TSql::Equal, val));
+    _cri1 = QVariant::fromValue(TCriteriaData(property, TSql::Equal, val));
 }
 
 /*!
@@ -90,9 +90,9 @@ TCriteria::TCriteria(int property, const QVariant &val) :
   \sa add(int, TSql::ComparisonOperator, const QVariant &)
 */
 TCriteria::TCriteria(int property, TSql::ComparisonOperator op, const QVariant &val) :
-    logiOp(None)
+    _logiOp(None)
 {
-    cri1 = QVariant::fromValue(TCriteriaData(property, op, val));
+    _cri1 = QVariant::fromValue(TCriteriaData(property, op, val));
 }
 
 /*!
@@ -101,9 +101,9 @@ TCriteria::TCriteria(int property, TSql::ComparisonOperator op, const QVariant &
   \sa add(int, TSql::ComparisonOperator, const QVariant &, const QVariant &)
 */
 TCriteria::TCriteria(int property, TSql::ComparisonOperator op, const QVariant &val1, const QVariant &val2) :
-    logiOp(None)
+    _logiOp(None)
 {
-    cri1 = QVariant::fromValue(TCriteriaData(property, op, val1, val2));
+    _cri1 = QVariant::fromValue(TCriteriaData(property, op, val1, val2));
 }
 
 /*!
@@ -112,9 +112,9 @@ TCriteria::TCriteria(int property, TSql::ComparisonOperator op, const QVariant &
   \sa add(int, TSql::ComparisonOperator, TSql::ComparisonOperator, const QVariant &)
 */
 TCriteria::TCriteria(int property, TSql::ComparisonOperator op1, TSql::ComparisonOperator op2, const QVariant &val) :
-    logiOp(None)
+    _logiOp(None)
 {
-    cri1 = QVariant::fromValue(TCriteriaData(property, op1, op2, val));
+    _cri1 = QVariant::fromValue(TCriteriaData(property, op1, op2, val));
 }
 
 
@@ -123,9 +123,9 @@ TCriteria::TCriteria(int property, TSql::ComparisonOperator op1, TSql::Compariso
   TMongo::NotExists.
 */
 TCriteria::TCriteria(int property, TMongo::ComparisonOperator op) :
-    logiOp(None)
+    _logiOp(None)
 {
-    cri1 = QVariant::fromValue(TCriteriaData(property, op));
+    _cri1 = QVariant::fromValue(TCriteriaData(property, op));
 }
 
 
@@ -134,9 +134,9 @@ TCriteria::TCriteria(int property, TMongo::ComparisonOperator op) :
   \a val by the operator \a op.
 */
 TCriteria::TCriteria(int property, TMongo::ComparisonOperator op, const QVariant &val) :
-    logiOp(None)
+    _logiOp(None)
 {
-    cri1 = QVariant::fromValue(TCriteriaData(property, op, val));
+    _cri1 = QVariant::fromValue(TCriteriaData(property, op, val));
 }
 
 /*!
@@ -305,16 +305,16 @@ TCriteria &TCriteria::addOr(const TCriteria &criteria)
 */
 TCriteria &TCriteria::add(LogicalOperator op, const TCriteria &criteria)
 {
-    if (cri1.isNull()) {
-        cri1 = QVariant::fromValue(criteria);
-        logiOp = None;
-        cri2.clear();
+    if (_cri1.isNull()) {
+        _cri1 = QVariant::fromValue(criteria);
+        _logiOp = None;
+        _cri2.clear();
     } else {
-        if (logiOp != None) {
-            cri1 = QVariant::fromValue(*this);
+        if (_logiOp != None) {
+            _cri1 = QVariant::fromValue(*this);
         }
-        logiOp = op;
-        cri2 = QVariant::fromValue(criteria);
+        _logiOp = op;
+        _cri2 = QVariant::fromValue(criteria);
     }
     return *this;
 }
@@ -353,8 +353,8 @@ const TCriteria TCriteria::operator!() const
 
     // Holds the whole of this criteria, which may be combined or negated
     TCriteria cri;
-    cri.cri1 = QVariant::fromValue(*this);
-    cri.logiOp = Not;
+    cri._cri1 = QVariant::fromValue(*this);
+    cri._logiOp = Not;
     return cri;
 }
 
@@ -363,9 +363,9 @@ const TCriteria TCriteria::operator!() const
 */
 TCriteria &TCriteria::operator=(const TCriteria &other)
 {
-    cri1 = other.cri1;
-    cri2 = other.cri2;
-    logiOp = other.logiOp;
+    _cri1 = other._cri1;
+    _cri2 = other._cri2;
+    _logiOp = other._logiOp;
     return *this;
 }
 
@@ -374,7 +374,7 @@ TCriteria &TCriteria::operator=(const TCriteria &other)
 */
 bool TCriteria::isEmpty() const
 {
-    return cri1.isNull();
+    return _cri1.isNull();
 }
 
 /*!
@@ -382,9 +382,9 @@ bool TCriteria::isEmpty() const
 */
 void TCriteria::clear()
 {
-    cri1.clear();
-    logiOp = None;
-    cri2.clear();
+    _cri1.clear();
+    _logiOp = None;
+    _cri2.clear();
 }
 
 /*!

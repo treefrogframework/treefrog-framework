@@ -146,11 +146,11 @@ public:
     ~AsyncSendFile()
     {
         if (_pipefd[0] >= 0) {
-            tf_close(_pipefd[0]);
+            ::close(_pipefd[0]);
         }
 
         if (_pipefd[1] >= 0) {
-            tf_close(_pipefd[1]);
+            ::close(_pipefd[1]);
         }
     }
 

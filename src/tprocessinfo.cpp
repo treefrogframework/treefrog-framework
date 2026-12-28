@@ -11,14 +11,14 @@
 
 
 TProcessInfo::TProcessInfo(int64_t pid) :
-    processId(pid)
+    _processId(pid)
 {
 }
 
 
 bool TProcessInfo::waitForTerminated(int msecs)
 {
-    if (processId <= 0)
+    if (_processId <= 0)
         return false;
 
     bool ext;
@@ -28,7 +28,7 @@ bool TProcessInfo::waitForTerminated(int msecs)
     for (;;) {
         ext = exists();
         if (!ext) {
-            processId = -1;
+            _processId = -1;
             break;
         }
 

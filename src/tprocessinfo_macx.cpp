@@ -14,7 +14,7 @@
 
 bool TProcessInfo::exists() const
 {
-    return allConcurrentPids().contains(processId);
+    return allConcurrentPids().contains(_processId);
 }
 
 
@@ -23,7 +23,7 @@ int64_t TProcessInfo::ppid() const
     int64_t ppid = 0;
     struct kinfo_proc kp;
     size_t bufSize = sizeof(struct kinfo_proc);
-    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)processId};
+    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)_processId};
 
     if (sysctl(mib, 4, &kp, &bufSize, nullptr, 0) == 0) {
         ppid = kp.kp_eproc.e_ppid;
@@ -37,7 +37,7 @@ QString TProcessInfo::processName() const
     QString ret;
     struct kinfo_proc kp;
     size_t bufSize = sizeof(struct kinfo_proc);
-    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)processId};
+    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)_processId};
 
     if (sysctl(mib, 4, &kp, &bufSize, nullptr, 0) == 0) {
         ret.append(kp.kp_proc.p_comm);
@@ -72,24 +72,24 @@ QList<int64_t> TProcessInfo::allConcurrentPids()
 
 void TProcessInfo::terminate()
 {
-    if (processId > 0) {
-        ::kill(processId, SIGTERM);
+    if (_processId > 0) {
+        ::kill(_processId, SIGTERM);
     }
 }
 
 
 void TProcessInfo::kill()
 {
-    if (processId > 0) {
-        ::kill(processId, SIGKILL);
+    if (_processId > 0) {
+        ::kill(_processId, SIGKILL);
     }
-    processId = -1;
+    _processId = -1;
 }
 
 
 void TProcessInfo::restart()
 {
-    if (processId > 0) {
-        ::kill(processId, SIGHUP);
+    if (_processId > 0) {
+        ::kill(_processId, SIGHUP);
     }
 }

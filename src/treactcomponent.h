@@ -14,11 +14,11 @@ public:
     void import(const QString &moduleName);
     void import(const QString &defaultMember, const QString &moduleName);
     QString renderToString(const QString &component);
-    QDateTime loadedDateTime() const { return loadedTime; }
+    QDateTime loadedDateTime() const { return _loadedTime; }
 
 private:
-    TJSLoader *jsLoader;
-    QDateTime loadedTime;
+    TJSLoader *_jsLoader;
+    QDateTime _loadedTime;
 
     T_DISABLE_COPY(TReactComponent)
     T_DISABLE_MOVE(TReactComponent)

@@ -75,7 +75,7 @@ TUringCoroutine::~TUringCoroutine()
 {
     TUringServer::instance()->_coroutines.erase(this);
     if (_sd > 0) {
-        tf_close(_sd);
+        tf_close_socket(_sd);
     }
 }
 
@@ -112,11 +112,7 @@ static int validateBodyHeaders(const THttpRequestHeader &header)
             length.toLongLong(&valid);  // Checks overflow
         }
         // Duplicate headers cause request smuggling
-        const auto names = header.rawHeaderList();
-        const auto count = std::count_if(names.begin(), names.end(), [](const QByteArray &name) {
-            return name.compare("Content-Length", Qt::CaseInsensitive) == 0;
-        });
-        if (!valid || count > 1) {
+        if (!valid || header.rawHeaders(QByteArrayLiteral("Content-Length")).count() > 1) {
             return (int)Tf::StatusCode::BadRequest;
         }
     }
@@ -127,7 +123,7 @@ static int validateBodyHeaders(const THttpRequestHeader &header)
 static bool isContinueExpected(const THttpRequestHeader &header)
 {
     return header.majorVersion() == 1 && header.minorVersion() >= 1
-        && header.rawHeader(QByteArrayLiteral("Expect")).trimmed().compare("100-continue", Qt::CaseInsensitive) == 0;
+        && header.rawHeader(QByteArrayLiteral("Expect")).trimmed().toLower() == "100-continue";
 }
 
 
@@ -353,7 +349,7 @@ TUringTask TUringCoroutine::start(int socketDescriptor)
                     break;
                 }
 
-                ScopeExitFunction fd_closing([fd]{ tf_close(fd); });
+                ScopeExitFunction fd_closing([fd]{ ::close(fd); });
 
                 struct stat st{};
                 if (fstat(fd, &st) != 0) {

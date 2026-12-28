@@ -161,7 +161,7 @@ void TEpollWebSocket::process()
 
     auto payloads = readAllBinaryRequest();
     if (!payloads.isEmpty()) {
-        TWebSocketWorker *_worker = new TWebSocketWorker(TWebSocketWorker::RunMode::Receiving, this, reqHeader.path());
+        TWebSocketWorker *_worker = new TWebSocketWorker(TWebSocketWorker::RunMode::Receiving, this, _reqHeader.path());
         _worker->setPayloads(payloads);
         startWorker(_worker);
         delete _worker;
@@ -192,7 +192,7 @@ void TEpollWebSocket::releaseWorker()
 
 void TEpollWebSocket::startWorkerForOpening(const TSession &session)
 {
-    TWebSocketWorker *worker = new TWebSocketWorker(TWebSocketWorker::RunMode::Opening, this, reqHeader.path());
+    TWebSocketWorker *worker = new TWebSocketWorker(TWebSocketWorker::RunMode::Opening, this, _reqHeader.path());
     worker->setSession(session);
     startWorker(worker);
 
@@ -203,8 +203,8 @@ void TEpollWebSocket::startWorkerForOpening(const TSession &session)
 
 void TEpollWebSocket::startWorkerForClosing()
 {
-    if (!closing.load()) {
-        TWebSocketWorker *worker = new TWebSocketWorker(TWebSocketWorker::RunMode::Closing, this, reqHeader.path());
+    if (!_closing.load()) {
+        TWebSocketWorker *worker = new TWebSocketWorker(TWebSocketWorker::RunMode::Closing, this, _reqHeader.path());
         startWorker(worker);
 
         releaseWorker();
@@ -238,7 +238,7 @@ void TEpollWebSocket::disconnect()
 
 void TEpollWebSocket::timerEvent(QTimerEvent *event)
 {
-    if (event->timerId() == keepAliveTimer->timerId()) {
+    if (event->timerId() == _keepAliveTimer->timerId()) {
         sendPing();
     } else {
         QObject::timerEvent(event);

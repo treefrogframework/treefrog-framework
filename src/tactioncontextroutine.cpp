@@ -27,7 +27,7 @@ void TActionContextRoutine::start(THttpRequest &request, const std::function<voi
         createErrorResponse(Tf::StatusCode::InternalServerError);
     }
     if (_flushed && result.autoRemove) {
-        autoRemoveFiles.removeAll(result.fileName);  // May be still sending, not removed in release()
+        _autoRemoveFiles.removeAll(result.fileName);  // May be still sending, not removed in release()
     }
     release();
     TActionContext::setCurrentActionContext(nullptr);
@@ -51,7 +51,7 @@ int64_t TActionContextRoutine::writeResponse(THttpResponseHeader &header, QIODev
         return 0;  // Has been sent already
     }
 
-    if (immediateResponse) {
+    if (_immediateResponse) {
         result.keepAlive = false;
     }
 
@@ -62,7 +62,7 @@ int64_t TActionContextRoutine::writeResponse(THttpResponseHeader &header, QIODev
     }
 
     if (result.autoRemove) {
-        autoRemoveFiles << result.fileName;  // Overwrites the response, removes the file in release()
+        _autoRemoveFiles << result.fileName;  // Overwrites the response, removes the file in release()
     }
 
     // Writes HTTP header
@@ -91,7 +91,7 @@ int64_t TActionContextRoutine::writeResponse(THttpResponseHeader &header, QIODev
             result.fileName = file->fileName();
             bytes += file->size();
             // Must not be removed in release() because it has not been sent yet
-            result.autoRemove = (autoRemoveFiles.removeAll(result.fileName) > 0);
+            result.autoRemove = (_autoRemoveFiles.removeAll(result.fileName) > 0);
         } else {
             tSystemError("Invalid body [{}:{}]", __FILE__, __LINE__);
         }
@@ -117,6 +117,6 @@ void TActionContextRoutine::closeSocket()
 
     if (_flushed) {
         // The access log has been written, prevents it from being written again at the end of the action
-        TAccessLogger written {std::move(accessLogger)};
+        TAccessLogger written {std::move(_accessLogger)};
     }
 }

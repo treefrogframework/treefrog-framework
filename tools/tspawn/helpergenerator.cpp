@@ -28,7 +28,7 @@ constexpr auto HELPER_IMPL_TEMPLATE = "#include \"%1.h\"\n"
 
 HelperGenerator::HelperGenerator(const QString &n)
 {
-    name = fieldNameToEnumName(n);
+    _name = fieldNameToEnumName(n);
 }
 
 
@@ -36,15 +36,15 @@ bool HelperGenerator::generate(const QString &dst) const
 {
     // Writes each files
     QDir dstDir(dst);
-    QString output = QString(HELPER_HEADER_TEMPLATE).arg(name);
-    FileWriter(dstDir.filePath(name.toLower() + ".h")).write(output, false);
+    QString output = QString(HELPER_HEADER_TEMPLATE).arg(_name);
+    FileWriter(dstDir.filePath(_name.toLower() + ".h")).write(output, false);
 
-    output = QString(HELPER_IMPL_TEMPLATE).arg(name.toLower()).arg(name);
-    FileWriter(dstDir.filePath(name.toLower() + ".cpp")).write(output, false);
+    output = QString(HELPER_IMPL_TEMPLATE).arg(_name.toLower()).arg(_name);
+    FileWriter(dstDir.filePath(_name.toLower() + ".cpp")).write(output, false);
 
     // Updates the project file
     ProjectFileGenerator progen(dstDir.filePath("helpers.pro"));
     QStringList files;
-    files << name.toLower() + ".h" << name.toLower() + ".cpp";
+    files << _name.toLower() + ".h" << _name.toLower() + ".cpp";
     return progen.add(files);
 }

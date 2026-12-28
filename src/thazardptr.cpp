@@ -3,27 +3,27 @@
 
 
 THazardPtr::THazardPtr() :
-    rec(new THazardPtrRecord{})
+    _rec(new THazardPtrRecord{})
 {
-    THazardPtrManager::instance().push(rec);
+    THazardPtrManager::instance().push(_rec);
     THazardPtrManager::instance().gc();
 }
 
 
 THazardPtr::~THazardPtr()
 {
-    rec->hazptr.store((THazardObject *)0x01);
+    _rec->hazptr.store((THazardObject *)0x01);
     THazardPtrManager::instance().gc();
 }
 
 
 void THazardPtr::guard(THazardObject *ptr)
 {
-    rec->hazptr.store(ptr);
+    _rec->hazptr.store(ptr);
 }
 
 
 void THazardPtr::clear()
 {
-    rec->hazptr.store(nullptr);
+    _rec->hazptr.store(nullptr);
 }

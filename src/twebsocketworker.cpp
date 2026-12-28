@@ -82,11 +82,11 @@ void TWebSocketWorker::execute(int opcode, const QByteArray &payload)
         tSystemDebug("Found endpoint: {}", es);
         tSystemDebug("TWebSocketWorker opcode: {}", opcode);
 
-        endpoint->sessionStore = _socket->session();  // Sets websocket session
+        endpoint->_sessionStore = _socket->session();  // Sets websocket session
         //endpoint->sid = _socket->socketId();
         auto peerInfo = TApplicationServerBase::getPeerInfo(_socket->socketDescriptor());
-        endpoint->peerAddr = peerInfo.first;
-        endpoint->peerPortNumber = peerInfo.second;
+        endpoint->_peerAddr = peerInfo.first;
+        endpoint->_peerPortNumber = peerInfo.second;
         // Database Transaction
         for (int databaseId = 0; databaseId < Tf::app()->sqlDatabaseSettingsCount(); ++databaseId) {
             setTransactionEnabled(endpoint->transactionEnabled(), databaseId);
@@ -97,18 +97,18 @@ void TWebSocketWorker::execute(int opcode, const QByteArray &payload)
             bool res = endpoint->onOpen(_httpSession);
             if (res) {
                 // For switch response
-                endpoint->taskList.prepend(qMakePair((int)TWebSocketEndpoint::OpenSuccess, QVariant()));
+                endpoint->_taskList.prepend(qMakePair((int)TWebSocketEndpoint::OpenSuccess, QVariant()));
 
                 if (endpoint->keepAliveInterval() > 0) {
                     endpoint->startKeepAlive(endpoint->keepAliveInterval());
                 }
             } else {
-                endpoint->taskList.prepend(qMakePair((int)TWebSocketEndpoint::OpenError, QVariant()));
+                endpoint->_taskList.prepend(qMakePair((int)TWebSocketEndpoint::OpenError, QVariant()));
             }
             break; }
 
         case RunMode::Closing:
-            if (!_socket->closing.exchange(true)) {
+            if (!_socket->_closing.exchange(true)) {
                 endpoint->onClose(Tf::GoingAway);
                 endpoint->unsubscribeFromAll();
             }
@@ -133,7 +133,7 @@ void TWebSocketWorker::execute(int opcode, const QByteArray &payload)
                     ds >> closeCode;
                 }
 
-                if (!_socket->closing.exchange(true)) {
+                if (!_socket->_closing.exchange(true)) {
                     endpoint->onClose(closeCode);
                     endpoint->unsubscribeFromAll();
                 }
@@ -162,7 +162,7 @@ void TWebSocketWorker::execute(int opcode, const QByteArray &payload)
         // Sets session to the websocket
         _socket->setSession(endpoint->session());
 
-        for (auto &p : (const QList<QPair<int, QVariant>> &)endpoint->taskList) {
+        for (auto &p : (const QList<QPair<int, QVariant>> &)endpoint->_taskList) {
             const QVariant &taskData = p.second;
             tSystemDebug("WebSocket Task: {}", p.first);
 
@@ -172,8 +172,8 @@ void TWebSocketWorker::execute(int opcode, const QByteArray &payload)
                 break;
 
             case TWebSocketEndpoint::OpenError:
-                _socket->closing = true;
-                _socket->closeSent = true;
+                _socket->_closing = true;
+                _socket->_closeSent = true;
                 _socket->disconnect();
                 goto open_error;
                 break;
@@ -189,7 +189,7 @@ void TWebSocketWorker::execute(int opcode, const QByteArray &payload)
                 break;
 
             case TWebSocketEndpoint::SendClose:
-                if (_socket->closing.load() && _socket->closeSent.load()) {
+                if (_socket->_closing.load() && _socket->_closeSent.load()) {
                     // close-frame sent and received
                     _socket->disconnect();
                 } else {

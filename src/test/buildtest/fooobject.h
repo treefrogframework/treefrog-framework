@@ -1,5 +1,4 @@
-#ifndef FOOOBJECT_H
-#define FOOOBJECT_H
+#pragma once
 
 #include <TMongoObject>
 #include <QSharedData>
@@ -47,5 +46,3 @@ private:
     Q_PROPERTY(int lockRevision READ getlockRevision WRITE setlockRevision)
     T_DEFINE_PROPERTY(int, lockRevision)
 };
- 
-#endif // FOOOBJECT_H

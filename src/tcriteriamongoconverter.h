@@ -13,7 +13,7 @@ template <class T>
 class TCriteriaMongoConverter {
 public:
     TCriteriaMongoConverter(const TCriteria &cri) :
-        criteria(cri) { }
+        _criteria(cri) { }
     QVariantMap toVariantMap() const;
     static QString propertyName(int property);
 
@@ -22,14 +22,14 @@ protected:
     static QVariantMap join(const QVariantMap &v1, TCriteria::LogicalOperator op, const QVariantMap &v2);
 
 private:
-    TCriteria criteria;
+    TCriteria _criteria;
 };
 
 
 template <class T>
 inline QVariantMap TCriteriaMongoConverter<T>::toVariantMap() const
 {
-    return criteriaToVariantMap(QVariant::fromValue(criteria));
+    return criteriaToVariantMap(QVariant::fromValue(_criteria));
 }
 
 

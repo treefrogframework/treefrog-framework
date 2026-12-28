@@ -321,14 +321,14 @@ private slots:
     void shutdown();  // Must be the last
 
 private:
-    const QList<int> sizes {0, 1, 3, 4, 5, 1000, 65535, 65536, 65537, 262144, 262145, 1048577, 8388608};
+    const QList<int> _sizes {0, 1, 3, 4, 5, 1000, 65535, 65536, 65537, 262144, 262145, 1048577, 8388608};
 };
 
 
 void TestUringServer::initTestCase()
 {
     QDir().mkpath("public");
-    for (int size : sizes) {
+    for (int size : _sizes) {
         QFile file(QString("public/f%1.bin").arg(size));
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.write(fileData(size));
@@ -338,7 +338,7 @@ void TestUringServer::initTestCase()
 
 void TestUringServer::cleanupTestCase()
 {
-    for (int size : sizes) {
+    for (int size : _sizes) {
         QFile::remove(QString("public/f%1.bin").arg(size));
     }
     QDir().rmdir("public");
@@ -434,7 +434,7 @@ void TestUringServer::staticFiles()
 {
     Client client;
     for (int i = 0; i < 3; i++) {
-        for (int size : sizes) {
+        for (int size : _sizes) {
             auto res = client.get("/f" + QByteArray::number(size) + ".bin");
             QCOMPARE(res.status, 200);
             QVERIFY2(res.body == fileData(size), qPrintable(QString::number(size)));

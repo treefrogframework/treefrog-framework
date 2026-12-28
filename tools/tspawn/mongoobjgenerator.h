@@ -14,8 +14,8 @@ public:
     QString generate(const QString &dstDir);
     bool createMongoObject(const QString &path);
     bool updateMongoObject(const QString &path);
-    QString model() const { return modelName; }
-    QList<QPair<QString, QMetaType::Type>> fieldList() const { return fields; }
+    QString model() const { return _modelName; }
+    QList<QPair<QString, QMetaType::Type>> fieldList() const { return _fields; }
     int primaryKeyIndex() const;
     int autoValueIndex() const;
     int lockRevisionIndex() const;
@@ -24,7 +24,7 @@ protected:
     QString mongoObjectFilePath(const QString &dstDir) const;
 
 private:
-    QString modelName;
-    QString collectionName;
-    QList<QPair<QString, QMetaType::Type>> fields;
+    QString _modelName;
+    QString _collectionName;
+    QList<QPair<QString, QMetaType::Type>> _fields;
 };

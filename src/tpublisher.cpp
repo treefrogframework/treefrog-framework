@@ -24,19 +24,19 @@ class Pub : public QObject {
     Q_OBJECT
 public:
     Pub(const QString &t) :
-        topic(t), subscribers() { }
+        _topic(t), _subscribers() { }
     bool subscribe(const QObject *receiver, bool local);
     bool unsubscribe(const QObject *receiver);
     void publish(const QString &message, const QObject *sender);
     void publish(const QByteArray &binary, const QObject *sender);
-    int subscriberCounter() const { return subscribers.count(); }
+    int subscriberCounter() const { return _subscribers.count(); }
 signals:
     void textPublished(const QString &, const QObject *sender);
     void binaryPublished(const QByteArray &, const QObject *sender);
 
 private:
-    QString topic;
-    QMap<const QObject *, bool> subscribers;
+    QString _topic;
+    QMap<const QObject *, bool> _subscribers;
 };
 #include "tpublisher.moc"
 
@@ -49,8 +49,8 @@ bool Pub::subscribe(const QObject *receiver, bool local)
         return false;
     }
 
-    if (subscribers.contains(receiver)) {
-        subscribers[receiver] = local;
+    if (_subscribers.contains(receiver)) {
+        _subscribers[receiver] = local;
         return true;
     }
 
@@ -59,7 +59,7 @@ bool Pub::subscribe(const QObject *receiver, bool local)
     connect(this, SIGNAL(binaryPublished(const QByteArray &, const QObject *)),
         receiver, SLOT(sendBinaryForPublish(const QByteArray &, const QObject *)), Qt::QueuedConnection);
 
-    subscribers.insert(receiver, local);
+    _subscribers.insert(receiver, local);
     tSystemDebug("subscriber counter: {}", subscriberCounter());
     return true;
 }
@@ -74,7 +74,7 @@ bool Pub::unsubscribe(const QObject *receiver)
     }
 
     disconnect(this, nullptr, receiver, nullptr);
-    subscribers.remove(receiver);
+    _subscribers.remove(receiver);
     tSystemDebug("subscriber counter: {}", subscriberCounter());
     return true;
 }
@@ -83,7 +83,7 @@ bool Pub::unsubscribe(const QObject *receiver)
 void Pub::publish(const QString &message, const QObject *sender)
 {
     const QObject *except = nullptr;
-    bool local = subscribers.value(sender, true);
+    bool local = _subscribers.value(sender, true);
     if (!local) {
         except = sender;
     }
@@ -94,7 +94,7 @@ void Pub::publish(const QString &message, const QObject *sender)
 void Pub::publish(const QByteArray &binary, const QObject *sender)
 {
     const QObject *except = nullptr;
-    bool local = subscribers.value(sender, true);
+    bool local = _subscribers.value(sender, true);
     if (!local) {
         except = sender;
     }
@@ -157,7 +157,7 @@ void TPublisher::unsubscribeFromAll(TAbstractWebSocket *socket)
     tSystemDebug("TPublisher::unsubscribeFromAll");
     QMutexLocker locker(&mutex);
 
-    for (QMutableMapIterator<QString, Pub *> it(pubobj); it.hasNext();) {
+    for (QMutableMapIterator<QString, Pub *> it(_pubobj); it.hasNext();) {
         it.next();
         Pub *pub = it.value();
         pub->unsubscribe(castToObject(socket));
@@ -169,7 +169,7 @@ void TPublisher::unsubscribeFromAll(TAbstractWebSocket *socket)
         }
     }
 
-    tSystemDebug("total topics: {}", (qint64)pubobj.count());
+    tSystemDebug("total topics: {}", (qint64)_pubobj.count());
 }
 
 
@@ -275,7 +275,7 @@ Pub *TPublisher::create(const QString &topic)
 {
     auto *pub = new Pub(topic);
     pub->moveToThread(Tf::app()->thread());
-    pubobj.insert(topic, pub);
+    _pubobj.insert(topic, pub);
     tSystemDebug("create topic: {}", topic);
     return pub;
 }
@@ -283,15 +283,15 @@ Pub *TPublisher::create(const QString &topic)
 
 Pub *TPublisher::get(const QString &topic)
 {
-    return pubobj.value(topic);
+    return _pubobj.value(topic);
 }
 
 
 void TPublisher::release(const QString &topic)
 {
-    Pub *pub = pubobj.take(topic);
+    Pub *pub = _pubobj.take(topic);
     if (pub) {
         delete pub;
-        tSystemDebug("release topic: {}  (total topics:{})", topic, (qint64)pubobj.count());
+        tSystemDebug("release topic: {}  (total topics:{})", topic, (qint64)_pubobj.count());
     }
 }

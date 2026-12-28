@@ -16,7 +16,7 @@ public:
     static QString logicFileSuffix() { return "otm"; }
 
 private:
-    ErbConverter erbConverter;
+    ErbConverter _erbConverter;
 
     T_DISABLE_COPY(OtamaConverter)
     T_DISABLE_MOVE(OtamaConverter)

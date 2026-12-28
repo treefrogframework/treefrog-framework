@@ -12,7 +12,7 @@
 
 bool ProjectFileGenerator::exists() const
 {
-    QFileInfo fi(filePath);
+    QFileInfo fi(_filePath);
     return fi.exists();
 }
 
@@ -24,7 +24,7 @@ bool ProjectFileGenerator::add(const QStringList &files) const
 
     QString output;
 
-    QFile pro(filePath);
+    QFile pro(_filePath);
     if (!pro.exists()) {
         qCritical("Project file not found: %s", qUtf8Printable(pro.fileName()));
         return false;
@@ -64,7 +64,7 @@ bool ProjectFileGenerator::add(const QStringList &files) const
         }
     }
 
-    return FileWriter(filePath).write(output, true);
+    return FileWriter(_filePath).write(output, true);
 }
 
 
@@ -75,7 +75,7 @@ bool ProjectFileGenerator::remove(const QStringList &files) const
 
     QString output;
 
-    QFile pro(filePath);
+    QFile pro(_filePath);
     if (pro.exists()) {
         if (pro.open(QIODevice::ReadOnly | QIODevice::Text)) {
             output = pro.readAll();
@@ -119,5 +119,5 @@ bool ProjectFileGenerator::remove(const QStringList &files) const
         }
     }
 
-    return FileWriter(filePath).write(output, true);
+    return FileWriter(_filePath).write(output, true);
 }

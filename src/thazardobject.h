@@ -15,8 +15,8 @@ public:
     void deleteLater();
 
 private:
-    THazardObject *next {nullptr};
-    TAtomic<bool> deleted {false};
+    THazardObject *_next {nullptr};
+    TAtomic<bool> _deleted {false};
 
     friend class THazardPtrManager;
     friend class THazardRemoverThread;

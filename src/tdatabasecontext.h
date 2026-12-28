@@ -35,12 +35,12 @@ protected:
     void releaseKvsDatabases();
     void releaseSqlDatabases();
 
-    std::vector<TSqlTransaction> sqlTransactions;
-    std::vector<TKvsDatabase::Handle> kvsDatabases;
+    std::vector<TSqlTransaction> _sqlTransactions;
+    std::vector<TKvsDatabase::Handle> _kvsDatabases;
 
 private:
-    uint idleElapsed {0};
-    TCache *cachep {nullptr};
+    uint _idleElapsed {0};
+    TCache *_cachep {nullptr};
 
     T_DISABLE_COPY(TDatabaseContext)
 };

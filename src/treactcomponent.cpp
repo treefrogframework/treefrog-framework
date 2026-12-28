@@ -32,13 +32,13 @@
   searched before the default search paths.
 */
 TReactComponent::TReactComponent(const QString &moduleName, const QStringList &searchPaths) :
-    jsLoader(new TJSLoader(moduleName, TJSLoader::Jsx)), loadedTime()
+    _jsLoader(new TJSLoader(moduleName, TJSLoader::Jsx)), _loadedTime()
 {
     QStringList paths = searchPaths;
     paths << TJSLoader::defaultSearchPaths();
-    jsLoader->setSearchPaths(searchPaths);
-    jsLoader->import("React", "react-with-addons");
-    jsLoader->import("ReactDOMServer", "react-dom-server");
+    _jsLoader->setSearchPaths(searchPaths);
+    _jsLoader->import("React", "react-with-addons");
+    _jsLoader->import("ReactDOMServer", "react-dom-server");
 }
 
 
@@ -48,7 +48,7 @@ TReactComponent::TReactComponent(const QString &moduleName, const QStringList &s
 */
 void TReactComponent::import(const QString &moduleName)
 {
-    jsLoader->import(moduleName);
+    _jsLoader->import(moduleName);
 }
 
 
@@ -58,7 +58,7 @@ void TReactComponent::import(const QString &moduleName)
 */
 void TReactComponent::import(const QString &defaultMember, const QString &moduleName)
 {
-    jsLoader->import(defaultMember, moduleName);
+    _jsLoader->import(defaultMember, moduleName);
 }
 
 
@@ -69,16 +69,16 @@ void TReactComponent::import(const QString &defaultMember, const QString &module
 */
 QString TReactComponent::renderToString(const QString &component)
 {
-    auto *context = jsLoader->load();
+    auto *context = _jsLoader->load();
 
-    if (loadedTime.isNull()) {
-        loadedTime = QDateTime::currentDateTime();
+    if (_loadedTime.isNull()) {
+        _loadedTime = QDateTime::currentDateTime();
     } else {
         if (context) {
             QFileInfo fi(context->modulePath());
-            if (context->modulePath().isEmpty() || (fi.exists() && fi.lastModified() > loadedTime)) {
-                context = jsLoader->load(true);
-                loadedTime = QDateTime::currentDateTime();
+            if (context->modulePath().isEmpty() || (fi.exists() && fi.lastModified() > _loadedTime)) {
+                context = _jsLoader->load(true);
+                _loadedTime = QDateTime::currentDateTime();
             }
         }
     }

@@ -19,7 +19,7 @@
 
 bool TProcessInfo::exists() const
 {
-    return allConcurrentPids().contains(processId);
+    return allConcurrentPids().contains(_processId);
 }
 
 
@@ -27,7 +27,7 @@ int64_t TProcessInfo::ppid() const
 {
     int64_t parentpid = 0;
 
-    if (processId <= 0) {
+    if (_processId <= 0) {
         return parentpid;
     }
 
@@ -37,7 +37,7 @@ int64_t TProcessInfo::ppid() const
 
     if (procs) {
         for (uint i = 0; i < cnt; i++) {
-            if (procs[i].ki_pid == processId) {
+            if (procs[i].ki_pid == _processId) {
                 parentpid = procs[i].ki_ppid;
                 break;
             }
@@ -52,7 +52,7 @@ int64_t TProcessInfo::ppid() const
 QString TProcessInfo::processName() const
 {
     QString ret;
-    struct kinfo_proc *proc = kinfo_getproc(processId);
+    struct kinfo_proc *proc = kinfo_getproc(_processId);
 
     if (proc) {
         ret.append(proc->ki_comm);
@@ -87,24 +87,24 @@ QList<int64_t> TProcessInfo::allConcurrentPids()
 
 void TProcessInfo::terminate()
 {
-    if (processId > 0) {
-        ::kill(processId, SIGTERM);
+    if (_processId > 0) {
+        ::kill(_processId, SIGTERM);
     }
 }
 
 
 void TProcessInfo::kill()
 {
-    if (processId > 0) {
-        ::kill(processId, SIGKILL);
+    if (_processId > 0) {
+        ::kill(_processId, SIGKILL);
     }
-    processId = -1;
+    _processId = -1;
 }
 
 
 void TProcessInfo::restart()
 {
-    if (processId > 0) {
-        ::kill(processId, SIGHUP);
+    if (_processId > 0) {
+        ::kill(_processId, SIGHUP);
     }
 }

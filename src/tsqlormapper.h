@@ -176,13 +176,13 @@ protected:
     virtual int rowCount(const QModelIndex &parent) const;
 
 private:
-    QString queryFilter;
-    QList<QPair<QString, Tf::SortOrder>> sortColumns;
-    int queryLimit {0};
-    int queryOffset {0};
-    int joinCount {0};
-    QStringList joinClauses;
-    QStringList joinWhereClauses;
+    QString _queryFilter;
+    QList<QPair<QString, Tf::SortOrder>> _sortColumns;
+    int _queryLimit {0};
+    int _queryOffset {0};
+    int _joinCount {0};
+    QStringList _joinClauses;
+    QStringList _joinWhereClauses;
 
     T_DISABLE_COPY(TSqlORMapper)
     T_DISABLE_MOVE(TSqlORMapper)
@@ -223,11 +223,11 @@ inline T TSqlORMapper<T>::findFirst(const TCriteria &cri)
 
     QElapsedTimer time;
     time.start();
-    int oldLimit = queryLimit;
-    queryLimit = 1;
+    int oldLimit = _queryLimit;
+    _queryLimit = 1;
     bool ret = select();
     Tf::writeQueryLog(query().lastQuery(), ret, lastError(), time.elapsed());
-    queryLimit = oldLimit;
+    _queryLimit = oldLimit;
 
     //tSystemDebug("findFirst() rowCount: {}", rowCount());
     return first();
@@ -368,7 +368,7 @@ inline T TSqlORMapper<T>::value(int i) const
 template <class T>
 inline void TSqlORMapper<T>::setLimit(int limit)
 {
-    queryLimit = limit;
+    _queryLimit = limit;
 }
 
 /*!
@@ -378,7 +378,7 @@ inline void TSqlORMapper<T>::setLimit(int limit)
 template <class T>
 inline void TSqlORMapper<T>::setOffset(int offset)
 {
-    queryOffset = offset;
+    _queryOffset = offset;
 }
 
 /*!
@@ -392,7 +392,7 @@ inline void TSqlORMapper<T>::setSortOrder(int column, Tf::SortOrder order)
     if (column >= 0) {
         QString columnName = TCriteriaConverter<T>::getPropertyName(column, QSqlTableModel::database().driver());
         if (!columnName.isEmpty()) {
-            sortColumns << qMakePair(columnName, order);
+            _sortColumns << qMakePair(columnName, order);
         }
     }
 }
@@ -407,7 +407,7 @@ inline void TSqlORMapper<T>::setSortOrder(const QString &column, Tf::SortOrder o
     if (!column.isEmpty()) {
         T obj;
         if (obj.propertyNames().contains(column, Qt::CaseInsensitive)) {
-            sortColumns << qMakePair(column, order);
+            _sortColumns << qMakePair(column, order);
         } else {
             Tf::warn("Unable to set sort order : '{}' column not found in '{}' table",
                 column, obj.tableName());
@@ -471,7 +471,7 @@ inline TSqlORMapper<T> &TSqlORMapper<T>::orderBy(const QString &column, Tf::Sort
 template <class T>
 inline void TSqlORMapper<T>::setFilter(const QString &filter)
 {
-    queryFilter = filter;
+    _queryFilter = filter;
 }
 
 /*!
@@ -482,7 +482,7 @@ template <class T>
 inline QString TSqlORMapper<T>::selectStatement() const
 {
     QString query;
-    bool joinFlag = !joinClauses.isEmpty();
+    bool joinFlag = !_joinClauses.isEmpty();
     bool valid = false;
     auto rec = record();
 
@@ -510,14 +510,14 @@ inline QString TSqlORMapper<T>::selectStatement() const
     query += QLatin1String(" t0");  // alias needed
 
     if (joinFlag) {
-        for (auto &join : (const QStringList &)joinClauses) {
+        for (auto &join : (const QStringList &)_joinClauses) {
             query += join;
         }
     }
 
-    QString filter = queryFilter;
-    if (!joinWhereClauses.isEmpty()) {
-        for (auto &wh : (const QStringList &)joinWhereClauses) {
+    QString filter = _queryFilter;
+    if (!_joinWhereClauses.isEmpty()) {
+        for (auto &wh : (const QStringList &)_joinWhereClauses) {
             if (!filter.isEmpty()) {
                 filter += QLatin1String(" AND ");
             }
@@ -534,12 +534,12 @@ inline QString TSqlORMapper<T>::selectStatement() const
         query.append(orderby);
     }
 
-    if (queryLimit > 0) {
-        query.append(QLatin1String(" LIMIT ")).append(QString::number(queryLimit));
+    if (_queryLimit > 0) {
+        query.append(QLatin1String(" LIMIT ")).append(QString::number(_queryLimit));
     }
 
-    if (queryOffset > 0) {
-        query.append(QLatin1String(" OFFSET ")).append(QString::number(queryOffset));
+    if (_queryOffset > 0) {
+        query.append(QLatin1String(" OFFSET ")).append(QString::number(_queryOffset));
     }
 
     return query;
@@ -725,7 +725,7 @@ inline void TSqlORMapper<T>::setJoin(int column, const TSqlJoin<C> &join)
         break;
     }
 
-    int joinCount = joinClauses.count();
+    int joinCount = _joinClauses.count();
     QString alias = QLatin1Char('t') + QString::number(joinCount + 1);
     QSqlDatabase db = database();
 
@@ -736,11 +736,11 @@ inline void TSqlORMapper<T>::setJoin(int column, const TSqlJoin<C> &join)
     clause += TCriteriaConverter<T>::getPropertyName(column, db.driver(), "t0");
     clause += QLatin1Char('=');
     clause += TCriteriaConverter<C>::getPropertyName(join.joinColumn(), db.driver(), alias);
-    joinClauses << clause;
+    _joinClauses << clause;
 
     if (!join.criteria().isEmpty()) {
         TCriteriaConverter<C> conv(join.criteria(), db, alias);
-        joinWhereClauses << conv.toString();
+        _joinWhereClauses << conv.toString();
     }
 }
 
@@ -774,13 +774,13 @@ template <class T>
 inline void TSqlORMapper<T>::clear()
 {
     QSqlTableModel::clear();
-    queryFilter.clear();
-    sortColumns.clear();
-    queryLimit = 0;
-    queryOffset = 0;
-    joinCount = 0;
-    joinClauses.clear();
-    joinWhereClauses.clear();
+    _queryFilter.clear();
+    _sortColumns.clear();
+    _queryLimit = 0;
+    _queryOffset = 0;
+    _joinCount = 0;
+    _joinClauses.clear();
+    _joinWhereClauses.clear();
 
     // Don't call the setTable() here,
     // or it causes a segmentation fault.
@@ -794,10 +794,10 @@ inline QString TSqlORMapper<T>::orderBy() const
 {
     QString str;
 
-    if (!sortColumns.isEmpty()) {
+    if (!_sortColumns.isEmpty()) {
         str.reserve(64);
         str += QLatin1String(" ORDER BY ");
-        for (auto &p : sortColumns) {
+        for (auto &p : _sortColumns) {
             str += QLatin1String("t0.");
             str += TSqlQuery::escapeIdentifier(p.first, QSqlDriver::FieldName, database().driver());
             str += (p.second == Tf::AscendingOrder) ? QLatin1String(" ASC,") : QLatin1String(" DESC,");

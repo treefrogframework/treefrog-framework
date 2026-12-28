@@ -5,6 +5,7 @@
  * the New BSD License, which is incorporated herein by reference.
  */
 
+#include "tforwardedheader.h"
 #include "tsystemglobal.h"
 #include <QBuffer>
 #include <QHostAddress>
@@ -14,7 +15,6 @@
 #include <THttpRequest>
 #include <THttpUtility>
 #include <TMultipartFormData>
-#include <mutex>
 
 
 const QMap<QString, Tf::HttpMethod> methodHash = {
@@ -69,7 +69,7 @@ static bool httpMethodOverride()
   Constructor.
 */
 THttpRequest::THttpRequest() :
-    d(std::make_unique<THttpRequestData>())
+    _d(std::make_unique<THttpRequestData>())
 {}
 
 /*!
@@ -77,14 +77,14 @@ THttpRequest::THttpRequest() :
   the content type.
 */
 THttpRequest::THttpRequest(const THttpRequestHeader &header, const QByteArray &body, const QHostAddress &clientAddress, TActionContext *context) :
-    d(std::make_unique<THttpRequestData>())
+    _d(std::make_unique<THttpRequestData>())
 {
-    d->header = header;
-    d->clientAddress = clientAddress;
+    _d->header = header;
+    _d->clientAddress = clientAddress;
     if (!body.isEmpty()) {
         bodyArray() = body;
     }
-    parseBody(body, d->header, context);
+    parseBody(body, _d->header, context);
 }
 
 /*!
@@ -92,19 +92,19 @@ THttpRequest::THttpRequest(const THttpRequestHeader &header, const QByteArray &b
   \a filePath.
 */
 THttpRequest::THttpRequest(const THttpRequestHeader &header, const QString &filePath, const QHostAddress &clientAddress, TActionContext *context) :
-    d(std::make_unique<THttpRequestData>())
+    _d(std::make_unique<THttpRequestData>())
 {
-    d->header = header;
-    d->clientAddress = clientAddress;
+    _d->header = header;
+    _d->clientAddress = clientAddress;
 
-    if (d->header.contentType().trimmed().toLower().startsWith(QByteArrayLiteral("multipart/form-data"))) {
+    if (_d->header.contentType().trimmed().toLower().startsWith(QByteArrayLiteral("multipart/form-data"))) {
         multipartFormData() = TMultipartFormData(filePath, boundary(), context);
-        formItemList() = multipartFormData().postParameters;
+        formItemList() = multipartFormData()._postParameters;
     } else {
         QFile file(filePath);
         if (file.open(QIODevice::ReadOnly)) {
             bodyArray() = file.readAll();
-            parseBody(bodyArray(), d->header, context);
+            parseBody(bodyArray(), _d->header, context);
         }
     }
 }
@@ -137,7 +137,7 @@ Tf::HttpMethod THttpRequest::method() const
 */
 Tf::HttpMethod THttpRequest::realMethod() const
 {
-    QString s = d->header.method().toLower();
+    QString s = _d->header.method().toLower();
     return methodHash.value(s, Tf::HttpMethod::Invalid);
 }
 
@@ -148,19 +148,19 @@ Tf::HttpMethod THttpRequest::realMethod() const
 Tf::HttpMethod THttpRequest::getHttpMethodOverride() const
 {
     Tf::HttpMethod method;
-    QString str = d->header.rawHeader(QByteArrayLiteral("X-HTTP-Method-Override")).toLower();
+    QString str = _d->header.rawHeader(QByteArrayLiteral("X-HTTP-Method-Override")).toLower();
     method = methodHash.value(str, Tf::HttpMethod::Invalid);
     if (method != Tf::HttpMethod::Invalid) {
         return method;
     }
 
-    str = d->header.rawHeader(QByteArrayLiteral("X-HTTP-Method")).toLower();
+    str = _d->header.rawHeader(QByteArrayLiteral("X-HTTP-Method")).toLower();
     if (method != Tf::HttpMethod::Invalid) {
         method = methodHash.value(str, Tf::HttpMethod::Invalid);
         return method;
     }
 
-    str = d->header.rawHeader(QByteArrayLiteral("X-METHOD-OVERRIDE")).toLower();
+    str = _d->header.rawHeader(QByteArrayLiteral("X-METHOD-OVERRIDE")).toLower();
     method = methodHash.value(str, Tf::HttpMethod::Invalid);
     return method;
 }
@@ -517,7 +517,7 @@ void THttpRequest::parseBody(const QByteArray &body, const THttpRequestHeader &h
         } else if (ctype.startsWith(QLatin1String("multipart/form-data"), Qt::CaseInsensitive)) {
             // multipart/form-data
             multipartFormData() = TMultipartFormData(body, boundary(), context);
-            formItemList() = multipartFormData().postParameters;
+            formItemList() = multipartFormData()._postParameters;
         } else {
             tSystemWarn("unsupported content-type: {}", ctype);
         }
@@ -557,7 +557,7 @@ QList<QPair<QString, QString>> THttpRequest::fromQuery(const QString &query)
 QByteArray THttpRequest::boundary() const
 {
     QByteArray boundary;
-    QString contentType = d->header.rawHeader(QByteArrayLiteral("content-type")).trimmed();
+    QString contentType = _d->header.rawHeader(QByteArrayLiteral("content-type")).trimmed();
 
     if (contentType.startsWith(QLatin1String("multipart/form-data"), Qt::CaseInsensitive)) {
         const QStringList lst = contentType.split(QChar(';'), Tf::SkipEmptyParts, Qt::CaseSensitive);
@@ -584,7 +584,7 @@ QByteArray THttpRequest::boundary() const
 */
 QByteArray THttpRequest::cookie(const QString &name) const
 {
-    return d->header.cookie(name);
+    return _d->header.cookie(name);
 }
 
 /*!
@@ -592,7 +592,7 @@ QByteArray THttpRequest::cookie(const QString &name) const
 */
 QList<TCookie> THttpRequest::cookies() const
 {
-    return d->header.cookies();
+    return _d->header.cookies();
 }
 
 /*!
@@ -642,54 +642,76 @@ THttpRequest THttpRequest::generate(QByteArray &byteArray, const QHostAddress &a
 
 
 /*!
+  Returns the client written in the header field that ForwardedHeader of the
+  application.ini specifies. If the peer isn't a trusted proxy, it's empty.
+*/
+static TForwardedHeader::Originator forwardedOriginator(const THttpRequest &request)
+{
+    static const TForwardedHeader::Type HeaderType = []() {
+        const QString name = Tf::appSettings()->value(Tf::ForwardedHeader).toString();
+        auto type = TForwardedHeader::typeFromName(name);
+        if (type == TForwardedHeader::Type::None && !name.trimmed().isEmpty()) {
+            Tf::warn("Invalid value of ForwardedHeader: {}", name);
+        }
+        return type;
+    }();
+    static const auto TrustedProxies = TForwardedHeader::TrustedProxies::fromStringList(Tf::appSettings()->value(Tf::TrustedProxyServers).toStringList());
+
+    if (HeaderType == TForwardedHeader::Type::None) {
+        return {};
+    }
+
+    if (!TrustedProxies.contains(request.clientAddress())) {
+        return {};
+    }
+    return TForwardedHeader(HeaderType, request.header()).originator(TrustedProxies);
+}
+
+
+/*!
   Returns the IP address of the originating client by parsing the header
-  X-Forwarded-For of the request. This is for a server behind reverse proxies.
-  To enable this feature, set EnableForwardedForHeader to true and
-  TrustedProxyServers to the IP addresses of the proxy servers in
-  application.ini. If it is disabled or the header has no address, this returns
+  Forwarded (RFC 7239) or X-Forwarded-For of the request. This is for a server
+  behind reverse proxies. To enable this feature, set ForwardedHeader to the name
+  of the header and TrustedProxyServers to the IP addresses of the proxy servers
+  in application.ini.
+
+  Returns the last address in the header that isn't a trusted proxy. If the
+  request wasn't sent from a trusted proxy, or if the address is unknown, returns
   the same as clientAddress().
-  \sa clientAddress()
+  \sa clientAddress(), originatingHost(), originatingScheme()
 */
 QHostAddress THttpRequest::originatingClientAddress() const
 {
-    static const bool EnableForwardedForHeader = Tf::appSettings()->value(Tf::EnableForwardedForHeader).toBool();
-    static const QStringList TrustedProxyServers = []() {  // delimiter: comma or space
-        QStringList servers;
-        for (auto &s : Tf::appSettings()->value(Tf::TrustedProxyServers).toStringList()) {
-            servers << s.simplified().split(QLatin1Char(' '));
-        }
+    const QHostAddress address = forwardedOriginator(*this).address;
+    return address.isNull() ? clientAddress() : address;
+}
 
-        QHostAddress ip;
-        for (QMutableListIterator<QString> it(servers); it.hasNext();) {
-            auto &s = it.next();
-            if (!ip.setAddress(s)) {  // check IP address
-                it.remove();
-            }
-        }
-        return servers;
-    }();
 
-    QString remoteHost;
-    if (EnableForwardedForHeader) {
-        if (TrustedProxyServers.isEmpty()) {
-            static std::once_flag once;
-            std::call_once(once, []() { Tf::warn("TrustedProxyServers parameter of config is empty!"); });
-        }
+/*!
+  Returns the host, which may include a port number, that the originating client
+  requested. It's the parameter "host" of the header Forwarded sent from a trusted
+  proxy, or the value of the header Host if there is no such parameter.
 
-        auto hosts = QString::fromLatin1(header().rawHeader(QByteArrayLiteral("X-Forwarded-For"))).simplified().split(QRegularExpression("\\s?,\\s?"), Tf::SkipEmptyParts);
-        if (hosts.isEmpty()) {
-            Tf::warn("'X-Forwarded-For' header is empty");
-        } else {
-            for (auto &proxy : TrustedProxyServers) {
-                hosts.removeAll(proxy);
-            }
+  The value is specified by the client, so check it before using it to create a URL.
+  \sa originatingClientAddress(), originatingScheme()
+*/
+QByteArray THttpRequest::originatingHost() const
+{
+    const QByteArray host = forwardedOriginator(*this).host;
+    return host.isEmpty() ? header().rawHeader(QByteArrayLiteral("Host")) : host;
+}
 
-            if (!hosts.isEmpty()) {
-                remoteHost = hosts.last();
-            }
-        }
-    }
-    return (remoteHost.isEmpty()) ? clientAddress() : QHostAddress(remoteHost);
+
+/*!
+  Returns the scheme in lower case, such as "https", that the originating client
+  used. It's the parameter "proto" of the header Forwarded sent from a trusted
+  proxy. Returns an empty array if there is no such parameter; it's always empty if
+  ForwardedHeader in application.ini is X-Forwarded-For.
+  \sa originatingClientAddress(), originatingHost()
+*/
+QByteArray THttpRequest::originatingScheme() const
+{
+    return forwardedOriginator(*this).proto;
 }
 
 
@@ -706,16 +728,16 @@ QHostAddress THttpRequest::originatingClientAddress() const
 */
 QIODevice *THttpRequest::rawBody()
 {
-    if (!bodyDevice) {
-        if (d->multipartFormData && !multipartFormData().bodyFile.isEmpty()) {
-            auto p = new QFile(multipartFormData().bodyFile);
-            bodyDevice.reset(p);
+    if (!_bodyDevice) {
+        if (_d->multipartFormData && !multipartFormData()._bodyFile.isEmpty()) {
+            auto p = new QFile(multipartFormData()._bodyFile);
+            _bodyDevice.reset(p);
         } else {
-            auto p = new QBuffer(d->bodyArray.get());
-            bodyDevice.reset(p);
+            auto p = new QBuffer(_d->bodyArray.get());
+            _bodyDevice.reset(p);
         }
     }
-    return bodyDevice.get();
+    return _bodyDevice.get();
 }
 
 
@@ -724,10 +746,10 @@ QIODevice *THttpRequest::rawBody()
 */
 QJsonDocument &THttpRequest::jsonData()
 {
-    if (!d->jsonData) {
-        d->jsonData.reset(new QJsonDocument{});
+    if (!_d->jsonData) {
+        _d->jsonData.reset(new QJsonDocument{});
     }
-    return *(d->jsonData);
+    return *(_d->jsonData);
 }
 
 
@@ -739,10 +761,10 @@ QJsonDocument &THttpRequest::jsonData()
 */
 const QJsonDocument &THttpRequest::jsonData() const
 {
-    if (!d->jsonData) {
-        d->jsonData.reset(new QJsonDocument{});
+    if (!_d->jsonData) {
+        _d->jsonData.reset(new QJsonDocument{});
     }
-    return *(d->jsonData);
+    return *(_d->jsonData);
 }
 
 
@@ -758,10 +780,10 @@ const QJsonDocument &THttpRequest::jsonData() const
 */
 TMultipartFormData &THttpRequest::multipartFormData()
 {
-    if (!d->multipartFormData) {
-        d->multipartFormData.reset(new TMultipartFormData{});
+    if (!_d->multipartFormData) {
+        _d->multipartFormData.reset(new TMultipartFormData{});
     }
-    return *(d->multipartFormData);
+    return *(_d->multipartFormData);
 }
 
 
@@ -772,10 +794,10 @@ const QByteArray &THttpRequest::bodyArray() const
 {
     static const QByteArray dummy;
 
-    if (!d->bodyArray) {
+    if (!_d->bodyArray) {
         return dummy;
     }
-    return *(d->bodyArray);
+    return *(_d->bodyArray);
 }
 
 
@@ -784,10 +806,10 @@ const QByteArray &THttpRequest::bodyArray() const
 */
 QByteArray &THttpRequest::bodyArray()
 {
-    if (!d->bodyArray) {
-        d->bodyArray.reset(new QByteArray{});
+    if (!_d->bodyArray) {
+        _d->bodyArray.reset(new QByteArray{});
     }
-    return *(d->bodyArray);
+    return *(_d->bodyArray);
 }
 
 
@@ -798,10 +820,10 @@ const QList<QPair<QString, QString>> &THttpRequest::queryItemList() const
 {
     static const QList<QPair<QString, QString>> dummy;
 
-    if (!d->queryItemList) {
+    if (!_d->queryItemList) {
         return dummy;
     }
-    return *(d->queryItemList);
+    return *(_d->queryItemList);
 }
 
 
@@ -810,10 +832,10 @@ const QList<QPair<QString, QString>> &THttpRequest::queryItemList() const
 */
 QList<QPair<QString, QString>> &THttpRequest::queryItemList()
 {
-    if (!d->queryItemList) {
-        d->queryItemList.reset(new QList<QPair<QString, QString>>{});
+    if (!_d->queryItemList) {
+        _d->queryItemList.reset(new QList<QPair<QString, QString>>{});
     }
-    return *(d->queryItemList);
+    return *(_d->queryItemList);
 }
 
 
@@ -824,10 +846,10 @@ const QList<QPair<QString, QString>> &THttpRequest::formItemList() const
 {
     static const QList<QPair<QString, QString>> dummy;
 
-    if (!d->formItemList) {
+    if (!_d->formItemList) {
         return dummy;
     }
-    return *(d->formItemList);
+    return *(_d->formItemList);
 }
 
 
@@ -836,10 +858,10 @@ const QList<QPair<QString, QString>> &THttpRequest::formItemList() const
 */
 QList<QPair<QString, QString>> &THttpRequest::formItemList()
 {
-    if (!d->formItemList) {
-        d->formItemList.reset(new QList<QPair<QString, QString>>{});
+    if (!_d->formItemList) {
+        _d->formItemList.reset(new QList<QPair<QString, QString>>{});
     }
-    return *(d->formItemList);
+    return *(_d->formItemList);
 }
 
 

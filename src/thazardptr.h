@@ -17,7 +17,7 @@ public:
     void clear();
 
 private:
-    THazardPtrRecord *rec {nullptr};
+    THazardPtrRecord *_rec {nullptr};
 
     friend class THazardPtrManager;
 };
@@ -37,7 +37,7 @@ template <typename T>
 inline T *THazardPtr::guard(TAtomicPtr<T> *src, bool *mark)
 {
     T *ptr = src->load(mark);
-    rec->hazptr.store(ptr);
+    _rec->hazptr.store(ptr);
     return ptr;
 }
 

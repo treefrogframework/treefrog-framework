@@ -14,7 +14,7 @@ public:
     void flush();
 
 private:
-    TLogger *logger {nullptr};
+    TLogger *_logger {nullptr};
 
     // Disable
     TAccessLogStream() = delete;

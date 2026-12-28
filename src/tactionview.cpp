@@ -68,7 +68,7 @@ TActionView::TActionView() :
 */
 QString TActionView::yield() const
 {
-    return (subView) ? subView->toString() : QString();
+    return (_subView) ? _subView->toString() : QString();
 }
 
 /*!
@@ -88,7 +88,7 @@ QString TActionView::renderPartial(const QString &templateName, const QVariantMa
     if (!temp.contains('/')) {
         temp = QLatin1String("partial/") + temp;
     }
-    return (actionController) ? actionController->getRenderingData(temp, vars) : QString();
+    return (_actionController) ? _actionController->getRenderingData(temp, vars) : QString();
 }
 
 /*!
@@ -113,7 +113,7 @@ QString TActionView::renderReact(const QString &component)
 */
 QString TActionView::authenticityToken() const
 {
-    return (actionController) ? QString::fromLatin1(actionController->authenticityToken().data()) : QString();
+    return (_actionController) ? QString::fromLatin1(_actionController->authenticityToken().data()) : QString();
 }
 
 /*!
@@ -123,7 +123,7 @@ QString TActionView::authenticityToken() const
 QVariantMap TActionView::flashVariants() const
 {
     static QVariantMap dummy;
-    return (actionController) ? actionController->flashVariants() : dummy;
+    return (_actionController) ? _actionController->flashVariants() : dummy;
 }
 
 /*!
@@ -292,9 +292,9 @@ void TActionView::reset()
 {
     TViewHelper::clear();
     responsebody.resize(0);
-    actionController = nullptr;
-    subView = nullptr;
-    variantMap.clear();
+    _actionController = nullptr;
+    _subView = nullptr;
+    _variantMap.clear();
 }
 
 

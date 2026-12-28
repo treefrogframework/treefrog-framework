@@ -6,30 +6,30 @@ template <class T>
 class TSqlQueryORMapperIterator {
 public:
     TSqlQueryORMapperIterator(TSqlQueryORMapper<T> &mapper) :
-        m(&mapper), it(0) { }
+        _m(&mapper), _it(0) { }
 
-    bool hasNext() const { return (it >= 0 && it < m->size()); }
-    bool hasPrevious() const { return (it > 0 && it <= m->size()); }
+    bool hasNext() const { return (_it >= 0 && _it < _m->size()); }
+    bool hasPrevious() const { return (_it > 0 && _it <= _m->size()); }
     T next();
     T previous();
     void toBack()
     {
-        m->last();
-        it = m->size();
+        _m->last();
+        _it = _m->size();
     }
     void toFront()
     {
-        m->first();
-        it = 0;
+        _m->first();
+        _it = 0;
     }
-    T value() const { return m->value(); }
+    T value() const { return _m->value(); }
 
 private:
     TSqlQueryORMapperIterator(const TSqlQueryORMapperIterator<T> &);
     TSqlQueryORMapperIterator<T> &operator=(const TSqlQueryORMapperIterator<T> &);
 
-    TSqlQueryORMapper<T> *m;
-    int it;
+    TSqlQueryORMapper<T> *_m;
+    int _it;
 };
 
 
@@ -39,10 +39,10 @@ private:
 template <class T>
 inline T TSqlQueryORMapperIterator<T>::next()
 {
-    if (it++ != m->at()) {
-        m->next();
+    if (_it++ != _m->at()) {
+        _m->next();
     }
-    return m->value();
+    return _m->value();
 }
 
 /*!
@@ -52,9 +52,9 @@ inline T TSqlQueryORMapperIterator<T>::next()
 template <class T>
 inline T TSqlQueryORMapperIterator<T>::previous()
 {
-    if (--it != m->at()) {
-        m->previous();
+    if (--_it != _m->at()) {
+        _m->previous();
     }
-    return m->value();
+    return _m->value();
 }
 

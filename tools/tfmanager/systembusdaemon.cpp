@@ -26,15 +26,15 @@ static QString unixDomainServerDir()
 #endif
 
 SystemBusDaemon::SystemBusDaemon() :
-    QObject(), localServer(new QLocalServer), socketSet()
+    QObject(), _localServer(new QLocalServer), _socketSet()
 {
-    connect(localServer, SIGNAL(newConnection()), this, SLOT(acceptConnection()));
+    connect(_localServer, SIGNAL(newConnection()), this, SLOT(acceptConnection()));
 }
 
 
 SystemBusDaemon::~SystemBusDaemon()
 {
-    delete localServer;
+    delete _localServer;
 }
 
 
@@ -49,9 +49,9 @@ bool SystemBusDaemon::open()
     }
 #endif
 
-    bool ret = localServer->listen(TSystemBus::connectionName());
+    bool ret = _localServer->listen(TSystemBus::connectionName());
     if (ret) {
-        tSystemDebug("system bus open : {}", qUtf8Printable(localServer->fullServerName()));
+        tSystemDebug("system bus open : {}", qUtf8Printable(_localServer->fullServerName()));
     } else {
         tSystemError("system bus open error  [{}:{}]", __FILE__, __LINE__);
     }
@@ -61,27 +61,27 @@ bool SystemBusDaemon::open()
 
 void SystemBusDaemon::close()
 {
-    QObject::disconnect(localServer, nullptr, nullptr, nullptr);
-    localServer->close();
+    QObject::disconnect(_localServer, nullptr, nullptr, nullptr);
+    _localServer->close();
 
-    for (auto *socket : socketSet) {
+    for (auto *socket : _socketSet) {
         disconnect(socket, nullptr, nullptr, nullptr);
         socket->abort();
         delete socket;
     }
 
-    tSystemDebug("close system bus daemon : {}", qUtf8Printable(localServer->fullServerName()));
+    tSystemDebug("close system bus daemon : {}", qUtf8Printable(_localServer->fullServerName()));
 }
 
 
 void SystemBusDaemon::acceptConnection()
 {
     QLocalSocket *socket;
-    while ((socket = localServer->nextPendingConnection())) {
+    while ((socket = _localServer->nextPendingConnection())) {
         tSystemDebug("acceptConnection");
         connect(socket, SIGNAL(readyRead()), this, SLOT(readSocket()));
         connect(socket, SIGNAL(disconnected()), this, SLOT(handleDisconnect()));
-        socketSet.insert(socket);
+        _socketSet.insert(socket);
     }
 }
 
@@ -123,7 +123,7 @@ void SystemBusDaemon::readSocket()
         length += HEADER_LEN;
 
         // Writes to other tfservers
-        for (auto *tfserver : socketSet) {
+        for (auto *tfserver : _socketSet) {
             if (tfserver != socket) {
                 uint wrotelen = 0;
                 for (;;) {
@@ -158,7 +158,7 @@ void SystemBusDaemon::handleDisconnect()
 {
     QLocalSocket *socket = dynamic_cast<QLocalSocket *>(sender());
     if (socket) {
-        socketSet.remove(socket);
+        _socketSet.remove(socket);
         disconnect(socket, nullptr, nullptr, nullptr);
         socket->deleteLater();
         tSystemDebug("disconnected local socket : {:#x}", (quint64)socket);

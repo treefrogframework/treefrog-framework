@@ -17,7 +17,7 @@
 TFileLogger::TFileLogger() :
     TLogger()
 {
-    logFile.setFileName(target());
+    _logFile.setFileName(target());
 }
 
 
@@ -29,17 +29,17 @@ TFileLogger::~TFileLogger()
 
 bool TFileLogger::open()
 {
-    QMutexLocker locker(&mutex);
+    QMutexLocker locker(&_mutex);
 
-    if (logFile.fileName().isEmpty()) {
+    if (_logFile.fileName().isEmpty()) {
         return false;
     }
 
     bool res = true;
-    if (!logFile.isOpen()) {
-        res = logFile.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text | QIODevice::Unbuffered);
+    if (!_logFile.isOpen()) {
+        res = _logFile.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text | QIODevice::Unbuffered);
         if (!res) {
-            tSystemError("file open failed: {}", logFile.fileName());
+            tSystemError("file open failed: {}", _logFile.fileName());
         }
     }
     return res;
@@ -52,14 +52,14 @@ void TFileLogger::close()
         return;
     }
 
-    QMutexLocker locker(&mutex);
-    logFile.close();
+    QMutexLocker locker(&_mutex);
+    _logFile.close();
 }
 
 
 bool TFileLogger::isOpen() const
 {
-    return logFile.isOpen();
+    return _logFile.isOpen();
 }
 
 
@@ -69,9 +69,9 @@ void TFileLogger::log(const QByteArray &msg)
         return;
     }
 
-    QMutexLocker locker(&mutex);
+    QMutexLocker locker(&_mutex);
 
-    int len = logFile.write(msg);
+    int len = _logFile.write(msg);
     if (len < 0) {
         tSystemError("log write failed");
         return;
@@ -86,8 +86,8 @@ void TFileLogger::flush()
         return;
     }
 
-    QMutexLocker locker(&mutex);
-    logFile.flush();
+    QMutexLocker locker(&_mutex);
+    _logFile.flush();
 }
 
 
@@ -97,6 +97,6 @@ void TFileLogger::setFileName(const QString &name)
         close();
     }
 
-    QMutexLocker locker(&mutex);
-    logFile.setFileName(name);
+    QMutexLocker locker(&_mutex);
+    _logFile.setFileName(name);
 }

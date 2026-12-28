@@ -26,7 +26,7 @@ TSharedMemory::~TSharedMemory()
     detach();
 
     if (_fd > 0) {
-        tf_close(_fd);
+        ::close(_fd);
         _fd = 0;
     }
 }
@@ -98,7 +98,7 @@ bool TSharedMemory::create(size_t size)
 
 error:
     if (_fd > 0) {
-        tf_close(_fd);
+        ::close(_fd);
         _fd = 0;
     }
 
@@ -164,7 +164,7 @@ bool TSharedMemory::attach()
 
 error:
     if (_fd > 0) {
-        tf_close(_fd);
+        ::close(_fd);
         _fd = 0;
     }
 
@@ -183,7 +183,7 @@ bool TSharedMemory::detach()
     munmap(_ptr, _size);
 
     if (_fd > 0) {
-        tf_close(_fd);
+        ::close(_fd);
         _fd = 0;
     }
 

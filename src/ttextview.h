@@ -12,7 +12,7 @@ public:
     QString toString();
 
 private:
-    QString viewText;
+    QString _viewText;
 
     T_DISABLE_COPY(TTextView)
     T_DISABLE_MOVE(TTextView)
@@ -20,16 +20,16 @@ private:
 
 
 inline TTextView::TTextView(const QString &text) :
-    TActionView(), viewText(text)
+    TActionView(), _viewText(text)
 {
 }
 
 inline void TTextView::setText(const QString &text)
 {
-    viewText = text;
+    _viewText = text;
 }
 
 inline QString TTextView::toString()
 {
-    return viewText;
+    return _viewText;
 }

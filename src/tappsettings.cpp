@@ -54,7 +54,7 @@ const QMap<Tf::AppAttribute, QString> attributeMap = {
     {Tf::LimitRequestBody, "LimitRequestBody"},
     {Tf::EnableCsrfProtectionModule, "EnableCsrfProtectionModule"},
     {Tf::EnableHttpMethodOverride, "EnableHttpMethodOverride"},
-    {Tf::EnableForwardedForHeader, "EnableForwardedForHeader"},
+    {Tf::ForwardedHeader, "ForwardedHeader"},
     {Tf::TrustedProxyServers, "TrustedProxyServers"},
     {Tf::HttpKeepAliveTimeout, "HttpKeepAliveTimeout"},
     {Tf::LDPreload, "LDPreload"},
@@ -116,7 +116,7 @@ const QMap<Tf::AppAttribute, QVariant> defaultValueMap = {
     {Tf::ActionMailerSmtpEnablePopBeforeSmtp, false},
     {Tf::ActionMailerSmtpPopServerEnableApop, false},
     {Tf::EnableHttpMethodOverride, false},
-    {Tf::EnableForwardedForHeader, false},
+    {Tf::ForwardedHeader, ""},
     {Tf::CacheGcProbability, 1000},
     {Tf::CacheEnableCompression, true},
     {Tf::JavaScriptPath, "script;node_modules"},
@@ -130,7 +130,7 @@ const QMap<Tf::AppAttribute, QVariant> defaultValueMap = {
   Constructor.
 */
 TAppSettings::TAppSettings(const QString &path) :
-    appIniSettings(new QSettings(path, QSettings::IniFormat))
+    _appIniSettings(new QSettings(path, QSettings::IniFormat))
 {
 }
 
@@ -151,11 +151,11 @@ QString TAppSettings::key(Tf::AppAttribute attr) const
 */
 QVariant TAppSettings::value(Tf::AppAttribute attr) const
 {
-    QVariant ret = settingsCache.value((int)attr, QVariant());
+    QVariant ret = _settingsCache.value((int)attr, QVariant());
     if (ret.isNull()) {
-        QMutexLocker locker(&mutex);
+        QMutexLocker locker(&_mutex);
         const QString &keystr = (attributeMap)[attr];
-        if (!appIniSettings->contains(keystr)) {
+        if (!_appIniSettings->contains(keystr)) {
             return defaultValueMap.value(attr);
         }
 
@@ -163,7 +163,7 @@ QVariant TAppSettings::value(Tf::AppAttribute attr) const
         if (ret.isNull()) {
             ret = QVariant("");
         }
-        settingsCache.insert(attr, ret);
+        _settingsCache.insert(attr, ret);
     }
     return ret;
 }
@@ -175,7 +175,7 @@ QVariant TAppSettings::value(Tf::AppAttribute attr) const
 */
 QVariant TAppSettings::readValue(const QString &attr, const QVariant &defaultValue) const
 {
-    return appIniSettings->value(attr, defaultValue);
+    return _appIniSettings->value(attr, defaultValue);
 }
 
 

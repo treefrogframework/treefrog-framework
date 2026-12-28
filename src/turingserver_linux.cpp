@@ -114,7 +114,7 @@ TUringServer::TUringServer(int listeningSocket, QObject *parent) :
 TUringServer::~TUringServer()
 {
     if (_notifyFd >= 0) {
-        tf_close(_notifyFd);
+        ::close(_notifyFd);
     }
     if (_ringInitialized) {
         io_uring_queue_exit(&_ring);

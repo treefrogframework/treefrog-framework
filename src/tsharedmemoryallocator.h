@@ -48,7 +48,7 @@ private:
 
     TSharedMemory *_sharedMemory {nullptr};
     char *_origin {nullptr};
-    Tf::program_break_header_t *pb_header {nullptr};
+    Tf::program_break_header_t *_pb_header {nullptr};
 
     T_DISABLE_COPY(TSharedMemoryAllocator)
     T_DISABLE_MOVE(TSharedMemoryAllocator)

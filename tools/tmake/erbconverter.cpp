@@ -40,7 +40,7 @@ const QRegularExpression RxPartialTag("<%#partial[ \t]+\"([^\"]+)\"[ \t]*%>");
 
 
 ErbConverter::ErbConverter(const QDir &output, const QDir &helpers, const QDir &partial) :
-    outputDirectory(output), helpersDirectory(helpers), partialDirectory(partial)
+    _outputDirectory(output), _helpersDirectory(helpers), _partialDirectory(partial)
 {
 }
 
@@ -49,7 +49,7 @@ bool ErbConverter::convert(const QString &erbPath, int trimMode) const
 {
     QFile erbFile(erbPath);
     QString className = ViewConverter::getViewClassName(erbPath);
-    QFile outFile(outputDirectory.filePath(className + ".cpp"));
+    QFile outFile(_outputDirectory.filePath(className + ".cpp"));
 
     // Checks file's timestamp
     QFileInfo erbFileInfo(erbFile);
@@ -65,7 +65,7 @@ bool ErbConverter::convert(const QString &erbPath, int trimMode) const
 
     QDateTime latestPartialTs;
     for (const auto &file : partialList) {
-        auto ts = QFileInfo(partialDirectory.filePath(file)).lastModified();
+        auto ts = QFileInfo(_partialDirectory.filePath(file)).lastModified();
         if (ts.isValid() && ts > latestPartialTs) {
             latestPartialTs = ts;
         }
@@ -103,7 +103,7 @@ bool ErbConverter::convert(const QString &erbPath, int trimMode) const
 
 bool ErbConverter::convert(const QString &className, const QString &erb, int trimMode) const
 {
-    QFile outFile(outputDirectory.filePath(className + ".cpp"));
+    QFile outFile(_outputDirectory.filePath(className + ".cpp"));
     if (!outFile.open(QIODevice::WriteOnly | QIODevice::Text)) {
         qCritical("failed to create file");
         return false;
@@ -151,7 +151,7 @@ QString ErbConverter::generateIncludeCode(const ErbParser &parser) const
            << "*.hh"
            << "*.hpp"
            << "*.hxx";
-    foreach (QString f, helpersDirectory.entryList(filter, QDir::Files)) {
+    foreach (QString f, _helpersDirectory.entryList(filter, QDir::Files)) {
         code += "#include \"";
         code += f;
         code += "\"\n";
@@ -189,7 +189,7 @@ QStringList ErbConverter::replacePartialTag(QString &erbSrc, int depth) const
         pos = idx + match.capturedLength();
 
         // Includes the partial
-        QFile partErb(partialDirectory.filePath(partialFile));
+        QFile partErb(_partialDirectory.filePath(partialFile));
         if (partErb.open(QIODevice::ReadOnly)) {
             ret << partialFile;
             QString part = QTextStream(&partErb).readAll();

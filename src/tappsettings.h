@@ -20,9 +20,9 @@ private:
     TAppSettings(const QString &path);
     static void instantiate(const QString &path);
 
-    mutable QMutex mutex;
-    mutable QMap<int, QVariant> settingsCache;
-    QSettings *appIniSettings {nullptr};
+    mutable QMutex _mutex;
+    mutable QMap<int, QVariant> _settingsCache;
+    QSettings *_appIniSettings {nullptr};
 
     friend class TWebApplication;
     T_DISABLE_COPY(TAppSettings)

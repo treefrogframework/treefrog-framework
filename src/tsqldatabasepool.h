@@ -37,11 +37,11 @@ private:
     void pool(SqlDbPtr dbptr, bool forceClose = false);
     TSqlDatabasePool();
 
-    TAtomic<uint> *lastCachedTime {nullptr};
-    int maxConnects {0};
-    QBasicTimer timer;
-    std::vector<TLockStack<SqlDbPtr>> availableDatabases;
-    std::vector<TLockStack<SqlDbPtr>> cachedDatabases;
+    TAtomic<uint> *_lastCachedTime {nullptr};
+    int _maxConnects {0};
+    QBasicTimer _timer;
+    std::vector<TLockStack<SqlDbPtr>> _availableDatabases;
+    std::vector<TLockStack<SqlDbPtr>> _cachedDatabases;
 
     T_DISABLE_COPY(TSqlDatabasePool)
     T_DISABLE_MOVE(TSqlDatabasePool)

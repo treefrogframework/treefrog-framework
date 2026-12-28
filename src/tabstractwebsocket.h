@@ -40,12 +40,12 @@ protected:
     virtual QList<TWebSocketFrame> &websocketFrames() = 0;
     int parse(QByteArray &recvData);
 
-    THttpRequestHeader reqHeader;
-    TAtomic<bool> closing {false};
-    TAtomic<bool> closeSent {false};
-    mutable QMutex mutexData;
-    TWebSocketSession sessionStore;
-    TBasicTimer *keepAliveTimer {nullptr};
+    THttpRequestHeader _reqHeader;
+    TAtomic<bool> _closing {false};
+    TAtomic<bool> _closeSent {false};
+    mutable QMutex _mutexData;
+    TWebSocketSession _sessionStore;
+    TBasicTimer *_keepAliveTimer {nullptr};
 
     friend class TWebSocketWorker;
     T_DISABLE_COPY(TAbstractWebSocket)

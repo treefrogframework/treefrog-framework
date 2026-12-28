@@ -9,7 +9,7 @@ public:
     bool generate(const QString &dst) const;
 
 private:
-    QString mailerName;
-    QStringList actionList;
+    QString _mailerName;
+    QStringList _actionList;
 };
 

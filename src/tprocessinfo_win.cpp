@@ -16,7 +16,7 @@
 
 bool TProcessInfo::exists() const
 {
-    return TProcessInfo::allConcurrentPids().contains(processId);
+    return TProcessInfo::allConcurrentPids().contains(_processId);
 }
 
 
@@ -34,7 +34,7 @@ int64_t TProcessInfo::ppid() const
 
     if (Process32First(hSnapShot, &procentry)) {
         do {
-            if (procentry.th32ProcessID == (DWORD)processId) {
+            if (procentry.th32ProcessID == (DWORD)_processId) {
                 pidParent = procentry.th32ParentProcessID;
                 break;
             }
@@ -50,7 +50,7 @@ int64_t TProcessInfo::ppid() const
 // int64_t TProcessInfo::ppid() const
 // {
 //     int64_t ppid = 0;
-//     HANDLE hProcess = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, processId);
+//     HANDLE hProcess = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, _processId);
 //     if (hProcess) {
 //         PROCESS_BASIC_INFORMATION basicInfo;
 //         if (NtQueryInformationProcess(hProcess, ProcessBasicInformation, &basicInfo, sizeof(basicInfo), nullptr) == STATUS_SUCCESS) {
@@ -64,7 +64,7 @@ int64_t TProcessInfo::ppid() const
 QString TProcessInfo::processName() const
 {
     QString ret;
-    HANDLE hProcess = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, processId);
+    HANDLE hProcess = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, _processId);
     if (hProcess) {
         WCHAR fileName[512];
         DWORD len = GetModuleFileNameEx(hProcess, nullptr, (LPWSTR)fileName, 512);
@@ -80,32 +80,32 @@ QString TProcessInfo::processName() const
 
 void TProcessInfo::terminate()
 {
-    if (processId > 0) {
+    if (_processId > 0) {
         // Sends to the local socket of tfmanager
-        TWebApplication::sendLocalCtrlMessage(QByteArray::number(WM_CLOSE), processId);
+        TWebApplication::sendLocalCtrlMessage(QByteArray::number(WM_CLOSE), _processId);
     }
 }
 
 
 void TProcessInfo::kill()
 {
-    if (processId > 0) {
-        HANDLE hProcess = OpenProcess(PROCESS_ALL_ACCESS, FALSE, (DWORD)processId);
+    if (_processId > 0) {
+        HANDLE hProcess = OpenProcess(PROCESS_ALL_ACCESS, FALSE, (DWORD)_processId);
         if (hProcess) {
             TerminateProcess(hProcess, 0);
             WaitForSingleObject(hProcess, 500);
             CloseHandle(hProcess);
         }
     }
-    processId = -1;
+    _processId = -1;
 }
 
 
 void TProcessInfo::restart()
 {
-    if (processId > 0) {
+    if (_processId > 0) {
         // Sends to the local socket of tfmanager
-        TWebApplication::sendLocalCtrlMessage(QByteArray::number(WM_APP), processId);
+        TWebApplication::sendLocalCtrlMessage(QByteArray::number(WM_APP), _processId);
     }
 }
 

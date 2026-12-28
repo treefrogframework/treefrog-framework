@@ -132,16 +132,16 @@ QString THtmlElement::toString() const
 
 
 THtmlParser::THtmlParser(TrimMode mode) :
-    trimMode(mode), pos(0)
+    _trimMode(mode), _pos(0)
 {
-    elements.resize(1);
+    _elements.resize(1);
 }
 
 
 bool THtmlParser::hasPrefix(const QString &str, int offset) const
 {
-    return (pos + offset >= 0 && pos + offset + str.length() - 1 < txt.length()
-        && txt.mid(pos + offset, str.length()) == str);
+    return (_pos + offset >= 0 && _pos + offset + str.length() - 1 < _txt.length()
+        && _txt.mid(_pos + offset, str.length()) == str);
 }
 
 
@@ -167,27 +167,27 @@ bool THtmlParser::isElementClosed(int i) const
 
 void THtmlParser::parse(const QString &text)
 {
-    elements.clear();
-    elements.resize(1);
+    _elements.clear();
+    _elements.resize(1);
 
     // trimming strongly
-    if (trimMode == StrongTrim) {
-        txt.resize(0);
-        txt.reserve(text.length());
+    if (_trimMode == StrongTrim) {
+        _txt.resize(0);
+        _txt.reserve(text.length());
         const auto splited = text.split('\n', Tf::SkipEmptyParts);
         for (auto &line : splited) {
             QString trm = trim(line);
             if (!trm.isEmpty()) {
-                txt += trm;
-                txt += '\n';
+                _txt += trm;
+                _txt += '\n';
             }
         }
-        txt = trim(txt);
+        _txt = trim(_txt);
     } else {
-        txt = text;
+        _txt = text;
     }
 
-    pos = 0;
+    _pos = 0;
     parse();
     //dumpHtml();
 }
@@ -195,8 +195,8 @@ void THtmlParser::parse(const QString &text)
 
 bool THtmlParser::isTag(int position) const
 {
-    if (position >= 0 && position < txt.length()) {
-        return (txt.indexOf(HtmlTagReg, position) == position);
+    if (position >= 0 && position < _txt.length()) {
+        return (_txt.indexOf(HtmlTagReg, position) == position);
     }
     return false;
 }
@@ -240,9 +240,9 @@ void THtmlParser::parse()
     const QLatin1Char sgn('<');
     QChar c;
 
-    while (pos < txt.length()) {
-        c = txt.at(pos++);
-        if (c == sgn && isTag(pos - 1)) {
+    while (_pos < _txt.length()) {
+        c = _txt.at(_pos++);
+        if (c == sgn && isTag(_pos - 1)) {
             parseTag();
         } else {
             last().text += c;
@@ -260,8 +260,8 @@ void THtmlParser::skipWhiteSpace(int *crCount, int *lfCount)
         *lfCount = 0;
 
     QChar c;
-    for (; pos < txt.length(); ++pos) {
-        c = txt.at(pos);
+    for (; _pos < _txt.length(); ++_pos) {
+        c = _txt.at(_pos);
         if (!c.isSpace()) {
             break;
         }
@@ -277,15 +277,15 @@ void THtmlParser::skipWhiteSpace(int *crCount, int *lfCount)
 
 void THtmlParser::skipUpTo(const QString &str)
 {
-    int i = txt.indexOf(str, pos);
-    pos = (i >= 0) ? i + str.length() : txt.length();
+    int i = _txt.indexOf(str, _pos);
+    _pos = (i >= 0) ? i + str.length() : _txt.length();
 }
 
 
 void THtmlParser::parseTag()
 {
     // Close-tag
-    if (txt.at(pos) == QLatin1Char('/')) {
+    if (_txt.at(_pos) == QLatin1Char('/')) {
         parseCloseTag();
         return;
     }
@@ -303,23 +303,23 @@ void THtmlParser::parseTag()
     he.tag = parseWord();
     // Parses the attributes
     he.attributes.clear();
-    if (pos < txt.length()) {
+    if (_pos < _txt.length()) {
         he.attributes = parseAttributes();
     }
 
     // Tag closed?
-    if (txt.at(pos) == QLatin1Char('/')) {
+    if (_txt.at(_pos) == QLatin1Char('/')) {
         static const QRegularExpression rx("(\\s*/[^>]*)>");  // "/>" or "//-->"
-        auto match = rx.match(txt, pos - 1);
+        auto match = rx.match(_txt, _pos - 1);
         int idx = match.capturedStart(1);
-        if (idx == pos || idx == pos - 1) {
+        if (idx == _pos || idx == _pos - 1) {
             he.selfCloseMark = match.captured(1);
-            pos = idx + match.capturedLength(1);
+            _pos = idx + match.capturedLength(1);
         }
     }
 
-    if (txt.at(pos) == QLatin1Char('>')) {
-        ++pos;
+    if (_txt.at(_pos) == QLatin1Char('>')) {
+        ++_pos;
     } else {
         // coding error
         Q_ASSERT(0);
@@ -333,7 +333,7 @@ void THtmlParser::parseTag()
 
 void THtmlParser::parseCloseTag()
 {
-    ++pos;
+    ++_pos;
     skipWhiteSpace();
     QString tag = parseWord();
     skipUpTo(">");
@@ -368,12 +368,12 @@ QList<QPair<QString, QString>> THtmlParser::parseAttributes()
     QList<QPair<QString, QString>> attrs;
     QString newline, key, value;
 
-    while (pos < txt.length()) {
+    while (_pos < _txt.length()) {
         int cr = 0, lf = 0;
         value.clear();
         skipWhiteSpace(&cr, &lf);
 
-        if (txt.at(pos) == QLatin1Char('>') || txt.at(pos) == QLatin1Char('/')) {
+        if (_txt.at(_pos) == QLatin1Char('>') || _txt.at(_pos) == QLatin1Char('/')) {
             break;
         }
 
@@ -391,8 +391,8 @@ QList<QPair<QString, QString>> THtmlParser::parseAttributes()
 
         skipWhiteSpace();
 
-        if (pos < txt.length() && txt.at(pos) == QLatin1Char('=')) {
-            pos++;
+        if (_pos < _txt.length() && _txt.at(_pos) == QLatin1Char('=')) {
+            _pos++;
             skipWhiteSpace();
             value = parseWord();
         }
@@ -406,13 +406,13 @@ QList<QPair<QString, QString>> THtmlParser::parseAttributes()
 
 void THtmlParser::appendTextToLastElement(const QString &upto)
 {
-    int end = txt.indexOf(upto, pos);
+    int end = _txt.indexOf(upto, _pos);
     if (end >= 0) {
-        last().text += txt.mid(pos, end + upto.length() - pos);
-        pos = end + upto.length();
+        last().text += _txt.mid(_pos, end + upto.length() - _pos);
+        _pos = end + upto.length();
     } else {
-        last().text += txt.mid(pos);
-        pos = txt.length();
+        last().text += _txt.mid(_pos);
+        _pos = _txt.length();
     }
 }
 
@@ -429,9 +429,9 @@ THtmlElement &THtmlParser::insertNewElement(int parent, int index)
         // Re-use element
         changeParent(lastIndex(), parent, index);
     } else {
-        elements.resize(elements.size() + 1);
+        _elements.resize(_elements.size() + 1);
         last().parent = parent;
-        auto &ele = elements[parent];
+        auto &ele = _elements[parent];
         if (index >= 0 && index < ele.children.count()) {
             ele.children.insert(index, lastIndex());
         } else {
@@ -501,16 +501,16 @@ void THtmlParser::removeTag(int index)
 void THtmlParser::changeParent(int index, int newParent, int newIndex)
 {
     THtmlElement &e = at(index);
-    int i = elements[e.parent].children.indexOf(index);
+    int i = _elements[e.parent].children.indexOf(index);
     if (i >= 0) {
-        elements[e.parent].children.remove(i);
+        _elements[e.parent].children.remove(i);
     }
     e.parent = newParent;
 
-    if (newIndex >= 0 && newIndex < elements[newParent].children.count()) {
-        elements[newParent].children.insert(newIndex, index);
+    if (newIndex >= 0 && newIndex < _elements[newParent].children.count()) {
+        _elements[newParent].children.insert(newIndex, index);
     } else {
-        elements[newParent].children.append(index);
+        _elements[newParent].children.append(index);
     }
 }
 
@@ -518,10 +518,10 @@ void THtmlParser::changeParent(int index, int newParent, int newIndex)
 // Parses one word
 QString THtmlParser::parseWord()
 {
-    auto match = WordReg.match(txt, pos);
+    auto match = WordReg.match(_txt, _pos);
     int idx = match.capturedStart(1);
-    if (idx == pos) {
-        pos += match.capturedLength();
+    if (idx == _pos) {
+        _pos += match.capturedLength();
     }
     return match.captured();
 }
@@ -602,11 +602,11 @@ THtmlParser THtmlParser::mid(int index) const
 {
     THtmlParser res;
     if (at(index).isEndElement()) {
-        res.elements << elements[index];
+        res._elements << _elements[index];
         res.at(0).children.append(1);
         res.at(1).parent = 0;
     } else {
-        res.elements += elements.mid(index);
+        res._elements += _elements.mid(index);
         res.at(0).children.append(1);
         int d = index - 1;
         for (int i = 1; i < res.elementCount(); ++i) {

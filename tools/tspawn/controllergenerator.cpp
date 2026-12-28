@@ -172,13 +172,13 @@ const QStringList ngCtlrName = {
 
 
 ControllerGenerator::ControllerGenerator(const QString &controller, const QList<QPair<QString, QMetaType::Type>> &fields, int pkIdx, int lockRevIdx) :
-    controllerName(controller), fieldList(fields), primaryKeyIndex(pkIdx), lockRevIndex(lockRevIdx)
+    _controllerName(controller), _fieldList(fields), _primaryKeyIndex(pkIdx), _lockRevIndex(lockRevIdx)
 {
 }
 
 
 ControllerGenerator::ControllerGenerator(const QString &controller, const QStringList &actions) :
-    controllerName(fieldNameToEnumName(controller)), actionList(actions)
+    _controllerName(fieldNameToEnumName(controller)), _actionList(actions)
 {
 }
 
@@ -186,41 +186,41 @@ ControllerGenerator::ControllerGenerator(const QString &controller, const QStrin
 bool ControllerGenerator::generate(const QString &dstDir) const
 {
     // Reserved word check
-    if (ngCtlrName.contains(tableName.toLower())) {
-        qCritical("Reserved word error. Please use another word.  Controller name: %s", qUtf8Printable(tableName));
+    if (ngCtlrName.contains(_tableName.toLower())) {
+        qCritical("Reserved word error. Please use another word.  Controller name: %s", qUtf8Printable(_tableName));
         return false;
     }
 
     QDir dir(dstDir);
     QStringList files;
-    FileWriter fwh(dir.filePath(controllerName.toLower() + "controller.h"));
-    FileWriter fws(dir.filePath(controllerName.toLower() + "controller.cpp"));
+    FileWriter fwh(dir.filePath(_controllerName.toLower() + "controller.h"));
+    FileWriter fws(dir.filePath(_controllerName.toLower() + "controller.cpp"));
 
-    if (actionList.isEmpty()) {
-        if (fieldList.isEmpty()) {
+    if (_actionList.isEmpty()) {
+        if (_fieldList.isEmpty()) {
             qCritical("Incorrect parameters.");
             return false;
         }
 
         QPair<QString, QMetaType::Type> pair;
-        if (primaryKeyIndex >= 0)
-            pair = fieldList[primaryKeyIndex];
+        if (_primaryKeyIndex >= 0)
+            pair = _fieldList[_primaryKeyIndex];
 
         // Generates a controller source code
         QString sessInsertStr;
         QString sessGetStr;
         QString revStr;
-        QString varName = enumNameToVariableName(controllerName);
+        QString varName = enumNameToVariableName(_controllerName);
 
-        if (lockRevIndex >= 0) {
+        if (_lockRevIndex >= 0) {
             sessInsertStr = QString("            session().insert(\"%1_lockRevision\", model.lockRevision());\n").arg(varName);
             sessGetStr = QString("        int rev = session().value(\"%1_lockRevision\").toInt();\n").arg(varName);
             revStr = QLatin1String(", rev");
         }
 
         PlaceholderList replaceList = {
-            {"name", controllerName.toLower()},
-            {"clsname", controllerName},
+            {"name", _controllerName.toLower()},
+            {"clsname", _controllerName},
             {"varname", varName},
             {"var1", convMethod.value(pair.second).arg(fieldNameToVariableName(pair.first))},
             {"code1", sessInsertStr},
@@ -244,20 +244,20 @@ bool ControllerGenerator::generate(const QString &dstDir) const
     } else {
         // Generates a controller header file
         QString actions;
-        for (QStringListIterator i(actionList); i.hasNext();) {
+        for (QStringListIterator i(_actionList); i.hasNext();) {
             actions.append("    void ").append(i.next()).append("();\n");
         }
 
-        QString code = QString(CONTROLLER_TINY_HEADER_FILE_TEMPLATE).arg(controllerName, actions);
+        QString code = QString(CONTROLLER_TINY_HEADER_FILE_TEMPLATE).arg(_controllerName, actions);
         fwh.write(code, false);
         files << fwh.fileName();
 
         // Generates a controller source code
         QString actimpl;
-        for (QStringListIterator i(actionList); i.hasNext();) {
-            actimpl.append("void ").append(controllerName).append("Controller::").append(i.next()).append("()\n{\n    // write code\n}\n\n");
+        for (QStringListIterator i(_actionList); i.hasNext();) {
+            actimpl.append("void ").append(_controllerName).append("Controller::").append(i.next()).append("()\n{\n    // write code\n}\n\n");
         }
-        code = QString(CONTROLLER_TINY_SOURCE_FILE_TEMPLATE).arg(controllerName.toLower(), controllerName, actimpl);
+        code = QString(CONTROLLER_TINY_SOURCE_FILE_TEMPLATE).arg(_controllerName.toLower(), _controllerName, actimpl);
         fws.write(code, false);
         files << fws.fileName();
     }
