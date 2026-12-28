@@ -51,6 +51,7 @@ tools/tspawn/tspawn
 *.sdf
 *.wixpdb
 *.wixobj
+installer/stage/
 installer/msi/TreeFrogFiles.wxs
 installer/**/*.msi
 
