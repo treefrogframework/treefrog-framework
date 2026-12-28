@@ -5,12 +5,12 @@ SUBDIRS += mailmessage multipartformdata  smtpmailer viewhelper paginator
 SUBDIRS += fieldnametovariablename rand urlrouter urlrouter2
 SUBDIRS += buildtest stack queue forlist criteria forwarded
 SUBDIRS += jscontext compression sqlitedb sqlquery dbenvironment url malloc
-SUBDIRS += sharedmemory sharedmemoryhash sharedmemorymutex
+SUBDIRS += sharedmemory sharedmemoryhash sharedmemorymutex tcpsocket
 unix {
   SUBDIRS += redis memcached mongodb
 }
 linux-* {
-  SUBDIRS += uringserver threadserver tcpsocket
+  SUBDIRS += uringserver threadserver
 }
 
 fwtests.target = test

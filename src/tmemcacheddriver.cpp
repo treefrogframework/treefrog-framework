@@ -5,14 +5,105 @@
  * the New BSD License, which is incorporated herein by reference.
  */
 
+#include "tfcore.h"
 #include "tmemcacheddriver.h"
 #include "tsystemglobal.h"
+#include "ttcpsocket.h"
 #include <QElapsedTimer>
 
 
 TMemcachedDriver::TMemcachedDriver() :
     TKvsDriver()
 {
+}
+
+
+TMemcachedDriver::~TMemcachedDriver()
+{
+    close();
+    delete _client;
+}
+
+
+bool TMemcachedDriver::isOpen() const
+{
+    return (_client) ? _client->state() == Tf::SocketState::Connected : false;
+}
+
+
+bool TMemcachedDriver::open(const QString &, const QString &, const QString &, const QString &host, uint16_t port, const QString &)
+{
+    if (isOpen()) {
+        return true;
+    }
+
+    _host = (host.isEmpty()) ? "localhost" : host;
+    _port = (port == 0) ? DEFAULT_PORT : port;
+    tSystemDebug("memcached open host:{}  port:{}", _host, _port);
+
+    delete _client;  // Disconnected one
+    _client = new TTcpSocket;
+    _client->setSocketOption(IPPROTO_TCP, TCP_NODELAY, 1);
+    _client->connectToHost(_host, _port);
+
+    bool ret = _client->waitForConnected(1000);
+    if (ret) {
+        tSystemDebug("Memcached open successfully. sd:{}", _client->socketDescriptor());
+    } else {
+        tSystemError("Memcached open failed");
+        close();
+    }
+    return ret;
+}
+
+
+void TMemcachedDriver::close()
+{
+    if (isOpen()) {
+        _client->close();
+    }
+}
+
+
+bool TMemcachedDriver::writeCommand(const QByteArray &command)
+{
+    if (!isOpen()) {
+        tSystemError("Not open memcached session  [{}:{}]", __FILE__, __LINE__);
+        return false;
+    }
+
+    int64_t len = _client->sendData(command);
+    if (len < 0) {
+        tSystemError("Socket send error  [{}:{}]", __FILE__, __LINE__);
+        return false;
+    }
+    return _client->waitForDataSent(5000);
+}
+
+
+QByteArray TMemcachedDriver::readReply(int msecs)
+{
+    QByteArray buffer;
+
+    if (!isOpen()) {
+        tSystemError("Not open memcached session  [{}:{}]", __FILE__, __LINE__);
+        return buffer;
+    }
+
+    if (!_client->waitForDataReceived(msecs)) {
+        tSystemWarn("memcached response timeout");
+        return buffer;
+    }
+
+    int64_t recvlen = _client->receivedSize();
+    if (recvlen <= 0) {
+        tSystemError("Socket recv error  [{}:{}]", __FILE__, __LINE__);
+        return buffer;
+    }
+
+    buffer.resize(recvlen);
+    _client->receiveData(buffer.data(), recvlen);
+    return buffer;
 }
 
 

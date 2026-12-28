@@ -252,6 +252,8 @@ HEADERS += tkvsdatabase.h
 SOURCES += tkvsdatabase.cpp
 HEADERS += tkvsdatabasepool.h
 SOURCES += tkvsdatabasepool.cpp
+HEADERS += ttcpsocket.h
+SOURCES += ttcpsocket.cpp
 HEADERS += tkvsdriver.h
 SOURCES += tkvsdriver.cpp
 HEADERS += tredisdriver.h
@@ -393,8 +395,6 @@ windows {
   SOURCES += tapplicationserverbase_win.cpp
 #  SOURCES += tfileaiowriter_win.cpp
   SOURCES += tprocessinfo_win.cpp
-  SOURCES += tredisdriver_qt.cpp
-  SOURCES += tmemcacheddriver_qt.cpp
   SOURCES += tthreadapplicationserver_qt.cpp
   SOURCES += tsharedmemory_qt.cpp
 }
@@ -426,12 +426,8 @@ linux-* {
   SOURCES += tepollhttpsocket.cpp
   HEADERS += tepollwebsocket.h
   SOURCES += tepollwebsocket.cpp
-  HEADERS += ttcpsocket.h
-  SOURCES += ttcpsocket.cpp
   SOURCES += tprocessinfo_linux.cpp
   SOURCES += tthreadapplicationserver_linux.cpp
-  SOURCES += tredisdriver_linux.cpp
-  SOURCES += tmemcacheddriver_linux.cpp
   SOURCES += tsharedmemory_linux.cpp
 }
 
@@ -439,8 +435,6 @@ linux-* {
 macx {
   SOURCES += tprocessinfo_macx.cpp
   SOURCES += tthreadapplicationserver_qt.cpp
-  SOURCES += tredisdriver_qt.cpp
-  SOURCES += tmemcacheddriver_qt.cpp
   SOURCES += tsharedmemory_macx.cpp
 }
 

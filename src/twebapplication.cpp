@@ -398,7 +398,7 @@ QString TWebApplication::validationErrorMessage(int rule) const
   Returns the multi-processing module that is set by the setting
   \a MultiProcessingModule in the application.ini, i.e.\ thread, epoll or uring.
   Since epoll and uring are supported only on Linux, Thread is returned for them
-  on other platforms.
+  on other platforms. The module epoll is deprecated; use uring or thread.
 */
 TWebApplication::MultiProcessingModule TWebApplication::multiProcessingModule() const
 {
@@ -410,6 +410,8 @@ TWebApplication::MultiProcessingModule TWebApplication::multiProcessingModule() 
             return MultiProcessingModule::Thread;
         } else if (str == "epoll") {
 #ifdef Q_OS_LINUX
+            tSystemWarn("MPM epoll is deprecated. Use uring or thread instead.");
+            Tf::warn("MPM epoll is deprecated. Use uring or thread instead.");
             return MultiProcessingModule::Epoll;
 #else
             tSystemWarn("Unsupported MPM: epoll  (Linux only)");

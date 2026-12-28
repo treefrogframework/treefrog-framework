@@ -18,7 +18,6 @@
 #include <QSet>
 #include <algorithm>
 #include <mutex>
-#include <poll.h>
 
 class SendData;
 
@@ -89,22 +88,6 @@ void TEpollSocket::initBuffer(int socketDescriptor)
             recvBufSize = BUF_SIZE;
         }
     });
-}
-
-
-/*!
-  Constructor. If \a registering is false, the socket isn't registered in TEpoll
-  and is used only by the thread owning it; use pollUntil() to wait for events.
-*/
-TEpollSocket::TEpollSocket(bool registering, int family) :
-    _registered(registering)
-{
-    _socket = ::socket(family, (SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK), 0);
-    tSystemDebug("TEpollSocket  socket:{}", _socket);
-    if (_registered) {
-        socketManager.insert(this);
-    }
-    initBuffer(_socket);
 }
 
 
@@ -431,63 +414,6 @@ bool TEpollSocket::waitUntil(bool (TEpollSocket::*method)(), int msecs)
 
         if (state() == Tf::SocketState::Unconnected) {
             break;  // Disconnected
-        }
-    }
-    return (this->*method)();
-}
-
-/*!
-  Waits for up to \a msecs milliseconds until the \a method returns true,
-  processing the events of this socket only. Returns immediately if the
-  connection is closed. For the sockets not registered in TEpoll.
-*/
-bool TEpollSocket::pollUntil(bool (TEpollSocket::*method)(), int msecs)
-{
-    QElapsedTimer elapsed;
-    elapsed.start();
-
-    while (!(this->*method)() && state() != Tf::SocketState::Unconnected) {
-        const bool connecting = (state() == Tf::SocketState::Connecting);
-        struct pollfd pfd = {_socket, POLLIN, 0};
-        if (connecting) {
-            pfd.events = POLLOUT;
-        } else if (!isDataSent()) {
-            pfd.events |= POLLOUT;
-        }
-
-        int ms = std::max(msecs - (int)elapsed.elapsed(), 0);
-        int res = ::poll(&pfd, 1, ms);
-        if (res < 0) {
-            if (errno == EINTR) {
-                continue;
-            }
-            tSystemError("Failed poll : sd:{}  errno:{}", _socket, errno);
-            break;
-        }
-
-        if (!res) {
-            break;  // timeout
-        }
-
-        if (connecting) {
-            int err = 0;
-            socklen_t len = sizeof(err);
-            if (getsockopt(_socket, SOL_SOCKET, SO_ERROR, &err, &len) < 0 || err) {
-                tSystemError("Failed connect : sd:{}  errno:{}", _socket, err);
-                close();
-            } else {
-                _state = Tf::SocketState::Connected;
-            }
-            continue;
-        }
-
-        if ((pfd.revents & POLLOUT) && send() < 0) {
-            close();
-            break;
-        }
-
-        if ((pfd.revents & (POLLIN | POLLHUP | POLLERR)) && recv() < 0) {
-            close();  // The received data is still available
         }
     }
     return (this->*method)();

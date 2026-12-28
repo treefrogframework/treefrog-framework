@@ -5,11 +5,7 @@
 #include <TGlobal>
 #include <TKvsDriver>
 
-#ifdef Q_OS_LINUX
 class TTcpSocket;
-#else
-class QTcpSocket;
-#endif
 
 
 class T_CORE_EXPORT TMemcachedDriver : public TKvsDriver {
@@ -22,7 +18,6 @@ public:
     void close() override;
     bool command(const QByteArray &cmd) override;
     bool isOpen() const override;
-    void moveToThread(QThread *thread) override;
     QByteArray request(const QByteArray &command, int msecs = 5000);
 
 protected:
@@ -31,11 +26,7 @@ protected:
     static int64_t replyLength(const QByteArray &reply);
 
 private:
-#ifdef Q_OS_LINUX
     TTcpSocket *_client {nullptr};
-#else
-    QTcpSocket *_client {nullptr};
-#endif
     QString _host;
     uint16_t _port {0};
 

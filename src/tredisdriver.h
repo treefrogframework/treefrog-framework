@@ -5,11 +5,7 @@
 #include <TGlobal>
 #include <TKvsDriver>
 
-#ifdef Q_OS_LINUX
 class TTcpSocket;
-#else
-class QTcpSocket;
-#endif
 
 
 class T_CORE_EXPORT TRedisDriver : public TKvsDriver {
@@ -22,7 +18,6 @@ public:
     void close() override;
     bool command(const QByteArray &cmd) override;
     bool isOpen() const override;
-    void moveToThread(QThread *thread) override;
     bool request(const QByteArrayList &command, QVariantList &response);
 
 protected:
@@ -46,11 +41,7 @@ protected:
     static QByteArray toMultiBulk(const QByteArrayList &data);
 
 private:
-#ifdef Q_OS_LINUX
     TTcpSocket *_client {nullptr};
-#else
-    QTcpSocket *_client {nullptr};
-#endif
     QByteArray _buffer;
     int _pos {0};
     QString _host;
@@ -59,4 +50,3 @@ private:
     T_DISABLE_COPY(TRedisDriver)
     T_DISABLE_MOVE(TRedisDriver)
 };
-

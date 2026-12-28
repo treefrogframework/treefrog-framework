@@ -286,9 +286,6 @@ int main(int argc, char *argv[])
     switch (webapp.multiProcessingModule()) {
     case TWebApplication::MultiProcessingModule::Thread:
         server = TThreadApplicationServer::instance(sock, &webapp);
-#ifdef Q_OS_LINUX
-        TMultiplexingServer::instantiate(0); // For epoll eventloop
-#endif
         break;
 
     case TWebApplication::MultiProcessingModule::Epoll:

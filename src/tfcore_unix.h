@@ -152,6 +152,33 @@ inline int tf_close_socket(int sockfd)
 }
 
 
+inline int tf_socket_error()
+{
+    return errno;
+}
+
+// Returns true if the error means that a non-blocking socket isn't ready
+inline bool tf_would_block(int error)
+{
+    return error == EAGAIN || error == EWOULDBLOCK || error == EINPROGRESS;
+}
+
+// Creates a non-blocking TCP socket
+inline int tf_tcp_socket(int family)
+{
+    int fd = ::socket(family, SOCK_STREAM, IPPROTO_TCP);
+    if (fd >= 0) {
+        ::fcntl(fd, F_SETFD, FD_CLOEXEC);
+        ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL) | O_NONBLOCK);
+#ifdef SO_NOSIGPIPE
+        int on = 1;
+        ::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
+#endif
+    }
+    return fd;
+}
+
+
 inline int tf_dup(int fd)
 {
     return ::fcntl(fd, F_DUPFD, 0);

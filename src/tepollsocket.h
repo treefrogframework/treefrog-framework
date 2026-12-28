@@ -18,7 +18,6 @@ class QFileInfo;
 
 class T_CORE_EXPORT TEpollSocket {
 public:
-    explicit TEpollSocket(bool registering = true, int family = AF_INET);
     TEpollSocket(int socketDescriptor, Tf::SocketState state, const QHostAddress &peerAddress);
     virtual ~TEpollSocket();
 
@@ -36,7 +35,6 @@ public:
     bool waitForDataSent(int msecs = 5000);
     bool waitForDataReceived(int msecs = 5000);
     bool waitUntil(bool (TEpollSocket::*method)(), int msecs = 5000);
-    bool pollUntil(bool (TEpollSocket::*method)(), int msecs = 5000);
     bool isConnected() const { return state() == Tf::SocketState::Connected; }
     bool isDataSent() const { return !bufferedListCount(); }
     bool isDataReceived() const { return !_recvBuffer.isEmpty(); }
@@ -76,12 +74,11 @@ private:
     QQueue<TSendBuffer *> _sendBuffer;
     mutable QMutex _sendMutex;  // The main thread also sends in case of publishing to WebSocket
     bool _autoDelete {true};
-    bool _registered {true};  // False if the socket is polled only by pollUntil()
+    bool _registered {true};  // False if removed from the containers
 
     static void initBuffer(int socketDescriptor);
 
     friend class TEpoll;
-    friend class TTcpSocket;
     friend class TMultiplexingServer;
     T_DISABLE_COPY(TEpollSocket)
     T_DISABLE_MOVE(TEpollSocket)

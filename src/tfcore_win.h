@@ -73,6 +73,29 @@ inline int tf_close_socket(int sockfd)
 }
 
 
+inline int tf_socket_error()
+{
+    return ::WSAGetLastError();
+}
+
+// Returns true if the error means that a non-blocking socket isn't ready
+inline bool tf_would_block(int error)
+{
+    return error == WSAEWOULDBLOCK || error == WSAEINPROGRESS;
+}
+
+// Creates a non-blocking TCP socket
+inline int tf_tcp_socket(int family)
+{
+    SOCKET fd = ::socket(family, SOCK_STREAM, IPPROTO_TCP);
+    if (fd != INVALID_SOCKET) {
+        u_long on = 1;
+        ::ioctlsocket(fd, FIONBIO, &on);
+    }
+    return (int)fd;
+}
+
+
 inline int tf_dup(int fd)
 {
     return ::_dup(fd);

@@ -1,17 +1,18 @@
+#include "tfcore.h"
 #include <TfTest/TfTest>
+#include "tapplicationserverbase.h"
 #include "ttcpsocket.h"
 #include <QElapsedTimer>
 #include <QHostInfo>
-#include <arpa/inet.h>
 #include <atomic>
 #include <functional>
 #include <memory>
-#include <netinet/in.h>
-#include <netinet/tcp.h>
-#include <sys/socket.h>
 #include <thread>
-#include <unistd.h>
 #include <vector>
+#ifdef Q_OS_UNIX
+#include <csignal>
+#include <netinet/tcp.h>
+#endif
 
 
 // Server with blocking sockets
@@ -20,7 +21,7 @@ public:
     // Listens on the loopback address of IPv4 or IPv6
     explicit Server(int family = AF_INET)
     {
-        _fd = ::socket(family, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        _fd = (int)::socket(family, SOCK_STREAM, 0);
         sockaddr_in addr4 {};
         addr4.sin_family = AF_INET;
         addr4.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
@@ -38,10 +39,10 @@ public:
         }
         _port = ntohs((family == AF_INET6) ? addr6.sin6_port : addr4.sin_port);
     }
-    ~Server() { ::close(_fd); }
+    ~Server() { tf_close_socket(_fd); }
 
     uint16_t port() const { return _port; }
-    int accept() { return ::accept4(_fd, nullptr, nullptr, SOCK_CLOEXEC); }
+    int accept() { return (int)::accept(_fd, nullptr, nullptr); }
 
 private:
     int _fd {-1};
@@ -52,7 +53,7 @@ private:
 static void sendAll(int fd, const QByteArray &data)
 {
     for (int64_t sent = 0; sent < data.length();) {
-        auto len = ::send(fd, data.data() + sent, data.length() - sent, MSG_NOSIGNAL);
+        auto len = tf_send(fd, data.data() + sent, data.length() - sent);
         if (len <= 0) {
             break;
         }
@@ -75,6 +76,7 @@ class TestTcpSocket : public QObject
 {
     Q_OBJECT
 private slots:
+    void initTestCase();
     void sendReceive_data();
     void sendReceive();
     void receivePartially();
@@ -88,8 +90,20 @@ private slots:
     void disconnectedAfterData();
     void otherSocketNotTouched();
     void waitConcurrently();
+    void reconnect();
+    void disconnectedWhileSending();
+    void useInAnotherThread();
     void concurrentAccess();
 };
+
+
+void TestTcpSocket::initTestCase()
+{
+    TApplicationServerBase::nativeSocketInit();
+#ifdef Q_OS_UNIX
+    ::signal(SIGPIPE, SIG_IGN);  // for the sockets of the server
+#endif
+}
 
 
 void TestTcpSocket::sendReceive_data()
@@ -119,7 +133,7 @@ void TestTcpSocket::sendReceive()
         if (::recv(fd, buf.data(), size, MSG_WAITALL) == size) {
             sendAll(fd, buf);
         }
-        ::close(fd);
+        tf_close_socket(fd);
     });
 
     TTcpSocket socket;
@@ -156,7 +170,7 @@ void TestTcpSocket::receivePartially()
     QCOMPARE(socket.receiveData(buf, sizeof(buf)), 6);
     QCOMPARE(QByteArray(buf, 6), QByteArray("456789"));
     QCOMPARE(socket.receivedSize(), 0);
-    ::close(fd);
+    tf_close_socket(fd);
 }
 
 
@@ -184,7 +198,7 @@ void TestTcpSocket::connectByHostName()
     int fd = server.accept();
     sendAll(fd, "hello");
     QCOMPARE(receive(socket, 5), QByteArray("hello"));
-    ::close(fd);
+    tf_close_socket(fd);
 }
 
 
@@ -212,7 +226,7 @@ void TestTcpSocket::connectToIPv6()
     int fd = server.accept();
     sendAll(fd, "hello");
     QCOMPARE(receive(socket, 5), QByteArray("hello"));
-    ::close(fd);
+    tf_close_socket(fd);
 }
 
 
@@ -235,9 +249,9 @@ void TestTcpSocket::connectToNextAddress()
     // The option is kept
     int val = 0;
     socklen_t len = sizeof(val);
-    QCOMPARE(::getsockopt(socket.socketDescriptor(), IPPROTO_TCP, TCP_NODELAY, &val, &len), 0);
+    QCOMPARE(::getsockopt(socket.socketDescriptor(), IPPROTO_TCP, TCP_NODELAY, (char *)&val, &len), 0);
     QVERIFY(val);
-    ::close(fd);
+    tf_close_socket(fd);
 }
 
 
@@ -259,7 +273,7 @@ void TestTcpSocket::receiveTimeout()
     QCOMPARE(socket.state(), Tf::SocketState::Connected);
     sendAll(fd, "abc");
     QCOMPARE(receive(socket, 3), QByteArray("abc"));
-    ::close(fd);
+    tf_close_socket(fd);
 }
 
 
@@ -272,7 +286,7 @@ void TestTcpSocket::disconnectedWhileWaiting()
     int fd = server.accept();
     std::thread closing([fd]() {
         Tf::msleep(200);
-        ::close(fd);
+        tf_close_socket(fd);
     });
 
     // Must not wait for the timeout
@@ -296,7 +310,7 @@ void TestTcpSocket::disconnectedAfterData()
     QVERIFY(socket.waitForConnected(1000));
     int fd = server.accept();
     sendAll(fd, "last words");
-    ::close(fd);
+    tf_close_socket(fd);
     Tf::msleep(50);
 
     QVERIFY(socket.waitForDataReceived(1000));
@@ -329,8 +343,8 @@ void TestTcpSocket::otherSocketNotTouched()
     QCOMPARE(other.receivedSize(), 0);
 
     QCOMPARE(receive(other, 9), QByteArray("for other"));
-    ::close(fd1);
-    ::close(fd2);
+    tf_close_socket(fd1);
+    tf_close_socket(fd2);
 }
 
 
@@ -355,10 +369,76 @@ void TestTcpSocket::waitConcurrently()
     QByteArray res = receive(fast, 3);
     auto elapsed = timer.elapsed();
     waiting.join();
-    ::close(fd1);
-    ::close(fd2);
+    tf_close_socket(fd1);
+    tf_close_socket(fd2);
     QCOMPARE(res, QByteArray("abc"));
     QVERIFY2(elapsed < 500, qPrintable(QString("elapsed: %1 ms").arg(elapsed)));
+}
+
+
+void TestTcpSocket::reconnect()
+{
+    Server server;
+    TTcpSocket socket;
+    for (int i = 0; i < 3; ++i) {
+        socket.connectToHost("127.0.0.1", server.port());
+        QVERIFY(socket.waitForConnected(1000));
+        int fd = server.accept();
+        QCOMPARE(socket.receivedSize(), 0);  // the data of the last connection is discarded
+        sendAll(fd, "abcdef");
+        QVERIFY(socket.waitForDataReceived(1000));
+        socket.close();
+        QCOMPARE(socket.state(), Tf::SocketState::Unconnected);
+        QCOMPARE(socket.sendData("a", 1), -1);
+        tf_close_socket(fd);
+    }
+}
+
+
+void TestTcpSocket::disconnectedWhileSending()
+{
+    // The data not sent must not be regarded as sent
+    Server server;
+    TTcpSocket socket;
+    socket.connectToHost("127.0.0.1", server.port());
+    QVERIFY(socket.waitForConnected(1000));
+    int fd = server.accept();
+    const QByteArray data(64 * 1024 * 1024, 'a');  // Larger than the buffers of the sockets
+    QCOMPARE(socket.sendData(data), (int64_t)data.size());
+    QVERIFY(!socket.waitForDataSent(100));  // timeout
+    QCOMPARE(socket.state(), Tf::SocketState::Connected);
+    tf_close_socket(fd);
+
+    QElapsedTimer timer;
+    timer.start();
+    QVERIFY(!socket.waitForDataSent(5000));
+    QVERIFY(timer.elapsed() < 3000);
+    QCOMPARE(socket.state(), Tf::SocketState::Unconnected);
+}
+
+
+void TestTcpSocket::useInAnotherThread()
+{
+    // Handed over to other threads like a pooled connection
+    Server server;
+    TTcpSocket socket;
+    int fd = -1;
+    std::thread([&]() {
+        socket.connectToHost("127.0.0.1", server.port());
+        socket.waitForConnected(1000);
+    }).join();
+    fd = server.accept();
+
+    for (int i = 0; i < 3; ++i) {
+        const QByteArray data = QByteArray::number(i);
+        QByteArray received;
+        std::thread([&]() {
+            sendAll(fd, data);
+            received = receive(socket, data.length());
+        }).join();
+        QCOMPARE(received, data);
+    }
+    tf_close_socket(fd);
 }
 
 
@@ -375,11 +455,11 @@ void TestTcpSocket::concurrentAccess()
         threads.emplace_back([&server]() {
             int fd = server.accept();
             char buf[4096];
-            ssize_t len;
-            while ((len = ::recv(fd, buf, sizeof(buf), 0)) > 0) {
+            int len;
+            while ((len = tf_recv(fd, buf, sizeof(buf))) > 0) {
                 sendAll(fd, QByteArray(buf, len));
             }
-            ::close(fd);
+            tf_close_socket(fd);
         });
         threads.emplace_back([&server, &errors, i]() {
             TTcpSocket socket;

@@ -110,6 +110,7 @@ private slots:
     void reconnect();
     void connectToUnknownHost();
     void concurrentAccess();
+    void useInAnotherThread();
 };
 
 
@@ -1259,6 +1260,42 @@ void TestMemcached::concurrentAccess()
     QCOMPARE(errors.load(), 0);
     QCOMPARE(memcached.getNumber(counter), THREADS * COUNT);
     QVERIFY(memcached.remove(counter));
+}
+
+
+// A connection returned to the pool is used by another thread, while the event
+// loop of the previous thread is running
+void TestMemcached::useInAnotherThread()
+{
+    const QByteArray key = uniqueKey();
+
+    for (int i = 0; i < 10; ++i) {
+        {
+            TMemcached memcached;
+            QVERIFY(memcached.set(key, "value", 60));
+        }
+        Tf::currentDatabaseContext()->release();
+
+        QByteArray value;
+        std::unique_ptr<QThread> thread(QThread::create([&]() {
+            TDatabaseContext context;
+            TDatabaseContext::setCurrentDatabaseContext(&context);
+            {
+                TMemcached memcached;
+                value = memcached.get(key);
+            }
+            TDatabaseContext::setCurrentDatabaseContext(nullptr);
+        }));
+        thread->start();
+        thread->wait();
+        QCOMPARE(value, QByteArray("value"));
+
+        QEventLoop eventLoop;
+        eventLoop.processEvents();
+    }
+
+    TMemcached memcached;
+    QVERIFY(memcached.remove(key));
 }
 
 

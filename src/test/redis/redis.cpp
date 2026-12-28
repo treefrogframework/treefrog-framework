@@ -100,6 +100,7 @@ private slots:
     void reconnect();
     void connectToUnknownHost();
     void concurrentAccess();
+    void useInAnotherThread();
 };
 
 
@@ -1037,6 +1038,42 @@ void TestRedis::concurrentAccess()
     QCOMPARE(errors.load(), 0);
     QCOMPARE(redis.llen(list), THREADS * COUNT);
     QVERIFY(redis.del(list));
+}
+
+
+// A connection returned to the pool is used by another thread, while the event
+// loop of the previous thread is running
+void TestRedis::useInAnotherThread()
+{
+    const QByteArray key = uniqueKey();
+
+    for (int i = 0; i < 10; ++i) {
+        {
+            TRedis redis;
+            QVERIFY(redis.setEx(key, "value", 60));
+        }
+        Tf::currentDatabaseContext()->release();
+
+        QByteArray value;
+        std::unique_ptr<QThread> thread(QThread::create([&]() {
+            TDatabaseContext context;
+            TDatabaseContext::setCurrentDatabaseContext(&context);
+            {
+                TRedis redis;
+                value = redis.get(key);
+            }
+            TDatabaseContext::setCurrentDatabaseContext(nullptr);
+        }));
+        thread->start();
+        thread->wait();
+        QCOMPARE(value, QByteArray("value"));
+
+        QEventLoop eventLoop;
+        eventLoop.processEvents();
+    }
+
+    TRedis redis;
+    QVERIFY(redis.del(key));
 }
 
 
