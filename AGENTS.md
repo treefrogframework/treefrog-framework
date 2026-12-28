@@ -62,7 +62,7 @@ src/test/testall.sh                                    # all; cleans and rebuild
   - `thread`: `tthreadapplicationserver_*`, `tactionthread`. All platforms
   - `uring`: `turingserver_linux`, `turingcoroutine`, `turingawaiter`. Linux
   - `epoll`: `tmultiplexingserver_linux`, `tepoll*`. Linux. Deprecated; don't
-    add features
+    add features, but keep it working and keep its settings in `application.ini`
 - SQL: `TSqlObject` and `TSqlORMapper` → `TCriteriaConverter` → `TSqlQuery`.
   Connections belong to `TSqlDatabasePool`.
 - KVS: `TRedis`, `TMemcached`, `TMongoQuery` → `t*driver` → `TKvsDatabasePool`.
@@ -86,6 +86,8 @@ src/test/testall.sh                                    # all; cleans and rebuild
   `tools/tspawn/main.cpp`.
 - Actions run on several threads at once, and also in several processes if
   `MaxAppServers` is more than 1. Protect static data.
+- A pooled KVS connection is used by one thread after another. Don't use classes
+  tied to a thread or its event loop, such as `QTcpSocket`, in the drivers.
 - In the `uring` server, don't block in the coroutines of the event loop.
 - PostgreSQL and MySQL use their own `PREPARE`/`EXECUTE` through
   `TSqlDriverExtension`; the others, such as SQLite, use `QSqlQuery`. The

@@ -37,6 +37,7 @@ Locale=
 # Specify the multiprocessing module, such as thread or uring.
 #  thread: multithreading assigned to each socket, available for all platforms
 #  uring: asynchronous I/O (io_uring) with coroutines and a thread pool, Linux only
+#  epoll: [deprecated] I/O event notification in single thread, Linux only
 MultiProcessingModule=thread
 
 # Specify the absolute or relative path of the temporary directory
@@ -206,6 +207,13 @@ MPM.uring.MaxAppServers=0
 # per server process. Set max_connections parameter of the DBMS
 # to (MaxAppServers * MaxThreadsPerAppServer) or more.
 MPM.uring.MaxThreadsPerAppServer=16
+
+##
+## MPM epoll section  [deprecated]
+##
+
+# Number of application server processes to be started.
+MPM.epoll.MaxAppServers=1
 
 ##
 ## SystemLog settings
