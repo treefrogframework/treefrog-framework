@@ -358,17 +358,17 @@ inline QPair<QString, QString> pair(const char *first, const QString &second)
 
 
 ModelGenerator::ModelGenerator(ModelGenerator::ObjectType type, const QString &model, const QString &table, const QStringList &userModelFields) :
-    objectType(type),
-    tableName(table),
-    userFields(userModelFields)
+    _objectType(type),
+    _tableName(table),
+    _userFields(userModelFields)
 {
-    modelName = (!model.isEmpty()) ? fieldNameToEnumName(model) : fieldNameToEnumName(table);
+    _modelName = (!model.isEmpty()) ? fieldNameToEnumName(model) : fieldNameToEnumName(table);
     switch (type) {
     case Sql:
-        objGen = new SqlObjGenerator(model, table);
+        _objGen = new SqlObjGenerator(model, table);
         break;
     case Mongo:
-        objGen = new MongoObjGenerator(model);
+        _objGen = new MongoObjGenerator(model);
         break;
     }
 }
@@ -376,7 +376,7 @@ ModelGenerator::ModelGenerator(ModelGenerator::ObjectType type, const QString &m
 
 ModelGenerator::~ModelGenerator()
 {
-    delete objGen;
+    delete _objGen;
 }
 
 
@@ -385,7 +385,7 @@ bool ModelGenerator::generate(const QString &dstDir, bool userModel)
     QStringList files;
 
     // Generates model object class
-    QString obj = objGen->generate(dstDir);
+    QString obj = _objGen->generate(dstDir);
     if (obj.isEmpty()) {
         return false;
     }
@@ -393,9 +393,9 @@ bool ModelGenerator::generate(const QString &dstDir, bool userModel)
 
     // Generates user-model
     if (userModel) {
-        if (userFields.count() == 2) {
-            files << genUserModel(dstDir, userFields.value(0), userFields.value(1));
-        } else if (userFields.isEmpty()) {
+        if (_userFields.count() == 2) {
+            files << genUserModel(dstDir, _userFields.value(0), _userFields.value(1));
+        } else if (_userFields.isEmpty()) {
             files << genUserModel(dstDir);
         } else {
             qCritical("invalid parameters");
@@ -433,11 +433,11 @@ QStringList ModelGenerator::genModel(const QString &dstDir)
     QDir dir(dstDir + "/objects");
     auto p = createModelParams();
 
-    QString fileName = dir.filePath(modelName.toLower() + ".h");
+    QString fileName = dir.filePath(_modelName.toLower() + ".h");
     gen(fileName, MODEL_HEADER_FILE_TEMPLATE, p.first);
     ret << QLatin1String("objects/") + QFileInfo(fileName).fileName();
 
-    fileName = dir.filePath(modelName.toLower() + ".cpp");
+    fileName = dir.filePath(_modelName.toLower() + ".cpp");
     gen(fileName, MODEL_IMPL_TEMPLATE, p.second);
     ret << QLatin1String("objects/") + QFileInfo(fileName).fileName();
     return ret;
@@ -449,7 +449,7 @@ QStringList ModelGenerator::genUserModel(const QString &dstDir, const QString &u
     QStringList ret;
     QDir dir(dstDir + "/objects");
     auto p = createModelParams();
-    QString fileName = dir.filePath(modelName.toLower() + ".h");
+    QString fileName = dir.filePath(_modelName.toLower() + ".h");
     QString userVar = fieldNameToVariableName(usernameField);
     p.first << pair("9", userVar)
             << pair("10", fieldNameToVariableName(passwordField))
@@ -458,7 +458,7 @@ QStringList ModelGenerator::genUserModel(const QString &dstDir, const QString &u
     gen(fileName, USER_MODEL_HEADER_FILE_TEMPLATE, p.first);
     ret << QLatin1String("objects/") + QFileInfo(fileName).fileName();
 
-    fileName = dir.filePath(modelName.toLower() + ".cpp");
+    fileName = dir.filePath(_modelName.toLower() + ".cpp");
     p.second << pair("14", fieldNameToVariableName(usernameField))
              << pair("15", fieldNameToVariableName(passwordField))
              << pair("16", fieldNameToEnumName(usernameField))
@@ -474,11 +474,11 @@ QPair<PlaceholderList, PlaceholderList> ModelGenerator::createModelParams()
     QString setgetDecl, setgetImpl, crtparams, getOptDecl, getOptImpl;
     QList<QPair<QString, QString>> writableFields;
     bool optlockMethod = false;
-    FieldList fields = objGen->fieldList();
-    int pkidx = objGen->primaryKeyIndex();
-    int autoIndex = objGen->autoValueIndex();
+    FieldList fields = _objGen->fieldList();
+    int pkidx = _objGen->primaryKeyIndex();
+    int autoIndex = _objGen->autoValueIndex();
     QString autoFieldName = (autoIndex >= 0) ? fields[autoIndex].first : QString();
-    QString mapperstr = (objectType == Sql) ? "TSqlORMapper" : "TMongoODMapper";
+    QString mapperstr = (_objectType == Sql) ? "TSqlORMapper" : "TMongoODMapper";
 
     for (QListIterator<QPair<QString, QMetaType::Type>> it(fields); it.hasNext();) {
         const QPair<QString, QMetaType::Type> &p = it.next();
@@ -489,13 +489,13 @@ QPair<PlaceholderList, PlaceholderList> ModelGenerator::createModelParams()
 
         // Getter method
         setgetDecl += QString("    %1 %2() const;\n").arg(type, var);
-        setgetImpl += QString("%1 %2::%3() const\n{\n    return d->%4;\n}\n\n").arg(type, modelName, var, p.first);
+        setgetImpl += QString("%1 %2::%3() const\n{\n    return d->%4;\n}\n\n").arg(type, _modelName, var, p.first);
 
         if (!excludedSetter.contains(p.first, Qt::CaseInsensitive) && p.first != autoFieldName) {
             // Setter method
             QString str = fieldNameToEnumName(p.first);
             setgetDecl += QString("    void set%1(%2);\n").arg(str, createParam(p.second, p.first));
-            setgetImpl += QString("void %1::set%2(%3)\n{\n    d->%4 = %5;\n}\n\n").arg(modelName, str, createParam(p.second, p.first), p.first, var);
+            setgetImpl += QString("void %1::set%2(%3)\n{\n    d->%4 = %5;\n}\n\n").arg(_modelName, str, createParam(p.second, p.first), p.first, var);
 
             // Appends to crtparams-string
             crtparams += createParam(p.second, p.first);
@@ -526,7 +526,7 @@ QPair<PlaceholderList, PlaceholderList> ModelGenerator::createModelParams()
     // Creates a declaration and a implementation of 'get' method for optimistic lock
     if (pkidx >= 0 && optlockMethod) {
         const QPair<QString, QMetaType::Type> &pair = fields[pkidx];
-        getOptDecl = QString("    static %1 get(%2, int lockRevision);\n").arg(modelName, createParam(pair.second, pair.first));
+        getOptDecl = QString("    static %1 get(%2, int lockRevision);\n").arg(_modelName, createParam(pair.second, pair.first));
 
         getOptImpl = QString("%1 %1::get(%2, int lockRevision)\n"
                              "{\n"
@@ -536,33 +536,33 @@ QPair<PlaceholderList, PlaceholderList> ModelGenerator::createModelParams()
                              "    cri.add(%1Object::LockRevision, lockRevision);\n"
                              "    return %1(mapper.findFirst(cri));\n"
                              "}\n\n")
-                         .arg(modelName, createParam(pair.second, pair.first), fieldNameToEnumName(pair.first), fieldNameToVariableName(pair.first), mapperstr);
+                         .arg(_modelName, createParam(pair.second, pair.first), fieldNameToEnumName(pair.first), fieldNameToVariableName(pair.first), mapperstr);
     }
 
     PlaceholderList headerList, implList;
 
-    headerList << pair("model", modelName)
+    headerList << pair("model", _modelName)
                << pair("setgetDecl", setgetDecl)
                << pair("4", crtparams)
                << pair("5", getparams)
                << pair("6", getOptDecl);
 
     QString upsertDecl, upsertImpl;
-    if (objectType == Mongo) {
+    if (_objectType == Mongo) {
         upsertDecl = "    bool upsert(const QVariantMap &criteria);\n";
         upsertImpl = QString("bool %1::upsert(const QVariantMap &criteria)\n"
                              "{\n"
                              "    auto *obj = dynamic_cast<TMongoObject*>(modelData());\n"
                              "    return (obj) ? obj->upsert(criteria) : false;\n"
                              "}\n\n")
-                         .arg(modelName);
+                         .arg(_modelName);
     }
     headerList << pair("upsertDecl", upsertDecl);
     implList << pair("upsertImpl", upsertImpl);
 
     // Creates a model implementation
     QString createImpl;
-    createImpl += QString("    %1Object obj;\n").arg(modelName);
+    createImpl += QString("    %1Object obj;\n").arg(_modelName);
 
     QListIterator<QPair<QString, QString>> fi(writableFields);
     while (fi.hasNext()) {
@@ -570,9 +570,9 @@ QPair<PlaceholderList, PlaceholderList> ModelGenerator::createModelParams()
         createImpl += QString("    obj.%1 = %2;\n").arg(p.first, fieldNameToVariableName(p.first));
     }
     createImpl += "    if (!obj.create()) {\n";
-    createImpl += QString("        return %1();\n").arg(modelName);
+    createImpl += QString("        return %1();\n").arg(_modelName);
     createImpl += "    }\n";
-    createImpl += QString("    return %1(obj);\n").arg(modelName);
+    createImpl += QString("    return %1(obj);\n").arg(_modelName);
 
     // Creates a implementation of get() method
     QString getImpl;
@@ -582,43 +582,43 @@ QPair<PlaceholderList, PlaceholderList> ModelGenerator::createModelParams()
         fi.toFront();
         while (fi.hasNext()) {
             const QPair<QString, QString> &p = fi.next();
-            getImpl += QString("    cri.add(%1Object::%2, %3);\n").arg(modelName, fieldNameToEnumName(p.first), fieldNameToVariableName(p.first));
+            getImpl += QString("    cri.add(%1Object::%2, %3);\n").arg(_modelName, fieldNameToEnumName(p.first), fieldNameToVariableName(p.first));
         }
     }
 
-    getImpl += QString("    %1<%2Object> mapper;\n").arg(mapperstr, modelName);
-    getImpl += QString("    return %1(mapper.").arg(modelName);
+    getImpl += QString("    %1<%2Object> mapper;\n").arg(mapperstr, _modelName);
+    getImpl += QString("    return %1(mapper.").arg(_modelName);
 
     if (pkidx < 0) {
         getImpl += "findFirst(cri));\n";
     } else {
         const QPair<QString, QMetaType::Type> &pair = fields[pkidx];
-        getImpl += (objectType == Sql) ? "findByPrimaryKey(" : "findByObjectId(";
+        getImpl += (_objectType == Sql) ? "findByPrimaryKey(" : "findByObjectId(";
         getImpl += fieldNameToVariableName(pair.first);
         getImpl += QString("));\n");
     }
 
-    implList << pair("inc", modelName.toLower())
-             << pair("model", modelName)
+    implList << pair("inc", _modelName.toLower())
+             << pair("model", _modelName)
              << pair("4", setgetImpl)
              << pair("5", crtparams)
              << pair("6", createImpl)
              << pair("7", getparams)
              << pair("8", getImpl)
              << pair("10", getOptImpl)
-             << pair("11", ((objectType == Mongo) ? "Mongo" : ""));
+             << pair("11", ((_objectType == Mongo) ? "Mongo" : ""));
 
     headerList << pair("7", "class QJsonArray;\n")
                << pair("8", "    static QJsonArray getAllJson(const QStringList &properties = QStringList());\n");
 
-    switch (objectType) {
+    switch (_objectType) {
     case Sql:
-        implList << pair("12", replaceholder(MODEL_IMPL_GETALLJSON, pair("model", modelName)));
+        implList << pair("12", replaceholder(MODEL_IMPL_GETALLJSON, pair("model", _modelName)));
         implList << pair("objdir", "sqlobjects/");
         break;
 
     case Mongo:
-        implList << pair("12", replaceholder(MODEL_IMPL_GETALLJSON_MONGO, pair("model", modelName)));
+        implList << pair("12", replaceholder(MODEL_IMPL_GETALLJSON_MONGO, pair("model", _modelName)));
         implList << pair("objdir", "mongoobjects/");
         break;
 
@@ -668,23 +668,23 @@ QString ModelGenerator::createParam(QMetaType::Type type, const QString &name)
 
 ModelGenerator::FieldList ModelGenerator::fieldList() const
 {
-    return objGen->fieldList();
+    return _objGen->fieldList();
 }
 
 
 int ModelGenerator::primaryKeyIndex() const
 {
-    return objGen->primaryKeyIndex();
+    return _objGen->primaryKeyIndex();
 }
 
 
 int ModelGenerator::autoValueIndex() const
 {
-    return objGen->autoValueIndex();
+    return _objGen->autoValueIndex();
 }
 
 
 int ModelGenerator::lockRevisionIndex() const
 {
-    return objGen->lockRevisionIndex();
+    return _objGen->lockRevisionIndex();
 }

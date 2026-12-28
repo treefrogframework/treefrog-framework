@@ -53,6 +53,7 @@ defaults.files += defaults/404.html
 defaults.files += defaults/413.html
 defaults.files += defaults/500.html
 defaults.files += defaults/_src.pro
+defaults.files += defaults/app.agents.md
 defaults.files += defaults/app.pro
 defaults.files += defaults/appbase.pri
 defaults.files += defaults/application.ini

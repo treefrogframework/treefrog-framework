@@ -40,6 +40,54 @@ const QByteArray DEFAULT_CONTENT_TYPE("text/html");
   \class TActionController
   \brief The TActionController class is the base class of all action
   controllers.
+
+  An action is a public slot of a controller, without return value and with
+  up to ten QString arguments. By default the URL
+  "/controllername/actionname/arg1/arg2" calls the action \a actionname of the
+  class \a ControllernameController; the action \a index is called if the
+  action name is omitted. Other URLs are defined in config/routes.cfg.
+  Controllers must be registered by the macro T_DEFINE_CONTROLLER.
+
+  \code
+  // blogcontroller.h
+  class T_CONTROLLER_EXPORT BlogController : public ApplicationController {
+      Q_OBJECT
+  public slots:
+      void index();
+      void show(const QString &id);
+  };
+
+  // blogcontroller.cpp
+  void BlogController::show(const QString &id)
+  {
+      auto blog = Blog::get(id.toInt());
+      texport(blog);  // Exports to the view
+      render();       // Renders views/blog/show.erb
+  }
+
+  T_DEFINE_CONTROLLER(BlogController)
+  \endcode
+
+  A request is processed in the following order:
+  \li The session is restored, and the flash variables set at the previous
+  request are exported.
+  \li The authenticity token is verified if the method is POST, PUT, PATCH or
+  DELETE and the CSRF protection is enabled.
+  \li preFilter() is called. If it returns false, the action isn't executed.
+  \li The action is executed.
+  \li postFilter() is called.
+  \li The database transactions are committed, or rolled back if
+  rollbackTransaction() was called.
+  \li The session is stored and the response is sent.
+
+  An action must generate one response by calling one of the functions
+  render(), renderText(), renderJson(), sendFile(), redirect() and so on. The
+  second and subsequent calls are ignored with a warning message. If no response
+  is generated, 404 Not Found is sent. If an exception derived from TfException
+  or std::exception is thrown, the transactions are not committed and the
+  connection is closed without a response, except for ClientErrorException,
+  whose status code is sent.
+  \sa TActionView, TAbstractModel, TSession
 */
 
 /*!
@@ -60,7 +108,8 @@ TActionController::~TActionController()
 }
 
 /*!
-  Returns the controller name.
+  Returns the controller name, i.e. the class name without the suffix
+  "Controller".
 */
 QString TActionController::name() const
 {
@@ -82,7 +131,8 @@ QString TActionController::name() const
 */
 
 /*!
-  Returns the HTTP request being executed.
+  Returns the HTTP request being processed.
+  \sa THttpRequest::parameter(), THttpRequest::formItems()
 */
 const THttpRequest &TActionController::request() const
 {
@@ -90,7 +140,7 @@ const THttpRequest &TActionController::request() const
 }
 
 /*!
-  Returns the HTTP request being executed.
+  Returns the HTTP request being processed.
 */
 THttpRequest &TActionController::request()
 {
@@ -98,19 +148,26 @@ THttpRequest &TActionController::request()
 }
 
 /*!
-  \fn const THttpResponse &TActionController::httpResponse() const;
-  Returns a HTTP response to be sent.
+  \fn const THttpResponse &TActionController::httpResponse() const
+  Returns the HTTP response to be sent. Equivalent to response().
 */
 
 /*!
-  \fn THttpResponse &TActionController::httpResponse();
-  Returns a HTTP response to be sent.
+  \fn THttpResponse &TActionController::httpResponse()
+  Returns the HTTP response to be sent. Use it to add HTTP headers.
+
+  \code
+  httpResponse().header().setRawHeader("Cache-Control", "no-store");
+  \endcode
 */
 
 /*!
-  Sets the layout template to \a layout.
-  \sa layout()
- */
+  Sets the layout template to \a layout, which is a file name without the
+  extension in the views/layouts directory. If no layout is set, the layout of
+  the same name as the controller is used, or the layout "application" if it
+  doesn't exist. A null string is ignored.
+  \sa layout(), setLayoutEnabled()
+*/
 void TActionController::setLayout(const QString &layout)
 {
     if (!layout.isNull()) {
@@ -119,8 +176,10 @@ void TActionController::setLayout(const QString &layout)
 }
 
 /*!
-  Adds the cookie to the internal list of cookies.
- */
+  Adds the \a cookie to the HTTP response. The cookie of the same name, domain
+  and path is replaced. Returns false if the name of the cookie is empty or
+  contains invalid characters.
+*/
 bool TActionController::addCookie(const TCookie &cookie)
 {
     QByteArray name = cookie.name();
@@ -138,8 +197,13 @@ bool TActionController::addCookie(const TCookie &cookie)
 }
 
 /*!
-  Adds the cookie to the internal list of cookies.
- */
+  Adds the cookie with the \a name and the \a value to the HTTP response.
+  The cookie is valid until \a expire, or until the browser is closed if
+  \a expire is invalid. If \a secure is true, the cookie is sent only over
+  HTTPS connections. If \a httpOnly is true, scripts can not access the cookie.
+  \a sameSite is one of "Strict", "Lax" and "None".
+  \sa THttpRequest::cookie()
+*/
 bool TActionController::addCookie(const QByteArray &name, const QByteArray &value, const QDateTime &expire,
     const QString &path, const QString &domain, bool secure, bool httpOnly,
     const QByteArray &sameSite)
@@ -155,6 +219,14 @@ bool TActionController::addCookie(const QByteArray &name, const QByteArray &valu
 }
 
 
+/*!
+  This function overloads addCookie(). The cookie is valid for \a maxAge
+  seconds.
+
+  \code
+  addCookie("lang", "ja", 86400 * 30);  // for 30 days
+  \endcode
+*/
 bool TActionController::addCookie(const QByteArray &name, const QByteArray &value, int64_t maxAge, const QString &path,
     const QString &domain, bool secure, bool httpOnly, const QByteArray &sameSite)
 {
@@ -172,8 +244,12 @@ bool TActionController::addCookie(const QByteArray &name, const QByteArray &valu
 }
 
 /*!
-  Returns the authenticity token.
- */
+  Returns the authenticity token of the current session, which protects
+  against CSRF. A POST, PUT, PATCH or DELETE request must have it as the
+  parameter "authenticity_token". TViewHelper::formTag() outputs it
+  automatically.
+  \sa csrfProtectionEnabled(), TViewHelper::inputAuthenticityTag()
+*/
 QByteArray TActionController::authenticityToken() const
 {
     if (TSessionManager::instance().storeType() == QLatin1String("cookie")) {
@@ -202,7 +278,8 @@ void TActionController::setSession(const TSession &session)
 }
 
 /*!
-  Sets CSRF protection informaion into \a session. Internal use.
+  Sets the information for CSRF protection into the \a session.
+  Internal use only.
 */
 void TActionController::setCsrfProtectionInto(TSession &session)
 {
@@ -217,7 +294,8 @@ void TActionController::setCsrfProtectionInto(TSession &session)
 }
 
 /*!
-  Returns the list of all available controllers.
+  Returns the list of the class names, in lower case, of all available
+  controllers.
 */
 const QStringList &TActionController::availableControllers()
 {
@@ -235,6 +313,10 @@ const QStringList &TActionController::availableControllers()
 }
 
 
+/*!
+  Returns the list of the controller names which can't be called by a URL.
+  Internal use only.
+*/
 const QStringList &TActionController::disabledControllers()
 {
     static const QStringList disabledNames = {"application"};
@@ -242,13 +324,18 @@ const QStringList &TActionController::disabledControllers()
 }
 
 
+/*!
+  Returns the key of the session with which the identity key of the logged-in
+  user is associated. Internal use only.
+*/
 QString TActionController::loginUserNameKey()
 {
     return LOGIN_USER_NAME_KEY;
 }
 
 /*!
-  Verifies the HTTP request \a request.
+  Verifies the authenticity token of the HTTP request \a request.
+  Internal use only.
 */
 bool TActionController::verifyRequest(const THttpRequest &request) const
 {
@@ -277,8 +364,17 @@ bool TActionController::verifyRequest(const THttpRequest &request) const
 }
 
 /*!
-  Renders the template of the action \a action with the layout \a layout.
- */
+  Renders the template of the action \a action of this controller with the
+  layout \a layout. The active action is used if \a action is empty, and
+  the default layout if \a layout is null. Returns false if a response has
+  been generated already or there is no such template.
+
+  \code
+  render();         // views/blog/show.erb in the action 'show' of BlogController
+  render("entry");  // views/blog/entry.erb
+  \endcode
+  \sa renderTemplate(), setLayout(), texport()
+*/
 bool TActionController::render(const QString &action, const QString &layout)
 {
     if ((int)_rendered > 0) {
@@ -296,6 +392,9 @@ bool TActionController::render(const QString &action, const QString &layout)
 
 /*!
   Renders the template given by \a templateName with the layout \a layout.
+  \a templateName is a string in the format "controller/action", such as
+  "blog/index", therefore templates of other controllers are also available.
+  \sa render()
 */
 bool TActionController::renderTemplate(const QString &templateName, const QString &layout)
 {
@@ -318,7 +417,13 @@ bool TActionController::renderTemplate(const QString &templateName, const QStrin
 }
 
 /*!
-  Renders the text \a text with the layout \a layout.
+  Renders the \a text. If \a layoutEnable is true, it is rendered with the
+  layout \a layout; by default no layout is used. The content type is
+  "text/plain" unless setContentType() has been called with another type than
+  "text/html".
+
+  The \a text is not escaped.
+  \sa THttpUtility::htmlEscape()
 */
 bool TActionController::renderText(const QString &text, bool layoutEnable, const QString &layout)
 {
@@ -357,7 +462,7 @@ static QDomElement createDomElement(const QString &name, const QVariantMap &map,
 }
 
 /*!
-  Renders the XML document \a document.
+  Renders the XML document \a document. The content type is "text/xml".
 */
 bool TActionController::renderXml(const QDomDocument &document)
 {
@@ -370,7 +475,8 @@ bool TActionController::renderXml(const QDomDocument &document)
 }
 
 /*!
-  Renders the \a map as XML document.
+  Renders the \a map as an XML document, in which the key of each item is
+  used as a tag name. The values must be convertible to a string.
 */
 bool TActionController::renderXml(const QVariantMap &map)
 {
@@ -383,7 +489,8 @@ bool TActionController::renderXml(const QVariantMap &map)
 }
 
 /*!
-  Renders the list of variants \a list as XML document.
+  Renders the \a list as an XML document. Each item of the list must be
+  a QVariantMap.
 */
 bool TActionController::renderXml(const QVariantList &list)
 {
@@ -399,7 +506,7 @@ bool TActionController::renderXml(const QVariantList &list)
 }
 
 /*!
-  Renders the list of strings \a list as XML document.
+  Renders the \a list of strings as an XML document.
 */
 bool TActionController::renderXml(const QStringList &list)
 {
@@ -418,12 +525,24 @@ bool TActionController::renderXml(const QStringList &list)
 }
 
 /*!
-  Renders the template of the \a action with the \a layout and caches it with
-  the \a key for \a seconds.
-  To use this function, enable cache module in application.ini.
-  \sa render()
-  \sa renderOnCache()
-  \sa removeCache()
+  Renders the template of the \a action with the \a layout and caches the
+  response body with the \a key for \a seconds. To use this function, enable
+  the cache module in application.ini.
+
+  \code
+  void BlogController::index()
+  {
+      if (!renderOnCache("blog_index")) {
+          auto blogList = Blog::getAll();
+          texport(blogList);
+          renderAndCache("blog_index", 60);
+      }
+  }
+  \endcode
+
+  Don't cache pages which differ for each user or contain a form, because the
+  authenticity token is also cached.
+  \sa render(), renderOnCache(), removeCache()
 */
 bool TActionController::renderAndCache(const QByteArray &key, int seconds, const QString &action, const QString &layout)
 {
@@ -441,9 +560,9 @@ bool TActionController::renderAndCache(const QByteArray &key, int seconds, const
 }
 
 /*!
-  Renders the template cached with the \a key. If no item with the \a key
-  found, returns false.
-  To use this function, enable cache module in application.ini.
+  Renders the response body cached with the \a key. Returns false without
+  generating a response if no item with the \a key is found or has expired. To
+  use this function, enable the cache module in application.ini.
   \sa renderAndCache()
 */
 bool TActionController::renderOnCache(const QByteArray &key)
@@ -464,9 +583,8 @@ bool TActionController::renderOnCache(const QByteArray &key)
 }
 
 /*!
-  Removes the template with the \a key from the cache.
-  \sa renderAndCache()
-  \sa renderOnCache()
+  Removes the response body with the \a key from the cache.
+  \sa renderAndCache(), renderOnCache()
 */
 void TActionController::removeCache(const QByteArray &key)
 {
@@ -474,7 +592,11 @@ void TActionController::removeCache(const QByteArray &key)
 }
 
 /*!
-  Returns the rendering data of the partial template given by \a templateName.
+  Returns the string rendered with the template given by \a templateName
+  without layout. \a templateName is a string in the format "controller/action".
+  The exported variables and \a vars are available in the template; the ones of
+  \a vars take precedence. It doesn't generate a response.
+  \sa TActionView::renderPartial()
 */
 QString TActionController::getRenderingData(const QString &templateName, const QVariantMap &vars)
 {
@@ -502,7 +624,8 @@ QString TActionController::getRenderingData(const QString &templateName, const Q
 }
 
 /*!
-  Renders the \a view view.
+  Returns the data rendered with the \a view and the current layout.
+  Internal use only.
 */
 QByteArray TActionController::renderView(TActionView *view)
 {
@@ -547,9 +670,17 @@ QByteArray TActionController::renderView(TActionView *view)
 }
 
 /*!
-  Renders a static error page with the status code, which page is [statusCode].html
-  in the \a public directory.
- */
+  Renders the static error page "[statusCode].html" in the \a public directory
+  with the \a statusCode. Sends an empty body and returns false if the file
+  doesn't exist.
+
+  \code
+  if (blog.isNull()) {
+      renderErrorResponse(Tf::StatusCode::NotFound);  // public/404.html
+      return;
+  }
+  \endcode
+*/
 bool TActionController::renderErrorResponse(Tf::StatusCode statusCode)
 {
     bool ret = false;
@@ -587,8 +718,18 @@ QString TActionController::partialViewClassName(const QString &partial)
 }
 
 /*!
-  Redirects to the URL \a url.
- */
+  Redirects to the \a url with the \a statusCode, 302 Found by default. The
+  variables set by setFlash() are passed to the redirected action. This
+  function doesn't exit the action, so return if necessary.
+
+  \code
+  tflash(message);
+  redirect(urla("show", blog.id()));
+  \endcode
+
+  Do not pass a URL given by a user without checking it.
+  \sa url(), urla(), setFlash()
+*/
 void TActionController::redirect(const QUrl &url, Tf::StatusCode statusCode)
 {
     if ((int)_rendered > 0) {
@@ -609,7 +750,10 @@ void TActionController::redirect(const QUrl &url, Tf::StatusCode statusCode)
 }
 
 /*!
-  Sends the file \a filePath as HTTP response.
+  Sends the file \a filePath with the \a contentType as an HTTP response. If
+  \a name is not empty, the browser downloads the file with that name. If
+  \a autoRemove is true, the file is removed after the response is sent.
+  \sa sendData(), setAutoRemove()
 */
 bool TActionController::sendFile(const QString &filePath, const QByteArray &contentType, const QString &name, bool autoRemove)
 {
@@ -637,7 +781,9 @@ bool TActionController::sendFile(const QString &filePath, const QByteArray &cont
 }
 
 /*!
-  Sends the data \a data as HTTP response.
+  Sends the \a data with the \a contentType as an HTTP response. If \a name is
+  not empty, the browser downloads it as a file with that name.
+  \sa sendFile()
 */
 bool TActionController::sendData(const QByteArray &data, const QByteArray &contentType, const QString &name)
 {
@@ -661,7 +807,8 @@ bool TActionController::sendData(const QByteArray &data, const QByteArray &conte
 }
 
 /*!
-  Exports the all flash variants.
+  Exports all the flash variables set at the previous request.
+  Internal use only.
 */
 void TActionController::exportAllFlashVariants()
 {
@@ -675,33 +822,67 @@ void TActionController::exportAllFlashVariants()
 }
 
 
+/*!
+  Returns all the flash variables set at the previous request. They have been
+  exported for the view already, so it isn't usually needed to call it.
+  \sa setFlash()
+*/
 QVariantMap TActionController::flashVariants() const
 {
     return _sessionStore.value(FLASH_VARS_SESSION_KEY).toMap();
 }
 
 
+/*!
+  Returns the flash variable for the \a key set at the previous request, or
+  an invalid QVariant if not found.
+  \sa setFlash()
+*/
 QVariant TActionController::flashVariant(const QString &key) const
 {
     return _sessionStore.value(FLASH_VARS_SESSION_KEY).toMap().value(key);
 }
 
 
+/*!
+  Returns all the flash variables set at the previous request as a JSON
+  object.
+  \sa flashVariants()
+*/
 QJsonObject TActionController::flashVariantsJson() const
 {
     return QJsonObject::fromVariantMap(flashVariants());
 }
 
 
+/*!
+  Returns the flash variable for the \a key as a JSON object. The variable must
+  be convertible to QVariantMap.
+  \sa flashVariant()
+*/
 QJsonObject TActionController::flashVariantJson(const QString &key) const
 {
     return QJsonObject::fromVariantMap(flashVariant(key).toMap());
 }
 
 /*!
-  Validates the access of the user \a user. Returns true if the user
-  access is allowed by rule; otherwise returns false.
-  @sa setAccessRules(), TAccessValidator::validate()
+  Validates the access of the \a user to the active action. Returns true if it
+  is allowed by the rules set in setAccessRules(); otherwise returns false.
+  If \a user is null or its identityKey() is empty, the access is validated as
+  the one of an unauthenticated user.
+
+  \code
+  bool ApplicationController::preFilter()
+  {
+      auto user = User::getByIdentityKey(identityKeyOfLoginUser());
+      if (!validateAccess(&user)) {
+          renderErrorResponse(Tf::StatusCode::Forbidden);
+          return false;
+      }
+      return true;
+  }
+  \endcode
+  \sa setAccessRules(), TAccessValidator
 */
 bool TActionController::validateAccess(const TAbstractUser *user)
 {
@@ -712,10 +893,27 @@ bool TActionController::validateAccess(const TAbstractUser *user)
 }
 
 /*!
-  Logs the user \a user in to the system.
+  Logs the \a user in, i.e. stores the identity key of the \a user into the
+  session. Returns false if \a user is null or its identity key is empty. It
+  doesn't check a password, so authenticate the user before calling it.
+
+  \code
+  void AccountController::login()
+  {
+      auto user = User::authenticate(request().formItemValue("username"), request().formItemValue("password"));
+      if (!user.isNull()) {
+          userLogin(&user);
+          redirect(QUrl("/"));
+      } else {
+          QString message = "Login failed";
+          texport(message);
+          render("form");
+      }
+  }
+  \endcode
 
   This is a virtual function.
-  \sa userLogout()
+  \sa userLogout(), isUserLoggedIn(), identityKeyOfLoginUser()
 */
 bool TActionController::userLogin(const TAbstractUser *user)
 {
@@ -738,7 +936,8 @@ bool TActionController::userLogin(const TAbstractUser *user)
 }
 
 /*!
-  Logs out of the system.
+  Logs the user out, i.e. removes the identity key from the session. The other
+  values in the session remain; call TSession::reset() to clear them.
 
   This is a virtual function.
   \sa userLogin()
@@ -749,7 +948,8 @@ void TActionController::userLogout()
 }
 
 /*!
-  Returns true if a user is logged in to the system; otherwise returns false.
+  Returns true if a user is logged in; otherwise returns false.
+
   This is a virtual function.
   \sa userLogin()
 */
@@ -759,8 +959,8 @@ bool TActionController::isUserLoggedIn() const
 }
 
 /*!
-  Returns the identity key of the user, i.e., TAbstractUser object,
-  logged in.
+  Returns the identity key of the logged-in user, i.e. the value of
+  TAbstractUser::identityKey(). Returns an empty string if no user is logged in.
 
   This is a virtual function.
   \sa userLogin()
@@ -771,10 +971,9 @@ QString TActionController::identityKeyOfLoginUser() const
 }
 
 /*!
-  Sets the automatically removing file.
-
-  The file \a filePath is removed when the context is extinguished,
-  after replied the HTTP response.
+  Sets the file \a filePath to be removed automatically after the HTTP response
+  is sent.
+  \sa sendFile()
 */
 void TActionController::setAutoRemove(const QString &filePath)
 {
@@ -784,7 +983,9 @@ void TActionController::setAutoRemove(const QString &filePath)
 }
 
 /*!
-  Returns the client address of the current session.
+  Returns the IP address of the peer of the connection. If the server is behind
+  a reverse proxy, it is the address of the proxy; to get the address of the
+  original client, use THttpRequest::originatingClientAddress().
 */
 QHostAddress TActionController::clientAddress() const
 {
@@ -792,8 +993,16 @@ QHostAddress TActionController::clientAddress() const
 }
 
 /*!
-  Sets the flash message of \a name to \a value.
-  \sa flash()
+  Sets the flash variable of the \a name to the \a value. When redirect() is
+  called, it is passed to the redirected action and exported for the view. It
+  is available only once at the next request.
+
+  \code
+  setFlash("message", "Created successfully.");
+  redirect(urla("index"));
+  // In the view of 'index':  <%$ message %>
+  \endcode
+  \sa tflash(), redirect(), flashVariant()
 */
 void TActionController::setFlash(const QString &name, const QVariant &value)
 {
@@ -805,7 +1014,9 @@ void TActionController::setFlash(const QString &name, const QVariant &value)
 }
 
 /*!
-  Sets the validation errors to flash variant.
+  Sets the messages of the validation errors of \a v to flash variables, which
+  name is composed of the \a prefix and the key of the error.
+  \sa exportValidationErrors()
 */
 void TActionController::setFlashValidationErrors(const TFormValidator &v, const QString &prefix)
 {
@@ -816,23 +1027,12 @@ void TActionController::setFlashValidationErrors(const TFormValidator &v, const 
 }
 
 
-void TActionController::sendTextToWebSocket(int socket, const QString &text)
-{
-    QVariantList info;
-    info << socket << text;
-    _taskList << qMakePair((int)SendTextTo, QVariant(info));
-}
-
-
-void TActionController::sendBinaryToWebSocket(int socket, const QByteArray &binary)
-{
-    QVariantList info;
-    info << socket << binary;
-    _taskList << qMakePair((int)SendBinaryTo, QVariant(info));
-}
-
-
-void TActionController::closeWebSokcet(int socket, int closeCode)
+/*!
+  Closes the WebSocket of the ID \a socket with the \a closeCode after the
+  action finishes.
+  \sa publish(), TWebSocketEndpoint::close()
+*/
+void TActionController::closeWebSocket(int socket, int closeCode)
 {
     QVariantList info;
     info << socket << closeCode;
@@ -840,6 +1040,11 @@ void TActionController::closeWebSokcet(int socket, int closeCode)
 }
 
 
+/*!
+  Sends the \a text to all the WebSockets subscribing to the \a topic after the
+  action finishes.
+  \sa TWebSocketEndpoint::subscribe()
+*/
 void TActionController::publish(const QString &topic, const QString &text)
 {
     QVariantList info;
@@ -848,6 +1053,11 @@ void TActionController::publish(const QString &topic, const QString &text)
 }
 
 
+/*!
+  Sends the \a binary data to all the WebSockets subscribing to the \a topic
+  after the action finishes.
+  \sa TWebSocketEndpoint::subscribe()
+*/
 void TActionController::publish(const QString &topic, const QByteArray &binary)
 {
     QVariantList info;
@@ -856,8 +1066,21 @@ void TActionController::publish(const QString &topic, const QByteArray &binary)
 }
 
 /*!
-  Sends a response immediately, and then allows time-consuming processing to
-  continue in the controller.
+  Sends the response immediately and closes the connection, and then continues
+  the action. Use it for time-consuming processing whose result isn't needed for
+  the response. It does nothing if no response has been generated.
+
+  postFilter() is called, and the transactions are committed and the session is
+  stored at this time.
+
+  \code
+  void MailController::send()
+  {
+      renderText("Accepted");
+      flushResponse();
+      sendAllMails();  // Takes a long time
+  }
+  \endcode
 */
 void TActionController::flushResponse()
 {
@@ -868,6 +1091,9 @@ void TActionController::flushResponse()
 }
 
 
+/*!
+  Clears all the data of the controller. Internal use only.
+*/
 void TActionController::reset()
 {
     TAccessValidator::clear();
@@ -888,7 +1114,8 @@ void TActionController::reset()
 }
 
 /*!
-  Renders the JSON document \a document as HTTP response.
+  Renders the JSON \a document. The content type is
+  "application/json; charset=utf-8". Use setStatusCode() to set a status code.
 */
 bool TActionController::renderJson(const QJsonDocument &document)
 {
@@ -896,7 +1123,11 @@ bool TActionController::renderJson(const QJsonDocument &document)
 }
 
 /*!
-  Renders the JSON object \a object as HTTP response.
+  Renders the JSON \a object.
+
+  \code
+  renderJson(QJsonObject {{"id", 1}, {"title", "Hello"}});
+  \endcode
 */
 bool TActionController::renderJson(const QJsonObject &object)
 {
@@ -904,7 +1135,7 @@ bool TActionController::renderJson(const QJsonObject &object)
 }
 
 /*!
-  Renders the JSON array \a array as HTTP response.
+  Renders the JSON \a array.
 */
 bool TActionController::renderJson(const QJsonArray &array)
 {
@@ -913,6 +1144,10 @@ bool TActionController::renderJson(const QJsonArray &array)
 
 /*!
   Renders the \a map as a JSON object.
+
+  \code
+  renderJson(blog.toVariantMap());
+  \endcode
 */
 bool TActionController::renderJson(const QVariantMap &map)
 {
@@ -920,7 +1155,12 @@ bool TActionController::renderJson(const QVariantMap &map)
 }
 
 /*!
-  Renders the \a list as a JSON array.
+  Renders the \a list as a JSON array. To render a list of models, convert it
+  by tfConvertToJsonArray() and call renderJson(const QJsonArray &).
+
+  \code
+  renderJson(tfConvertToJsonArray(Blog::getAll()));
+  \endcode
 */
 bool TActionController::renderJson(const QVariantList &list)
 {
@@ -928,7 +1168,7 @@ bool TActionController::renderJson(const QVariantList &list)
 }
 
 /*!
-  Renders the \a list as a JSON array.
+  Renders the \a list of strings as a JSON array.
 */
 bool TActionController::renderJson(const QStringList &list)
 {
@@ -936,7 +1176,8 @@ bool TActionController::renderJson(const QStringList &list)
 }
 
 /*!
-  Renders a CBOR object \a variant as HTTP response.
+  Renders the \a variant as CBOR data with the encoding option \a opt. The
+  content type is "application/cbor".
 */
 bool TActionController::renderCbor(const QVariant &variant, QCborValue::EncodingOptions opt)
 {
@@ -944,7 +1185,7 @@ bool TActionController::renderCbor(const QVariant &variant, QCborValue::Encoding
 }
 
 /*!
-  Renders a CBOR object \a map as HTTP response.
+  Renders the \a map as CBOR data with the encoding option \a opt.
 */
 bool TActionController::renderCbor(const QVariantMap &map, QCborValue::EncodingOptions opt)
 {
@@ -952,7 +1193,7 @@ bool TActionController::renderCbor(const QVariantMap &map, QCborValue::EncodingO
 }
 
 /*!
-  Renders a CBOR object \a hash as HTTP response.
+  Renders the \a hash as CBOR data with the encoding option \a opt.
 */
 bool TActionController::renderCbor(const QVariantHash &hash, QCborValue::EncodingOptions opt)
 {
@@ -960,7 +1201,7 @@ bool TActionController::renderCbor(const QVariantHash &hash, QCborValue::Encodin
 }
 
 /*!
-  Renders a CBOR \a value as HTTP response.
+  Renders the CBOR \a value with the encoding option \a opt.
 */
 bool TActionController::renderCbor(const QCborValue &value, QCborValue::EncodingOptions opt)
 {
@@ -969,7 +1210,7 @@ bool TActionController::renderCbor(const QCborValue &value, QCborValue::Encoding
 }
 
 /*!
-  Renders a CBOR \a map as HTTP response.
+  Renders the CBOR \a map with the encoding option \a opt.
 */
 bool TActionController::renderCbor(const QCborMap &map, QCborValue::EncodingOptions opt)
 {
@@ -977,7 +1218,7 @@ bool TActionController::renderCbor(const QCborMap &map, QCborValue::EncodingOpti
 }
 
 /*!
-  Renders a CBOR \a array as HTTP response.
+  Renders the CBOR \a array with the encoding option \a opt.
 */
 bool TActionController::renderCbor(const QCborArray &array, QCborValue::EncodingOptions opt)
 {
@@ -985,153 +1226,188 @@ bool TActionController::renderCbor(const QCborArray &array, QCborValue::Encoding
 }
 
 /*!
-  \fn const TSession &TActionController::session() const;
-
-  Returns the current HTTP session, allows associating information
-  with individual visitors.
-  \sa setSession(), sessionEnabled()
+  \fn const TSession &TActionController::session() const
+  Returns the current HTTP session, which holds data for each visitor.
+  \sa sessionEnabled()
 */
 
 /*!
-  \fn TSession &TActionController::session();
+  \fn TSession &TActionController::session()
+  Returns the current HTTP session, which holds data for each visitor. The
+  changes are stored after the action finishes.
 
-  Returns the current HTTP session, allows associating information
-  with individual visitors.
-  \sa setSession(), sessionEnabled()
+  \code
+  session().insert("cart", cartId);
+  int cartId = session().value("cart").toInt();
+  \endcode
+  \sa sessionEnabled()
 */
 
 /*!
   \fn virtual bool TActionController::sessionEnabled() const
-
-  Must be overridden by subclasses to enable a HTTP session. The
-  function must return \a false to disable a session. This function
-  returns \a true.
-  \sa session()
+  Returns true if the HTTP session is enabled. The default implementation
+  returns true. Reimplement this function to return false to disable the
+  session, for example for a Web API. The CSRF protection, flash variables and
+  login functions don't work without the session.
+  \sa session(), csrfProtectionEnabled()
 */
 
 /*!
-  \fn virtual bool TActionController::csrfProtectionEnabled() const;
-
-  Must be overridden by subclasses to disable CSRF protection. The
-  function must return \a false to disable the protection. This function
-  returns \a true.
-  \sa exceptionActionsOfCsrfProtection()
+  \fn virtual bool TActionController::csrfProtectionEnabled() const
+  Returns true if the CSRF protection is enabled. The default implementation
+  returns true. Reimplement this function to return false to disable the
+  protection of all the actions of the controller. It is enabled only if the
+  option EnableCsrfProtectionModule is also true in application.ini.
+  \sa exceptionActionsOfCsrfProtection(), authenticityToken()
 */
 
 /*!
-  \fn virtual QStringList TActionController::exceptionActionsOfCsrfProtection() const;
-
-  Must be overridden by subclasses to return a string list of actions
-  excluded from CSRF protection when the protection is enabled.
+  \fn virtual QStringList TActionController::exceptionActionsOfCsrfProtection() const
+  Returns the names of the actions excluded from the CSRF protection. The
+  default implementation returns an empty list. Reimplement this function to
+  exclude actions.
   \sa csrfProtectionEnabled()
 */
 
 /*!
-  \fn virtual bool TActionController::transactionEnabled() const;
-
-  Must be overridden by subclasses to disable transaction mechanism.
-  The function must return \a false to disable the mechanism. This function
-  returns \a true.
+  \fn virtual bool TActionController::transactionEnabled() const
+  Returns true if the transactions of SQL databases are enabled. The default
+  implementation returns true, and a transaction begins when the database is
+  used first in the action, and is committed after the action. Reimplement
+  this function to return false to disable it, i.e. each query is committed
+  automatically.
+  \sa rollbackTransaction()
 */
 
 /*!
-  \fn void TActionController::setLayoutEnabled(bool enable);
-
-  Enables the layout mechanism if \a enable is true, otherwise disables it.
-  By default the layout mechanism is enabled, and a HTML response is
-  generated with using the current layout.
-  \sa layoutEnabled()
+  \fn void TActionController::setLayoutEnabled(bool enable)
+  Enables the layout if \a enable is true; otherwise disables it. It is enabled
+  by default.
+  \sa layoutEnabled(), setLayout()
 */
 
 /*!
-  \fn void TActionController::setLayoutDisabled(bool disable);
-
-  Disables the layout mechanism if \a disable is true, otherwise enables it.
-  By default the layout mechanism is enabled, and a HTML response is
-  generated with using the current layout.
-  \sa layoutEnabled()
-*/
-
-/*!
-  \fn QString TActionController::layout() const
-
-  Returns the name of the layout template.
-  \sa setLayout()
- */
-
-/*!
-  \fn bool TActionController::layoutEnabled() const;
-
-  Returns \a true if the layout mechanism is enabled; otherwise
-  returns \a false.
+  \fn void TActionController::setLayoutDisabled(bool disable)
+  Disables the layout if \a disable is true; otherwise enables it. The layout is
+  enabled by default.
   \sa setLayoutEnabled()
 */
 
 /*!
-  \fn QString TActionController::flash(const QString &name) const
-
-  Returns the flash message for \a name.
-  \sa setFlash()
+  \fn QString TActionController::layout() const
+  Returns the name of the layout template set by setLayout(), or a null string
+  if it isn't set.
+  \sa setLayout()
 */
 
 /*!
-  \fn void TActionController::setStatusCode(int code);
+  \fn bool TActionController::layoutEnabled() const
+  Returns true if the layout is enabled; otherwise returns false.
+  \sa setLayoutEnabled()
+*/
 
-  Sets the status code to \a code.
-  \sa statusCode()
+
+/*!
+  \fn void TActionController::setStatusCode(Tf::StatusCode code)
+  Sets the status code of the HTTP response to \a code. The default is
+  Tf::StatusCode::OK.
+  \sa statusCode(), renderErrorResponse()
 */
 
 /*!
-  \fn int TActionController::statusCode() const
-
+  \fn Tf::StatusCode TActionController::statusCode() const
   Returns the status code of the HTTP response to be sent.
   \sa setStatusCode()
 */
 
 /*!
-  \fn bool TActionController::preFilter()
+  \fn virtual bool TActionController::preFilter()
+  This function is called before each action. The default implementation
+  returns true. Reimplement it for processing common to the actions, such as
+  authentication. If it returns false, the action isn't executed, so generate a
+  response in it.
 
-  This function is called before actions on the controller are performed,
-  therefore can be overridden by subclasses (controllers) to filter a HTTP
-  request. If the function returns false, a action on the controller is not
-  executed.
+  \code
+  bool ApplicationController::preFilter()
+  {
+      if (!isUserLoggedIn() && name() != "Account") {
+          redirect(url("Account", "form"));
+          return false;
+      }
+      return true;
+  }
+  \endcode
+  \sa postFilter()
 */
 
 /*!
-  \fn void TActionController::postFilter()
-
-  This function is called after actions on the controller are performed.
-  Can be overridden by subclasses (controllers) in order to post-processing
-  of actions on the controller.
+  \fn virtual void TActionController::postFilter()
+  This function is called after each action, before the transactions are
+  committed and the response is sent. It is called even if preFilter() returned
+  false, but not if an exception was thrown. The default implementation does
+  nothing.
+  \sa preFilter()
 */
 
 /*!
   \fn void TActionController::rollbackTransaction()
+  Rolls back the transactions of all the SQL databases after the action
+  finishes, instead of committing them. The action itself continues.
 
-  This function is called to rollback a transaction on the database.
+  \code
+  if (!order.create() || !stock.update()) {
+      rollbackTransaction();
+      renderErrorResponse(Tf::StatusCode::InternalServerError);
+      return;
+  }
+  \endcode
+  \sa transactionEnabled()
 */
 
 /*!
   \fn bool TActionController::rollbackRequested() const
-
-  Returns \a true if a controller called rollbackTransaction function. Internal use.
+  Returns true if rollbackTransaction() was called. Internal use only.
 */
 
 /*!
   \fn QByteArray TActionController::contentType() const
-
-  Returns the content type for a response message.
+  Returns the content type of the response.
 */
 
 /*!
   \fn void TActionController::setContentType(const QByteArray &type)
-
-  Sets the content type specified by \a type for a response message.
+  Sets the content type of the response to \a type. The default is "text/html".
+  The charset is added to it if it begins with "text".
 */
 
 /*!
- \fn virtual void TActionController::setAccessRules()
+  \fn virtual void TActionController::setAccessRules()
+  Sets the rules of access to the actions of this controller. Reimplement this
+  function by using the functions of TAccessValidator. It is called by
+  validateAccess().
 
- Sets rules of access to this controller.
- @sa validateAccess(), TAccessValidator
+  \code
+  void BlogController::setAccessRules()
+  {
+      setDenyDefault(true);
+      setAllowGroup("admin", {"index", "show", "create", "save", "remove"});
+      setAllowGroup("guest", {"index", "show"});
+  }
+  \endcode
+  \sa validateAccess(), TAccessValidator
+*/
+
+/*!
+  \fn QStringList TActionController::arguments() const
+  Returns the arguments of the active action, which are given by the URL.
+*/
+
+/*!
+  \fn THttpRequest &TActionController::httpRequest()
+  Returns the HTTP request being processed. Equivalent to request().
+*/
+
+/*!
+  \fn const THttpResponse &TActionController::response() const
+  Returns the HTTP response to be sent.
 */

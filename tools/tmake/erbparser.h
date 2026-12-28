@@ -12,10 +12,10 @@ public:
     };
 
     ErbParser(TrimMode mode) :
-        trimMode(mode), pos(0) { }
+        _trimMode(mode), _pos(0) { }
     void parse(const QString &text);
-    QString sourceCode() const { return srcCode; }
-    QString includeCode() const { return incCode; }
+    QString sourceCode() const { return _srcCode; }
+    QString includeCode() const { return _incCode; }
 
 private:
     bool posMatchWith(const QString &str, int offset = 0) const;
@@ -24,11 +24,11 @@ private:
     void skipWhiteSpacesAndNewLineCode();
     QString parseQuote();
 
-    TrimMode trimMode;
-    QString erbData;
-    QString srcCode;
-    QString incCode;
-    int pos;
-    QString startTag;
+    TrimMode _trimMode;
+    QString _erbData;
+    QString _srcCode;
+    QString _incCode;
+    int _pos;
+    QString _startTag;
 };
 

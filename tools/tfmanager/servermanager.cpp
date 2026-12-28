@@ -32,13 +32,13 @@ static uint startCounter = 0;  // start-counter of treefrog servers
 
 ServerManager::ServerManager(int max, int min, int spare, QObject *parent) :
     QObject(parent),
-    maxServers(max),
-    minServers(min),
-    spareServers(spare)
+    _maxServers(max),
+    _minServers(min),
+    _spareServers(spare)
 {
-    spareServers = std::max(spareServers, 0);
-    minServers = std::max(minServers, 1);
-    maxServers = std::max(maxServers, minServers);
+    _spareServers = std::max(_spareServers, 0);
+    _minServers = std::max(_minServers, 1);
+    _maxServers = std::max(_maxServers, _minServers);
 
     TApplicationServerBase::nativeSocketInit();
 }
@@ -63,7 +63,7 @@ bool ServerManager::start(const QHostAddress &address, uint16_t port)
     if (isRunning())
         return true;
 
-    if (managerState == Stopping) {
+    if (_managerState == Stopping) {
         tSystemWarn("Manager stopping  [{}:{}]", __FILE__, __LINE__);
         return false;
     }
@@ -75,12 +75,12 @@ bool ServerManager::start(const QHostAddress &address, uint16_t port)
         std::fprintf(stderr, "Failed to create listening socket\n");
         return false;
     }
-    listeningSocket = sd;
+    _listeningSocket = sd;
 #else
     Q_UNUSED(address);
 #endif
 
-    managerState = Starting;
+    _managerState = Starting;
     tSystemDebug("TreeFrog application servers starting up.  port:{}", port);
     ajustServers();
     return true;
@@ -92,7 +92,7 @@ bool ServerManager::start(const QString &fileDomain)
     if (isRunning())
         return true;
 
-    if (managerState == Stopping) {
+    if (_managerState == Stopping) {
         tSystemWarn("Manager stopping  [{}:{}]", __FILE__, __LINE__);
         return false;
     }
@@ -104,8 +104,8 @@ bool ServerManager::start(const QString &fileDomain)
         return false;
     }
 
-    listeningSocket = sd;
-    managerState = Starting;
+    _listeningSocket = sd;
+    _managerState = Starting;
     tSystemDebug("TreeFrog application servers starting up.  Domain file name:{}", qUtf8Printable(fileDomain));
     ajustServers();
     return true;
@@ -117,12 +117,12 @@ void ServerManager::stop()
     if (!isRunning())
         return;
 
-    managerState = Stopping;
+    _managerState = Stopping;
 
-    if (listeningSocket > 0) {
-        tf_close(listeningSocket);
+    if (_listeningSocket > 0) {
+        tf_close_socket(_listeningSocket);
     }
-    listeningSocket = 0;
+    _listeningSocket = 0;
 
     if (serverCount() > 0) {
         tSystemInfo("TreeFrog application servers shutting down");
@@ -145,13 +145,13 @@ void ServerManager::stop()
     }
 
     startCounter = 0;
-    managerState = NotRunning;
+    _managerState = NotRunning;
 }
 
 
 bool ServerManager::isRunning() const
 {
-    return managerState == Running || managerState == Starting;
+    return _managerState == Running || _managerState == Starting;
 }
 
 
@@ -165,12 +165,12 @@ void ServerManager::ajustServers()
 {
     if (isRunning()) {
         tSystemDebug("serverCount: {}", serverCount());
-        if (serverCount() < maxServers && serverCount() < minServers) {
+        if (serverCount() < _maxServers && serverCount() < _minServers) {
             startServer();
         } else {
-            if (managerState != Running) {
+            if (_managerState != Running) {
                 tSystemInfo("TreeFrog application servers started up.");
-                managerState = Running;
+                _managerState = Running;
             }
         }
     }
@@ -215,14 +215,14 @@ void ServerManager::startServer(int id) const
 
     TWebApplication::MultiProcessingModule mpm = Tf::app()->multiProcessingModule();
     if (mpm == TWebApplication::MultiProcessingModule::Epoll || mpm == TWebApplication::MultiProcessingModule::Thread || mpm == TWebApplication::MultiProcessingModule::Uring) {
-        if (id < maxServers) {
+        if (id < _maxServers) {
             args.prepend(QString::number(id));
             args.prepend("-i");  // give ID for app server
         }
     }
 
-    if (listeningSocket > 0) {
-        args.prepend(QString::number(listeningSocket));
+    if (_listeningSocket > 0) {
+        args.prepend(QString::number(_listeningSocket));
         args.prepend("-s");
     }
 

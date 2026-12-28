@@ -1,5 +1,17 @@
 # ChangeLog
 
+## 2.13.0
+ - Supported WebSocket in MPM uring, and fix bugs in sending, keep-alive and shutdown.
+ - Fix bugs of the Redis, memcached and MongoDB clients, including a crash of pooled connections on macOS and Windows.
+ - Fix bugs of SQL, mail, WebSocket and JavaScript modules.
+ - Supported the Forwarded header (RFC7239). The setting 'EnableForwardedForHeader' is replaced by 'ForwardedHeader'.
+ - Improved the performance of MPM thread and uring.
+ - Speed up the shared memory KVS, and recover from the death of a process holding the lock.
+ - Updated mongo-c-driver to v2.6.1 and lz4 to v1.12.0.
+ - Deprecated MPM epoll, which is still available. Use uring or thread instead.
+ - Removed tf_close(), the framework headers, sendTextToWebSocket() and sendBinaryToWebSocket().
+ - Added AGENTS.md, a guide for AI coding agents, to new applications.
+
 ## 2.12.1
  - Added support for returning the RequestHeaderFieldsTooLarge status code.
  - Fixed a NULL-byte truncation bug.

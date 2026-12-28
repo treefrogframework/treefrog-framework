@@ -1,0 +1,38 @@
+*.gz
+*.xz
+*.pc
+.githooks
+.scratch/
+cmake-build
+_build/
+dist_manifest.txt
+test-results.json
+*.pyc
+target/
+
+# Windows things
+*.sdf
+*.sln
+*.vcxproj*
+.vs
+Debug
+install_manifest.txt
+x64
+
+# "dist" is produced during the release process
+dist
+
+# `secrets-export.sh` is created by the drivers-evergreen-tools `setup_secrets.sh` script.
+# Ignore this file to reduce risk of committing credentials during local development.
+secrets-export.sh
+
+# A file that can be used to store secrets for Earthly
+.secret
+
+# Cargo's registry cache, used when `.evergreen/scripts/install-rust-toolchain.sh` falls back to installing
+# under the repository root during local development.
+.cargo/
+
+# The Rust toolchain tarball and installation, used when `.evergreen/scripts/install-rust-toolchain.sh` falls back
+# to installing under the repository root during local development.
+.rust-toolchain/

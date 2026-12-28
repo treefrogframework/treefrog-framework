@@ -1,0 +1,270 @@
+//
+// Tests of TThreadApplicationServer. A server runs in this process and clients access it by raw sockets.
+//
+#include <TfTest/TfTest>
+#include "tthreadapplicationserver.h"
+#include "../uringserver/client.h"
+#include <TActionController>
+#include <THttpRequest>
+#include <QDir>
+#include <QFile>
+#include <atomic>
+#include <memory>
+#include <thread>
+#include <vector>
+
+static const QString RemoveFile = QDir::tempPath() + "/tf_threadserver_autoremove";
+
+
+class ApplicationController : public TActionController {
+    Q_OBJECT
+public:
+    bool sessionEnabled() const override { return false; }
+};
+T_DEFINE_CONTROLLER(ApplicationController)
+
+
+class TestController : public ApplicationController {
+    Q_OBJECT
+public slots:
+    void echo() { renderText("[" + httpRequest().queryItemValue("s") + "]"); }
+    void data() { sendData(QByteArray(httpRequest().queryItemValue("s").toInt(), 'a'), "application/octet-stream"); }
+    void removed()
+    {
+        QFile file(RemoveFile);
+        if (file.open(QIODevice::WriteOnly)) {
+            file.write(QByteArray(100000, 'r'));
+            file.close();
+        }
+        sendFile(RemoveFile, "application/octet-stream", QString(), true);
+    }
+    void flush()
+    {
+        renderText("flushed");
+        flushResponse();
+    }
+};
+T_DEFINE_CONTROLLER(TestController)
+
+
+static QByteArray fileData(int size)
+{
+    QByteArray data(size, Qt::Uninitialized);
+    for (int i = 0; i < size; i++) {
+        data[i] = (char)(i * 7 + (i >> 13));
+    }
+    return data;
+}
+
+
+class TestThreadServer : public QObject {
+    Q_OBJECT
+private slots:
+    void initTestCase();
+    void cleanupTestCase();
+    void keepAlive();
+    void connectionClose_data();
+    void connectionClose();
+    void flushResponse();
+    void responseBody();
+    void staticFiles();
+    void slowReceiver();
+    void disconnectWhileSending();
+    void autoRemove();
+    void concurrent();
+
+private:
+    const QList<int> _sizes {0, 1, 1407, 1408, 1409, 65535, 65536, 65537, 1048577, 8388608};
+};
+
+
+void TestThreadServer::initTestCase()
+{
+    QDir().mkpath("public");
+    for (int size : _sizes) {
+        QFile file(QString("public/f%1.bin").arg(size));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(fileData(size));
+    }
+}
+
+
+void TestThreadServer::cleanupTestCase()
+{
+    for (int size : _sizes) {
+        QFile::remove(QString("public/f%1.bin").arg(size));
+    }
+    QDir().rmdir("public");
+}
+
+
+void TestThreadServer::keepAlive()
+{
+    Client client;
+    for (int i = 0; i < 100; i++) {
+        const QByteArray str = QByteArray::number(i);
+        auto res = client.get("/test/echo?s=" + str);
+        QCOMPARE(res.status, 200);
+        QCOMPARE(res.body, "[" + str + "]");
+        QVERIFY(res.header.contains("Connection: Keep-Alive\r\n"));
+    }
+}
+
+
+void TestThreadServer::connectionClose_data()
+{
+    QTest::addColumn<QByteArray>("version");
+    QTest::addColumn<QByteArray>("connection");
+    QTest::addColumn<bool>("closed");
+    QTest::newRow("1.1") << QByteArray("1.1") << QByteArray() << false;
+    QTest::newRow("1.1 keep-alive") << QByteArray("1.1") << QByteArray("Connection: keep-alive\r\n") << false;
+    QTest::newRow("1.1 close") << QByteArray("1.1") << QByteArray("Connection: close\r\n") << true;
+    QTest::newRow("1.1 Close") << QByteArray("1.1") << QByteArray("Connection: Close\r\n") << true;
+    QTest::newRow("1.0") << QByteArray("1.0") << QByteArray() << true;
+    QTest::newRow("1.0 keep-alive") << QByteArray("1.0") << QByteArray("Connection: Keep-Alive\r\n") << false;
+}
+
+
+void TestThreadServer::connectionClose()
+{
+    QFETCH(QByteArray, version);
+    QFETCH(QByteArray, connection);
+    QFETCH(bool, closed);
+
+    for (const char *path : {"/test/echo?s=a", "/f1409.bin", "/notfound"}) {
+        Client client;
+        client.send(QByteArray("GET ") + path + " HTTP/" + version + "\r\nHost: x\r\n" + connection + "\r\n");
+        auto res = client.receive();
+        QVERIFY(res.status > 0);
+        QVERIFY2(res.header.contains(closed ? "Connection: close\r\n" : "Connection: Keep-Alive\r\n"), res.header.data());
+        if (closed) {
+            QVERIFY(client.isClosed());
+        } else {
+            QCOMPARE(client.get("/test/echo?s=b").body, "[b]");
+        }
+    }
+}
+
+
+void TestThreadServer::flushResponse()
+{
+    Client client;
+    auto res = client.get("/test/flush");
+    QCOMPARE(res.body, "flushed");
+    QVERIFY(res.header.contains("Connection: close\r\n"));
+    QVERIFY(client.isClosed());
+}
+
+
+void TestThreadServer::responseBody()
+{
+    Client client;
+    for (int size : {1, 1408, 65536, 65537, 20 * 1024 * 1024}) {
+        auto res = client.get("/test/data?s=" + QByteArray::number(size));
+        QCOMPARE(res.status, 200);
+        QVERIFY(res.body == QByteArray(size, 'a'));
+    }
+}
+
+
+void TestThreadServer::staticFiles()
+{
+    Client client;
+    for (int size : _sizes) {
+        auto res = client.get("/f" + QByteArray::number(size) + ".bin");
+        QCOMPARE(res.status, 200);
+        QCOMPARE(res.body.size(), size);
+        QVERIFY(res.body == fileData(size));
+    }
+}
+
+
+// The socket buffer of the server becomes full
+void TestThreadServer::slowReceiver()
+{
+    for (const char *path : {"/f8388608.bin", "/test/data?s=8388608"}) {
+        Client client(4096);
+        client.send(QByteArray("GET ") + path + " HTTP/1.1\r\nHost: x\r\n\r\n");
+        Tf::msleep(500);
+        auto res = client.receive();
+        QCOMPARE(res.status, 200);
+        QVERIFY(res.body == (path[1] == 'f' ? fileData(8388608) : QByteArray(8388608, 'a')));
+        QCOMPARE(client.get("/test/echo?s=a").body, "[a]");
+    }
+}
+
+
+void TestThreadServer::disconnectWhileSending()
+{
+    // The process must not be terminated by SIGPIPE
+    for (int i = 0; i < 40; i++) {  // More than the number of threads
+        Client client(4096);
+        client.send((i % 2) ? "GET /f8388608.bin HTTP/1.1\r\nHost: x\r\n\r\n" : "GET /test/data?s=8388608 HTTP/1.1\r\nHost: x\r\n\r\n");
+        Tf::msleep(5);
+    }
+    Client client;
+    QCOMPARE(client.get("/test/echo?s=a").body, "[a]");
+}
+
+
+void TestThreadServer::autoRemove()
+{
+    Client client;
+    auto res = client.get("/test/removed", "Connection: close\r\n");
+    QCOMPARE(res.status, 200);
+    QCOMPARE(res.body, QByteArray(100000, 'r'));
+    // Removed at the end of the connection
+    QTRY_VERIFY(!QFile::exists(RemoveFile));
+}
+
+
+void TestThreadServer::concurrent()
+{
+    std::atomic<int> errors {0};
+    const QByteArray data = fileData(1048577);
+    {
+        std::vector<std::jthread> threads;
+        for (int i = 0; i < 24; i++) {
+            threads.emplace_back([&, i]() {
+                Client client;
+                for (int j = 0; j < 20; j++) {
+                    const QByteArray str = QByteArray::number(i * 1000 + j);
+                    errors += (client.get("/test/echo?s=" + str).body != "[" + str + "]");
+                    errors += (client.get("/f1048577.bin").body != data);
+                }
+            });
+        }
+    }
+    QCOMPARE(errors.load(), 0);
+}
+
+
+int main(int argc, char *argv[])
+{
+    TWebApplication app(argc, argv);
+    QDir().mkpath("log");
+    Tf::setupSystemLogger(new TStdErrSystemLogger);
+    Tf::setupAccessLogger();
+    Tf::setupAppLoggers();
+    app.setDatabaseEnvironment("test");
+
+    int sd = TApplicationServerBase::nativeListen(QHostAddress::LocalHost, 0);
+    sockaddr_in addr {};
+    socklen_t len = sizeof(addr);
+    if (sd <= 0 || ::getsockname(sd, (sockaddr *)&addr, &len) < 0) {
+        return 1;
+    }
+    serverPort = ntohs(addr.sin_port);
+
+    auto *server = TThreadApplicationServer::instance(sd);
+    if (!server->start(false)) {
+        return 1;
+    }
+
+    TestThreadServer test;
+    int ret = QTest::qExec(&test, argc, argv);
+    server->stop();
+    return ret;
+}
+
+#include "main.moc"

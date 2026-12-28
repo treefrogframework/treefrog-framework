@@ -39,7 +39,7 @@ int defaultTrimMode;
 
 
 ViewConverter::ViewConverter(const QDir &view, const QDir &output, bool projectFile) :
-    viewDir(view), outputDir(output), createProFile(projectFile)
+    _viewDir(view), _outputDir(output), _createProFile(projectFile)
 {
 }
 
@@ -52,18 +52,18 @@ int ViewConverter::convertView(const QString &templateSystem) const
     QStringList classList;
     QStringList viewFiles;
 
-    QDir helpersDir = viewDir;
+    QDir helpersDir = _viewDir;
     helpersDir.cdUp();
     helpersDir.cd("helpers");
-    QDir partialDir = viewDir;
+    QDir partialDir = _viewDir;
     partialDir.cd("partial");
 
-    ErbConverter erbconv(outputDir, helpersDir, partialDir);
-    OtamaConverter otamaconv(outputDir, helpersDir, partialDir);
+    ErbConverter erbconv(_outputDir, helpersDir, partialDir);
+    OtamaConverter otamaconv(_outputDir, helpersDir, partialDir);
 
-    for (const QString &d : viewDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+    for (const QString &d : _viewDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
         // Reads erb-files
-        QDir dir = viewDir;
+        QDir dir = _viewDir;
         dir.cd(d);
 
         // Reads trim_mode file
@@ -111,7 +111,7 @@ int ViewConverter::convertView(const QString &templateSystem) const
         }
     }
 
-    if (createProFile) {
+    if (_createProFile) {
         createProjectFile();
     }
     createSourceList(classList, viewFiles);
@@ -121,7 +121,7 @@ int ViewConverter::convertView(const QString &templateSystem) const
 
 bool ViewConverter::createProjectFile() const
 {
-    return write(outputDir.filePath("_src.pro"), PROJECT_TEMPLATE);
+    return write(_outputDir.filePath("_src.pro"), PROJECT_TEMPLATE);
 }
 
 
@@ -146,7 +146,7 @@ bool ViewConverter::createSourceList(const QStringList &classNameList, const QSt
         string += QLatin1String("views.path = .dummy\n");
         string += QLatin1String("INSTALLS += views\n");
     }
-    return write(outputDir.filePath("source.list"), string);
+    return write(_outputDir.filePath("source.list"), string);
 }
 
 

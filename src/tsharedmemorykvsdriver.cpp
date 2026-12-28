@@ -78,9 +78,10 @@ bool TSharedMemoryKvsDriver::open(const QString &db, const QString &, const QStr
         tSystemDebug("SharedMemory attach.  name:{}  size:{}", _name, (quint64)_allocator->mapSize());
         _size = _allocator->mapSize();
     } else {
-        tSystemError("SharedMemory attach error.  name:{}", _name);
+        // Not created by the server of ID 0 yet, or an error
+        tSystemWarn("SharedMemory not available.  name:{}", _name);
     }
-    return true;
+    return (bool)_allocator;
 }
 
 
@@ -90,7 +91,7 @@ void TSharedMemoryKvsDriver::close()
 }
 
 
-void *TSharedMemoryKvsDriver::malloc(uint size)
+void *TSharedMemoryKvsDriver::malloc(size_t size)
 {
     return _allocator ? _allocator->malloc(size) : nullptr;
 }
@@ -102,7 +103,7 @@ void *TSharedMemoryKvsDriver::calloc(uint num, uint nsize)
 }
 
 
-void *TSharedMemoryKvsDriver::realloc(void *ptr, uint size)
+void *TSharedMemoryKvsDriver::realloc(void *ptr, size_t size)
 {
     return _allocator ? _allocator->realloc(ptr, size) : nullptr;
 }
@@ -116,7 +117,7 @@ void TSharedMemoryKvsDriver::free(void *ptr)
 }
 
 
-uint TSharedMemoryKvsDriver::allocSize(const void *ptr) const
+size_t TSharedMemoryKvsDriver::allocSize(const void *ptr) const
 {
     return _allocator ? _allocator->allocSize(ptr) : 0;
 }
@@ -134,13 +135,14 @@ void *TSharedMemoryKvsDriver::origin() const
 }
 
 
-void TSharedMemoryKvsDriver::initialize(const QString &db, const QString &options)
+// Creates new shared memory and opens it
+bool TSharedMemoryKvsDriver::create(const QString &db, const QString &options)
 {
     auto size = memorySize(options);
 
     if (db.isEmpty()) {
         tSystemError("SharedMemory: Empty name  [{}:{}]", __FILE__, __LINE__);
-        return;
+        return false;
     }
 
     if (size == 0) {
@@ -149,7 +151,11 @@ void TSharedMemoryKvsDriver::initialize(const QString &db, const QString &option
         size = 256 * 1024 * 1024;
     }
 
-    TSharedMemoryAllocator::initialize(db, size);
+    delete _allocator;
+    _name = db;
+    _allocator = TSharedMemoryAllocator::initialize(db, size);
+    _size = _allocator ? _allocator->mapSize() : 0;
+    return (bool)_allocator;
 }
 
 
@@ -161,19 +167,19 @@ void TSharedMemoryKvsDriver::cleanup()
 }
 
 
-bool TSharedMemoryKvsDriver::lockForRead()
+bool TSharedMemoryKvsDriver::lock()
 {
-    return _allocator->lockForRead();
-}
-
-
-bool TSharedMemoryKvsDriver::lockForWrite()
-{
-    return _allocator->lockForWrite();
+    return _allocator ? _allocator->lock() : false;
 }
 
 
 bool TSharedMemoryKvsDriver::unlock()
 {
-    return _allocator->unlock();
+    return _allocator ? _allocator->unlock() : false;
+}
+
+
+bool TSharedMemoryKvsDriver::ownerDied() const
+{
+    return _allocator ? _allocator->ownerDied() : false;
 }

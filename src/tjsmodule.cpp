@@ -24,11 +24,19 @@ inline const char *prop(const QJSValue &val, const QString &name = QString())
 
 /*!
   \class TJSModule
-  \brief The TJSModule class represents a module for evaluating JavaScript code.
-  \see https://doc.qt.io/qt-6/qjsengine.html
+  \brief The TJSModule class represents a context in which JavaScript code is
+  evaluated, usually obtained by TJSLoader::load().
+
+  The functions are thread-safe. When an error occurs in JavaScript, it is output
+  to the system log and the returned value of evaluate() is an error object;
+  check it by QJSValue::isError().
+  \sa TJSLoader, https://doc.qt.io/qt-6/qjsengine.html
 */
 
 
+/*!
+  Constructs an empty context.
+*/
 TJSModule::TJSModule(QObject *parent) :
     QObject(parent), _jsEngine(new QJSEngine()), _loadedFiles(), _funcObj(nullptr),
     _lastFunc()
@@ -38,6 +46,9 @@ TJSModule::TJSModule(QObject *parent) :
 }
 
 
+/*!
+  Destructor.
+*/
 TJSModule::~TJSModule()
 {
     delete _funcObj;
@@ -45,6 +56,10 @@ TJSModule::~TJSModule()
 }
 
 
+/*!
+  Evaluates the code \a program and returns the result. The \a fileName and the
+  \a lineNumber are used for error messages.
+*/
 QJSValue TJSModule::evaluate(const QString &program, const QString &fileName, int lineNumber)
 {
     QMutexLocker locker(&_mutex);
@@ -58,6 +73,9 @@ QJSValue TJSModule::evaluate(const QString &program, const QString &fileName, in
 }
 
 
+/*!
+  Calls the function \a func with the argument \a arg and returns the result.
+*/
 QJSValue TJSModule::call(const QString &func, const QJSValue &arg)
 {
     QJSValueList args = {arg};
@@ -65,6 +83,9 @@ QJSValue TJSModule::call(const QString &func, const QJSValue &arg)
 }
 
 
+/*!
+  Calls the function \a func with the arguments \a args and returns the result.
+*/
 QJSValue TJSModule::call(const QString &func, const QJSValueList &args)
 {
     QMutexLocker locker(&_mutex);
@@ -76,7 +97,7 @@ QJSValue TJSModule::call(const QString &func, const QJSValueList &args)
 
         QString argstr;
         for (int i = 0; i < args.count(); i++) {
-            argstr = QChar('a') + QString::number(i) + ',';
+            argstr += QChar('a') + QString::number(i) + ',';
         }
         argstr.chop(1);
 
@@ -108,6 +129,10 @@ eval_error:
 }
 
 
+/*!
+  Creates an instance by the constructor \a constructorName with the argument
+  \a arg, i.e.\ new constructorName(arg).
+*/
 TJSInstance TJSModule::callAsConstructor(const QString &constructorName, const QJSValue &arg)
 {
     QJSValueList args = {arg};
@@ -115,6 +140,10 @@ TJSInstance TJSModule::callAsConstructor(const QString &constructorName, const Q
 }
 
 
+/*!
+  Creates an instance by the constructor \a constructorName with the arguments
+  \a args.
+*/
 TJSInstance TJSModule::callAsConstructor(const QString &constructorName, const QJSValueList &args)
 {
     QMutexLocker locker(&_mutex);
@@ -130,6 +159,9 @@ TJSInstance TJSModule::callAsConstructor(const QString &constructorName, const Q
 }
 
 
+/*!
+  Evaluates the module \a moduleName in this context.
+*/
 QJSValue TJSModule::import(const QString &moduleName)
 {
     TJSLoader loader(moduleName);
@@ -137,8 +169,17 @@ QJSValue TJSModule::import(const QString &moduleName)
 }
 
 
+/*!
+  Assigns what the module \a moduleName exports to the variable \a defaultMember
+  in this context.
+*/
 QJSValue TJSModule::import(const QString &defaultMember, const QString &moduleName)
 {
     TJSLoader loader(defaultMember, moduleName);
     return loader.importTo(this, false);
 }
+
+/*!
+  \fn QString TJSModule::modulePath() const
+  Returns the file path of the loaded module.
+*/

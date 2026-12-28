@@ -13,14 +13,14 @@ namespace TreeFrog {
 
 
 ProcessInfo::ProcessInfo(int64_t pid) :
-    processId(pid)
+    _processId(pid)
 {
 }
 
 
 bool ProcessInfo::waitForTerminated(int msecs)
 {
-    if (processId <= 0)
+    if (_processId <= 0)
         return false;
 
     bool ext;
@@ -30,7 +30,7 @@ bool ProcessInfo::waitForTerminated(int msecs)
     for (;;) {
         ext = exists();
         if (!ext) {
-            processId = -1;
+            _processId = -1;
             break;
         }
 

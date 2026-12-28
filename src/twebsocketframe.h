@@ -72,6 +72,7 @@ private:
     friend class TAbstractWebSocket;
     friend class TWebSocket;
     friend class TEpollWebSocket;
+    friend class TUringWebSocket;
     friend class TWebSocketController;
 };
 

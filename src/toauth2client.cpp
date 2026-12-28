@@ -8,7 +8,35 @@
   \class TOAuth2Client
   \brief The TOAuth2Client class provides an implementation of the
   Authorization Code Grant flow in OAuth2 authentication methods.
-  \sa https://tools.ietf.org/html/rfc6749
+
+  \code
+  // Redirects the browser to the authorization server
+  void AccountController::oauth()
+  {
+      QString state = createState();  // Random string of the application
+      session().insert("state", state);
+
+      TOAuth2Client client(CLIENT_ID, CLIENT_SECRET);
+      QUrl url = client.startAuthorization(QUrl("https://example.com/oauth/authorize"),
+          {"read"}, state, QUrl("https://myapp.example.com/account/callback"));
+      redirect(url);
+  }
+
+  // Called back from the authorization server
+  void AccountController::callback()
+  {
+      auto params = httpRequest().allParameters();
+      if (params["state"].toString() != session().value("state").toString()) {
+          renderErrorResponse(Tf::Forbidden);
+          return;
+      }
+
+      TOAuth2Client client(CLIENT_ID, CLIENT_SECRET);
+      QString token = client.requestAccessToken(
+          QUrl("https://example.com/oauth/access_token"), params["code"].toString());
+  }
+  \endcode
+  \sa https://tools.ietf.org/html/rfc6749, THttpClient
 */
 
 const QMap<QString, int> oauth2ErrorCode = {
@@ -25,6 +53,10 @@ const QMap<QString, int> oauth2ErrorCode = {
 };
 
 
+/*!
+  Constructs a client with the client ID \a clientId and the client secret
+  \a clientSecret, which were issued by the authorization server.
+*/
 TOAuth2Client::TOAuth2Client(const QString &clientId, const QString &clientSecret) :
     _clientId(clientId),
     _clientSecret(clientSecret)
@@ -32,10 +64,17 @@ TOAuth2Client::TOAuth2Client(const QString &clientId, const QString &clientSecre
 }
 
 /*!
-  Initiates the flow by directing the resource owner's user-agent to the
-  authorization endpoint of \a requestUrl and returns a QURL object to
-  redirect the user-agent.
- */
+  Sends an authorization request to the authorization endpoint \a requestUrl of
+  the server and returns the URL to which the browser should be redirected, i.e.\
+  the value of the Location header of the response. If it fails, returns an
+  empty URL.
+
+  The \a scopes are the requested permissions, the \a state is a random string to
+  prevent CSRF, which must be compared with the parameter "state" in the
+  callback, and the \a redirect is the URL of the callback. The \a parameters are
+  added to the query. The timeout is \a msecs milliseconds.
+  \sa errorCode(), networkError()
+*/
 QUrl TOAuth2Client::startAuthorization(const QUrl &requestUrl, const QStringList &scopes, const QString &state, const QUrl &redirect, const QVariantMap &parameters, int msecs)
 {
     THttpClient client;
@@ -88,9 +127,18 @@ QUrl TOAuth2Client::startAuthorization(const QUrl &requestUrl, const QStringList
 }
 
 /*!
-  Requests an access token from the authorization server's token endpoint of
-  \a requestUrl by including the authorization \a code received.
- */
+  Requests an access token from the token endpoint \a requestUrl of the
+  authorization server by the authorization \a code received in the callback, and
+  returns the token. If it fails, returns an empty string.
+
+  The \a parameters, such as "redirect_uri", are added to the request. The timeout
+  is \a msecs milliseconds.
+
+  \note The response must be in the format application/x-www-form-urlencoded.
+  A response in JSON isn't parsed; for a server which returns JSON only, send the
+  request by THttpClient.
+  \sa errorCode(), networkError()
+*/
 QString TOAuth2Client::requestAccessToken(const QUrl &requestUrl, const QString &code, const QVariantMap &parameters, int msecs)
 {
     QString token;
@@ -137,3 +185,13 @@ QString TOAuth2Client::requestAccessToken(const QUrl &requestUrl, const QString 
     }
     return token;
 }
+
+/*!
+  \fn TOAuth2Client::ErrorCode TOAuth2Client::errorCode()
+  Returns the error code of the response from the authorization server.
+*/
+
+/*!
+  \fn QNetworkReply::NetworkError TOAuth2Client::networkError() const
+  Returns the network error of the last request.
+*/

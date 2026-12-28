@@ -24,7 +24,7 @@ $ cd blog
 
 ```c++
 #include <TfTest/TfTest>
-#include "models/blog.h"    //  包含模型类
+#include "models/objects/blog.h"    //  包含模型类
 
 class TestBlog : public QObject
 {
@@ -79,13 +79,13 @@ TF_TEST_MAIN( TestBlog)// 指定你创建的类名
 ```
 TARGET = testblog
 TEMPLATE = app
-CONFIG += console debug c++14
+CONFIG += console debug c++20
 CONFIG -= app_bundle
-QT += network sql testlib
+QT += network sql qml testlib
 QT -= gui
 DEFINES += TF_DLL
 INCLUDEPATH += ../..
-LIBS += -L../../lib -lmodel
+LIBS += -L../../lib -lmodel -lhelper
 include(../../appbase.pri)
 SOURCES = testblog.cpp      # 指定文件名
 ```

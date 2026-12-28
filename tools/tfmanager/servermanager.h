@@ -24,7 +24,7 @@ public:
     bool start(const QString &fileDomain);  // For UNIX domain
     void stop();
     bool isRunning() const;
-    ManagerState state() const { return managerState; }
+    ManagerState state() const { return _managerState; }
     int serverCount() const;
     int spareServerCount() const;
     static QString tfserverProgramPath();
@@ -41,11 +41,11 @@ protected slots:
     void readStandardError() const;
 
 private:
-    int listeningSocket {0};
-    int maxServers {0};
-    int minServers {0};
-    int spareServers {0};
-    volatile ManagerState managerState {NotRunning};
+    int _listeningSocket {0};
+    int _maxServers {0};
+    int _minServers {0};
+    int _spareServers {0};
+    volatile ManagerState _managerState {NotRunning};
 
     T_DISABLE_COPY(ServerManager)
     T_DISABLE_MOVE(ServerManager)

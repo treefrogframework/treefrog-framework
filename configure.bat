@@ -1,11 +1,12 @@
 @echo off
 @setlocal
 
-set VERSION=2.12.1
+set VERSION=2.13.0
 set TFDIR=C:\TreeFrog\%VERSION%
-set MONBOC_VERSION=2.3.3
-set LZ4_VERSION=1.10.0
+set MONGOC_VERSION=2.6.1
+set LZ4_VERSION=1.12.0
 set GLOG_VERSION=0.7.1
+set XXHASH_VERSION=0.8.4
 set BASEDIR=%~dp0
 set CL=/MP
 
@@ -170,12 +171,12 @@ echo Compiling MongoDB driver library ...
 cd /d %BASEDIR%3rdparty
 rd /s /q  mongo-driver >nul 2>&1
 del /f /q mongo-driver >nul 2>&1
-mklink /j mongo-driver mongo-c-driver-%MONBOC_VERSION% >nul 2>&1
+mklink /j mongo-driver mongo-c-driver-%MONGOC_VERSION% >nul 2>&1
 
 cd %BASEDIR%3rdparty\mongo-driver
 rd /s /q CMakeFiles >nul 2>&1
 del /f /q CMakeCache.txt Makefile >nul 2>&1
-set CMAKECMD=cmake %CMAKEOPT% -S . -DENABLE_STATIC=ON -DENABLE_SSL=OFF -DENABLE_SNAPPY=OFF -DENABLE_ZLIB=OFF -DENABLE_ZSTD=OFF -DENABLE_SRV=OFF -DENABLE_SASL=OFF -DENABLE_ZLIB=OFF -DENABLE_SHM_COUNTERS=OFF -DENABLE_TESTS=OFF
+set CMAKECMD=cmake %CMAKEOPT% -S . -DENABLE_STATIC=ON -DENABLE_SSL=WINDOWS -DENABLE_SNAPPY=OFF -DENABLE_ZLIB=OFF -DENABLE_ZSTD=OFF -DENABLE_SRV=OFF -DENABLE_SASL=OFF -DENABLE_ZLIB=OFF -DENABLE_SHM_COUNTERS=OFF -DENABLE_TESTS=OFF
 echo %CMAKECMD%
 %CMAKECMD% >nul 2>&1
 
@@ -245,6 +246,12 @@ if ERRORLEVEL 1 (
   pause
   exit /b 1
 )
+
+:: Links xxHash (header only)
+cd %BASEDIR%3rdparty
+rd /s /q  xxHash >nul 2>&1
+del /f /q xxHash >nul 2>&1
+mklink /j xxHash xxHash-%XXHASH_VERSION% >nul 2>&1
 
 :: Builds TreeFrog
 cd %BASEDIR%src

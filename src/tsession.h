@@ -13,7 +13,7 @@ public:
     TSession(TSession &&other) = default;
     TSession &operator=(TSession &&other) = default;
 
-    QByteArray id() const { return sessionId; }
+    QByteArray id() const { return _sessionId; }
     void reset();
     iterator insert(const QString &key, const QVariant &value);
     int remove(const QString &key);
@@ -23,7 +23,7 @@ public:
     static QByteArray sessionName();
 
 private:
-    QByteArray sessionId;
+    QByteArray _sessionId;
 
     void clear();  // disabled
     friend class TSessionCookieStore;
@@ -32,7 +32,7 @@ private:
 
 
 inline TSession::TSession(const QByteArray &id) :
-    sessionId(id)
+    _sessionId(id)
 {
 }
 
@@ -44,7 +44,7 @@ inline TSession::TSession(const QByteArray &id) :
 // inline TSession &TSession::operator=(const TSession &other)
 // {
 //     QVariantMap::operator=(*static_cast<const QVariantMap *>(&other));
-//     sessionId = other.sessionId;
+//     _sessionId = other._sessionId;
 //     return *this;
 // }
 

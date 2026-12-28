@@ -38,9 +38,9 @@ protected:
     void startWorkerForClosing();
     virtual QObject *thisObject() override { return this; }
     virtual int64_t writeRawData(const QByteArray &data) override;
-    virtual QList<TWebSocketFrame> &websocketFrames() override { return frames; }
+    virtual QList<TWebSocketFrame> &websocketFrames() override { return _frames; }
     void timerEvent(QTimerEvent *event) override;
-    QList<TWebSocketFrame> frames;
+    QList<TWebSocketFrame> _frames;
 
 signals:
     void sendByWorker(const QByteArray &data);
@@ -49,10 +49,10 @@ signals:
 private:
     void startWorker(TWebSocketWorker *worker);
 
-    int sid {0};
-    QByteArray recvBuffer;
-    TAtomic<int> myWorkerCounter {0};
-    TAtomic<bool> deleting {false};
+    int _sid {0};
+    QByteArray _recvBuffer;
+    TAtomic<int> _myWorkerCounter {0};
+    TAtomic<bool> _deleting {false};
 
     friend class TActionThread;
     T_DISABLE_COPY(TWebSocket)

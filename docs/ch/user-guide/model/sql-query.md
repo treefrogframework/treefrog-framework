@@ -25,6 +25,8 @@ query.bind(":id", 100).bind(":title", tr("Hello")).bind(":body", tr("Hello world
 query. exec();// 执行查询
 ```
 
+**注意:** PostgreSQL和MySQL(MariaDB)不支持命名占位符. 请使用`?`占位符, 它适用于所有数据库.
+
 如何从查询结果中获取数据与Qt的QSqlQuery类相同.
 
 ```c++

@@ -92,10 +92,10 @@ private:
     QByteArray parseContent(QIODevice *dev) const;
     QString writeContent(QIODevice *dev, TActionContext *context) const;
 
-    QByteArray dataBoundary;
-    QList<QPair<QString, QString>> postParameters;
-    QList<TMimeEntity> uploadedFiles;
-    QString bodyFile;
+    QByteArray _dataBoundary;
+    QList<QPair<QString, QString>> _postParameters;
+    QList<TMimeEntity> _uploadedFiles;
+    QString _bodyFile;
 
     friend class THttpRequest;
 };

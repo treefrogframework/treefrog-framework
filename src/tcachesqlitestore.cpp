@@ -11,6 +11,7 @@
 #include "tsqldatabasepool.h"
 #include <QByteArray>
 #include <QDateTime>
+#include <TWebApplication>
 #include <TfCore>
 #include <mutex>
 

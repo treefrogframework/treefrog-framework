@@ -88,9 +88,9 @@ private:
     void setSubActionView(TActionView *actionView);
     virtual const TActionView *actionView() const override { return this; }
 
-    TAbstractController *actionController {nullptr};
-    TActionView *subView {nullptr};
-    QVariantMap variantMap;
+    TAbstractController *_actionController {nullptr};
+    TActionView *_subView {nullptr};
+    QVariantMap _variantMap;
 
     friend class TActionController;
     friend class TActionMailer;
@@ -100,32 +100,32 @@ private:
 
 inline void TActionView::setSubActionView(TActionView *actionView)
 {
-    subView = actionView;
+    _subView = actionView;
 }
 
 inline const TAbstractController *TActionView::controller() const
 {
-    return actionController;
+    return _actionController;
 }
 
 inline void TActionView::setVariantMap(const QVariantMap &vars)
 {
-    variantMap = vars;
+    _variantMap = vars;
 }
 
 inline QVariant TActionView::variant(const QString &name) const
 {
-    return variantMap.value(name);
+    return _variantMap.value(name);
 }
 
 inline bool TActionView::hasVariant(const QString &name) const
 {
-    return variantMap.contains(name);
+    return _variantMap.contains(name);
 }
 
 inline const QVariantMap &TActionView::allVariants() const
 {
-    return variantMap;
+    return _variantMap;
 }
 
 inline QString TActionView::echo(const QString &str)
@@ -295,6 +295,6 @@ inline QString TActionView::eh(const QVariantMap &map)
 
 inline void TActionView::setController(TAbstractController *controller)
 {
-    actionController = controller;
+    _actionController = controller;
 }
 

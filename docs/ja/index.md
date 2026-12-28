@@ -40,12 +40,23 @@ Webアプリの開発において、開発効率と動作速度はトレード�
 
 ## <i class="fa fa-bell" aria-hidden="true"></i> お知らせ
 
-### 2026/8/8  TreeFrog Framework 2.12.1 リリース <span style="color: red;">New!</span>
+### 2026/12/28  TreeFrog Framework 2.13.0 リリース <span style="color: red;">New!</span>
+
+- MPM uring で WebSocket に対応、MPM thread と uring の性能を改善
+- MPM epoll を非推奨に変更（引き続き使用可能）。今後は uring または thread を推奨
+- Forwarded ヘッダに対応。設定 EnableForwardedForHeader は ForwardedHeader に置き換え
+- Redis, memcached, MongoDB クライアントの不具合を修正（macOS と Windows でプールされた接続がクラッシュする問題を含む）
+- SQL, メール, WebSocket, JavaScript モジュールの不具合を修正
+- 共有メモリKVSを高速化
+- mongo-c-driver を v2.6.1 に、lz4 を v1.12.0 に更新
+- tf_close(), sendTextToWebSocket(), sendBinaryToWebSocket() を削除
+
+ [<i class="fas fa-download"></i> ダウンロードはこちらから](/ja/download/)
+
+### 2026/8/8  TreeFrog Framework 2.12.1 リリース
 
 - RequestHeaderFieldsTooLarge ステータスコードを返す処理を追加
 - NULL バイトによる切り詰めの不具合を修正
-
- [<i class="fas fa-download"></i> ダウンロードはこちらから](/ja/download/)
 
 ### 2026/7/18  TreeFrog Framework バージョン2.12.0 リリース
 

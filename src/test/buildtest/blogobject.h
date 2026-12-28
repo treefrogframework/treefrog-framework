@@ -1,5 +1,4 @@
-#ifndef BLOGOBJECT_H
-#define BLOGOBJECT_H
+#pragma once
 
 #include <TSqlObject>
 #include <QSharedData>
@@ -43,5 +42,3 @@ private:    /*** Don't modify below this line ***/
     Q_PROPERTY(int lock_revision READ getlock_revision WRITE setlock_revision)
     T_DEFINE_PROPERTY(int, lock_revision)
 };
-
-#endif // BLOGOBJECT_H

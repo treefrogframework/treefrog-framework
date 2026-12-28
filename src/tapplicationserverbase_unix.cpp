@@ -37,6 +37,11 @@ int TApplicationServerBase::nativeListen(const QHostAddress &address, uint16_t p
     int sd = 0;
     QTcpServer server;
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 3, 0)
+    // The default is 50. If the queue is full, connections are delayed by the retransmission of TCP.
+    server.setListenBacklogSize(SOMAXCONN);
+#endif
+
     if (!server.listen(address, port)) {
         tSystemError("Listen failed  address:{} port:{}", address.toString(), port);
         return sd;

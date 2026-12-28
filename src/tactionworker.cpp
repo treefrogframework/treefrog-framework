@@ -28,21 +28,21 @@ int64_t TActionWorker::writeResponse(THttpResponseHeader &header, QIODevice *bod
     if (keepAliveTimeout() > 0) {
         header.setRawHeader("Connection", "Keep-Alive");
     }
-    accessLogger.setStatusCode(header.statusCode());
+    _accessLogger.setStatusCode(header.statusCode());
 
     // Check auto-remove
     bool autoRemove = false;
     QFile *f = qobject_cast<QFile *>(body);
     if (f) {
         QString filePath = f->fileName();
-        if (TActionContext::autoRemoveFiles.contains(filePath)) {
-            TActionContext::autoRemoveFiles.removeAll(filePath);
+        if (TActionContext::_autoRemoveFiles.contains(filePath)) {
+            TActionContext::_autoRemoveFiles.removeAll(filePath);
             autoRemove = true;  // To remove after sent
         }
     }
 
-    if (!TActionContext::stopped.load()) {
-        _socket->sendData(header.toByteArray(), body, autoRemove, std::move(accessLogger));
+    if (!TActionContext::_stopped.load()) {
+        _socket->sendData(header.toByteArray(), body, autoRemove, std::move(_accessLogger));
     }
     return 0;
 }
@@ -56,7 +56,7 @@ void TActionWorker::flushSocket()
 
 void TActionWorker::closeSocket()
 {
-    if (!TActionContext::stopped.load()) {
+    if (!TActionContext::_stopped.load()) {
         _socket->disconnect();
     }
 }

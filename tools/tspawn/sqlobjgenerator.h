@@ -16,10 +16,10 @@ public:
     int primaryKeyIndex() const;
     int autoValueIndex() const;
     int lockRevisionIndex() const;
-    QString model() const { return modelName; }
+    QString model() const { return _modelName; }
 
 private:
-    QString modelName;
-    TableSchema *tableSch {nullptr};
+    QString _modelName;
+    TableSchema *_tableSch {nullptr};
 };
 

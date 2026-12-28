@@ -6,10 +6,28 @@
 
 /*!
   \class TBackgroundProcess
-  \brief The TBackgroundProcess class is used to start external programs in background.
+  \brief The TBackgroundProcess class is used to start external programs in
+  background, without blocking the action.
+
+  Create an object with \a new. To receive the result, pass an object of a
+  subclass of TBackgroundProcessHandler. Both are deleted automatically when the
+  process finished.
+
+  \code
+  auto *process = new TBackgroundProcess;
+  process->start("convert", {"in.png", "out.jpg"}, QIODevice::ReadOnly, new ConvertHandler);
+  \endcode
+
+  \warning Without a handler, the object isn't deleted automatically even if
+  autoDelete() is true.
+  \sa TBackgroundProcessHandler, https://doc.qt.io/qt-6/qprocess.html
 */
 
 
+/*!
+  Constructor. The object is moved to the thread for background processes, so
+  \a parent should be a null pointer.
+*/
 TBackgroundProcess::TBackgroundProcess(QObject *parent) :
     QProcess(parent)
 {
@@ -17,6 +35,9 @@ TBackgroundProcess::TBackgroundProcess(QObject *parent) :
 }
 
 
+/*!
+  Connects the signals to the \a handler. Internal use only.
+*/
 void TBackgroundProcess::connectToSlots(TBackgroundProcessHandler *handler)
 {
     if (handler) {
@@ -34,6 +55,11 @@ void TBackgroundProcess::connectToSlots(TBackgroundProcessHandler *handler)
 }
 
 
+/*!
+  Starts the \a program with the \a arguments in background and returns
+  immediately. Its events are notified to the \a handler. If the program can't be
+  started, TBackgroundProcessHandler::handleErrorOccurred() is called.
+*/
 void TBackgroundProcess::start(const QString &program, const QStringList &arguments, OpenMode mode, TBackgroundProcessHandler *handler)
 {
     connectToSlots(handler);
@@ -44,6 +70,10 @@ void TBackgroundProcess::start(const QString &program, const QStringList &argume
 }
 
 
+/*!
+  Starts the program \a command without arguments. The \a command is not split
+  into a program and arguments; to pass arguments, use the other overload.
+*/
 void TBackgroundProcess::start(const QString &command, OpenMode mode, TBackgroundProcessHandler *handler)
 {
     connectToSlots(handler);
@@ -54,6 +84,10 @@ void TBackgroundProcess::start(const QString &command, OpenMode mode, TBackgroun
 }
 
 
+/*!
+  Starts the program set by QProcess::setProgram() with the arguments set by
+  QProcess::setArguments().
+*/
 void TBackgroundProcess::start(OpenMode mode, TBackgroundProcessHandler *handler)
 {
     connectToSlots(handler);
@@ -64,18 +98,28 @@ void TBackgroundProcess::start(OpenMode mode, TBackgroundProcessHandler *handler
 }
 
 
+/*!
+  Returns true if this object is deleted automatically when the process finished.
+  Default is true. It is effective only when a handler is given.
+*/
 bool TBackgroundProcess::autoDelete() const
 {
     return _autoDelete;
 }
 
 
+/*!
+  Sets whether this object is deleted automatically when the process finished.
+*/
 void TBackgroundProcess::setAutoDelete(bool autoDelete)
 {
     _autoDelete = autoDelete;
 }
 
 
+/*!
+  Internal use only.
+*/
 void TBackgroundProcess::handleFinished()
 {
     if (_autoDelete) {
@@ -84,6 +128,9 @@ void TBackgroundProcess::handleFinished()
 }
 
 
+/*!
+  Internal use only.
+*/
 void TBackgroundProcess::callStart(const QString &program, const QStringList &arguments, int mode)
 {
     if (program.isEmpty()) {

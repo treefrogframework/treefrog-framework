@@ -173,8 +173,8 @@ From the command line, run the command generator (tspawn) which will generate th
    created   controllers/blogcontroller.cpp
    updated   controllers/controllers.pro
    created   models/sqlobjects/blogobject.h
-   created   models/blog.h
-   created   models/blog.cpp
+   created   models/objects/blog.h
+   created   models/objects/blog.cpp
    updated   models/models.pro
    created   views/blog
  　　:
@@ -545,7 +545,7 @@ Let's take a look at the contents of index.erb. As you can see, the C++ code is 
 
 ```
 <!DOCTYPE HTML>
-<%#include "blog.h" %>
+<%#include "objects/blog.h" %>
 <html>
 <head>
   <meta http-equiv="content-type" content="text/html;charset=UTF-8" />

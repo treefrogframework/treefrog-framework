@@ -41,12 +41,6 @@ inline int tf_poll_send(int socket, int timeout)
 }
 
 
-inline int tf_close(int fd)
-{
-    return ::_close(fd);
-}
-
-
 inline int tf_read(int fd, void *buf, size_t count)
 {
     return ::_read(fd, buf, (uint)count);
@@ -76,6 +70,29 @@ inline int tf_recv(int sockfd, void *buf, size_t len, int flags = 0)
 inline int tf_close_socket(int sockfd)
 {
     return ::closesocket((SOCKET)sockfd);
+}
+
+
+inline int tf_socket_error()
+{
+    return ::WSAGetLastError();
+}
+
+// Returns true if the error means that a non-blocking socket isn't ready
+inline bool tf_would_block(int error)
+{
+    return error == WSAEWOULDBLOCK || error == WSAEINPROGRESS;
+}
+
+// Creates a non-blocking TCP socket
+inline int tf_tcp_socket(int family)
+{
+    SOCKET fd = ::socket(family, SOCK_STREAM, IPPROTO_TCP);
+    if (fd != INVALID_SOCKET) {
+        u_long on = 1;
+        ::ioctlsocket(fd, FIONBIO, &on);
+    }
+    return (int)fd;
 }
 
 

@@ -14,7 +14,7 @@ jobs:
     - name: apt
       run: |
         sudo apt update -qq
-        sudo apt install -y --no-install-recommends pkg-config qmake6 qt6-base-dev qt6-base-dev-tools qt6-tools-dev-tools qt6-declarative-dev libqt6sql6-mysql libqt6sql6-psql libqt6sql6-odbc libqt6sql6-sqlite libqt6core6 libqt6qml6 libqt6xml6 libpq5 libodbc2 libmongoc-dev libbson-dev liburing-dev gcc g++ clang make cmake yarnpkg
+        sudo apt install -y --no-install-recommends pkg-config qmake6 qt6-base-dev qt6-base-dev-tools qt6-tools-dev-tools qt6-declarative-dev libqt6sql6-mysql libqt6sql6-psql libqt6sql6-odbc libqt6sql6-sqlite libqt6core6 libqt6qml6 libqt6xml6 libpq5 libodbc2 libmongoc-dev libbson-dev liburing-dev libssl-dev gcc g++ clang make cmake yarnpkg
     - name: configure for debug
       run: |
         ./configure --prefix=/usr/local --spec=linux-g++ --enable-debug
@@ -42,6 +42,13 @@ jobs:
         sudo apt install -y --no-install-recommends redis-server memcached
         sudo service redis-server start
         sudo service memcached start
+    - name: Install MongoDB
+      run: |
+        sudo curl -fsSL https://pgp.mongodb.com/server-9.asc -o /etc/apt/keyrings/mongodb.asc
+        echo "deb [signed-by=/etc/apt/keyrings/mongodb.asc] https://repo.mongodb.org/apt/ubuntu $(lsb_release -cs)/mongodb-org/9.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb.list
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends mongodb-org-server
+        sudo systemctl start mongod
     - name: testall.sh
       working-directory: src/test
       run: |
@@ -92,6 +99,13 @@ jobs:
         sudo apt install -y --no-install-recommends redis-server memcached
         sudo service redis-server start
         sudo service memcached start
+    - name: Install MongoDB
+      run: |
+        sudo curl -fsSL https://pgp.mongodb.com/server-9.asc -o /etc/apt/keyrings/mongodb.asc
+        echo "deb [signed-by=/etc/apt/keyrings/mongodb.asc] https://repo.mongodb.org/apt/ubuntu $(lsb_release -cs)/mongodb-org/9.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb.list
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends mongodb-org-server
+        sudo systemctl start mongod
     - name: testall.sh
       working-directory: src/test
       run: |
@@ -114,7 +128,7 @@ jobs:
     - name: apt
       run: |
         sudo apt update -qq
-        sudo apt install -y --no-install-recommends pkg-config qmake6 qt6-base-dev qt6-base-dev-tools qt6-tools-dev-tools qt6-declarative-dev libqt6sql6-mysql libqt6sql6-psql libqt6sql6-odbc libqt6sql6-sqlite libqt6core6 libqt6qml6 libqt6xml6 libpq5 libodbc2 libmongoc-dev libbson-dev liblz4-dev liburing-dev gcc g++ clang make cmake yarn
+        sudo apt install -y --no-install-recommends pkg-config qmake6 qt6-base-dev qt6-base-dev-tools qt6-tools-dev-tools qt6-declarative-dev libqt6sql6-mysql libqt6sql6-psql libqt6sql6-odbc libqt6sql6-sqlite libqt6core6 libqt6qml6 libqt6xml6 libpq5 libodbc2 libmongoc-dev libbson-dev liblz4-dev liburing-dev libssl-dev gcc g++ clang make cmake yarn
     - name: configure for debug
       run: |
         ./configure --prefix=/usr/local --spec=linux-g++ --enable-debug
@@ -142,6 +156,13 @@ jobs:
         sudo apt install -y --no-install-recommends redis-server memcached
         sudo service redis-server start
         sudo service memcached start
+    - name: Install MongoDB
+      run: |
+        sudo curl -fsSL https://pgp.mongodb.com/server-9.asc -o /etc/apt/keyrings/mongodb.asc
+        echo "deb [signed-by=/etc/apt/keyrings/mongodb.asc] https://repo.mongodb.org/apt/ubuntu $(lsb_release -cs)/mongodb-org/9.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb.list
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends mongodb-org-server
+        sudo systemctl start mongod
     - name: testall.sh
       working-directory: src/test
       run: |
@@ -198,6 +219,10 @@ jobs:
         brew install redis memcached
         brew services start redis
         brew services start memcached
+        brew tap mongodb/brew
+        brew trust mongodb/brew
+        brew install mongodb-community
+        brew services start mongodb-community
     - name: testall.sh
       working-directory: src/test
       run: |
@@ -244,6 +269,10 @@ jobs:
         brew install redis memcached
         brew services start redis
         brew services start memcached
+        brew tap mongodb/brew
+        brew trust mongodb/brew
+        brew install mongodb-community
+        brew services start mongodb-community
     - name: testall.sh
       working-directory: src/test
       run: |
@@ -290,6 +319,10 @@ jobs:
         brew install redis memcached
         brew services start redis
         brew services start memcached
+        brew tap mongodb/brew
+        brew trust mongodb/brew
+        brew install mongodb-community
+        brew services start mongodb-community
     - name: testall.sh
       working-directory: src/test
       run: |
@@ -323,9 +356,11 @@ jobs:
         call configure.bat --enable-debug
         cd src
         nmake
+        if ERRORLEVEL 1 exit /b 1
         nmake install
         cd ..\tools
         nmake
+        if ERRORLEVEL 1 exit /b 1
         nmake install
     - name: Module test
       shell: cmd
@@ -341,9 +376,11 @@ jobs:
         call configure.bat
         cd src
         nmake
+        if ERRORLEVEL 1 exit /b 1
         nmake install
         cd ..\tools
         nmake
+        if ERRORLEVEL 1 exit /b 1
         nmake install
     - name: Release test
       shell: cmd
@@ -381,9 +418,11 @@ jobs:
         call configure.bat --enable-debug
         cd src
         nmake
+        if ERRORLEVEL 1 exit /b 1
         nmake install
         cd ..\tools
         nmake
+        if ERRORLEVEL 1 exit /b 1
         nmake install
     - name: Module test
       shell: cmd
@@ -398,9 +437,11 @@ jobs:
         call configure.bat
         cd src
         nmake
+        if ERRORLEVEL 1 exit /b 1
         nmake install
         cd ..\tools
         nmake
+        if ERRORLEVEL 1 exit /b 1
         nmake install
     - name: Release test
       shell: cmd
@@ -435,9 +476,11 @@ jobs:
         call configure.bat --enable-debug
         cd src
         nmake
+        if ERRORLEVEL 1 exit /b 1
         nmake install
         cd ..\tools
         nmake
+        if ERRORLEVEL 1 exit /b 1
         nmake install
     - name: Module test
       shell: cmd
@@ -452,9 +495,11 @@ jobs:
         call configure.bat
         cd src
         nmake
+        if ERRORLEVEL 1 exit /b 1
         nmake install
         cd ..\tools
         nmake
+        if ERRORLEVEL 1 exit /b 1
         nmake install
     - name: Release test
       shell: cmd

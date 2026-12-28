@@ -36,41 +36,41 @@ static bool isAsciiString(const QString &str)
 
 void ErbParser::parse(const QString &erb)
 {
-    srcCode.clear();
-    srcCode.reserve(erb.length() * 2);
+    _srcCode.clear();
+    _srcCode.reserve(erb.length() * 2);
 
     // trimming strongly
-    if (trimMode == StrongTrim) {
-        erbData.clear();
+    if (_trimMode == StrongTrim) {
+        _erbData.clear();
         for (auto &line : (const QStringList &)erb.split('\n', Tf::SkipEmptyParts)) {
             QString trm = THtmlParser::trim(line);
             if (!trm.isEmpty()) {
-                erbData += trm;
-                erbData += '\n';
+                _erbData += trm;
+                _erbData += '\n';
             }
         }
-        erbData = THtmlParser::trim(erbData);
+        _erbData = THtmlParser::trim(_erbData);
     } else {
-        erbData = erb;
+        _erbData = erb;
     }
-    pos = 0;
+    _pos = 0;
 
-    while (pos < erbData.length()) {
-        int i = erbData.indexOf("<%", pos);
-        QString text = erbData.mid(pos, i - pos);
+    while (_pos < _erbData.length()) {
+        int i = _erbData.indexOf("<%", _pos);
+        QString text = _erbData.mid(_pos, i - _pos);
         if (!text.isEmpty()) {
             // HTML output
             if (isAsciiString(text)) {
-                srcCode += QLatin1String("  responsebody += QStringLiteral(\"");
+                _srcCode += QLatin1String("  responsebody += QStringLiteral(\"");
             } else {
-                srcCode += QLatin1String("  responsebody += tr(\"");
+                _srcCode += QLatin1String("  responsebody += tr(\"");
             }
-            srcCode += ErbConverter::escapeNewline(text);
-            srcCode += QLatin1String("\");\n");
+            _srcCode += ErbConverter::escapeNewline(text);
+            _srcCode += QLatin1String("\");\n");
         }
 
         if (i >= 0) {
-            pos = i;
+            _pos = i;
             parsePercentTag();
         } else {
             break;
@@ -81,8 +81,8 @@ void ErbParser::parse(const QString &erb)
 
 bool ErbParser::posMatchWith(const QString &str, int offset) const
 {
-    return (pos + offset >= 0 && pos + offset + str.length() - 1 < erbData.length()
-        && erbData.mid(pos + offset, str.length()) == str);
+    return (_pos + offset >= 0 && _pos + offset + str.length() - 1 < _erbData.length()
+        && _erbData.mid(_pos + offset, str.length()) == str);
 }
 
 
@@ -91,87 +91,87 @@ void ErbParser::parsePercentTag()
     if (!posMatchWith("<%")) {
         return;
     }
-    pos += 2;
-    startTag = "<%";
+    _pos += 2;
+    _startTag = "<%";
 
-    srcCode += QLatin1String("  ");  // Appends indent
+    _srcCode += QLatin1String("  ");  // Appends indent
     QString str;
-    QChar c = erbData[pos++];
+    QChar c = _erbData[_pos++];
     if (c == QLatin1Char('#')) {  // <%#
-        startTag += c;
+        _startTag += c;
         if (posMatchWith("include ") || posMatchWith("include\t")) {
-            startTag += QLatin1String("include");
+            _startTag += QLatin1String("include");
             // Outputs include-macro
-            incCode += QLatin1Char('#');
+            _incCode += QLatin1Char('#');
             QPair<QString, QString> p = parseEndPercentTag();
-            incCode += p.first;
-            incCode += QLatin1Char('\n');
+            _incCode += p.first;
+            _incCode += QLatin1Char('\n');
         } else {
             // Outputs comments
-            srcCode += QLatin1String("/*");
+            _srcCode += QLatin1String("/*");
             QPair<QString, QString> p = parseEndPercentTag();
-            srcCode += p.first;
-            srcCode += QLatin1String("*/\n");
+            _srcCode += p.first;
+            _srcCode += QLatin1String("*/\n");
         }
 
     } else if (c == QLatin1Char('=')) {
-        startTag += c;
+        _startTag += c;
         if (posMatchWith("=$")) {  // <%==$
-            startTag += QLatin1String("=$");
-            pos += 2;
+            _startTag += QLatin1String("=$");
+            _pos += 2;
             // Outputs 'echo' the export value
             QPair<QString, QString> p = parseEndPercentTag();
             if (!p.first.isEmpty()) {
                 if (p.second.isEmpty()) {
-                    srcCode += QLatin1String("techoex(");
-                    srcCode += semicolonTrim(p.first);
-                    srcCode += QLatin1String(");\n");
+                    _srcCode += QLatin1String("techoex(");
+                    _srcCode += semicolonTrim(p.first);
+                    _srcCode += QLatin1String(");\n");
                 } else {
-                    srcCode += QLatin1String("techoex2(");
-                    srcCode += semicolonTrim(p.first);
-                    srcCode += QLatin1String(", (");
-                    srcCode += semicolonTrim(p.second);
-                    srcCode += QLatin1String("));\n");
+                    _srcCode += QLatin1String("techoex2(");
+                    _srcCode += semicolonTrim(p.first);
+                    _srcCode += QLatin1String(", (");
+                    _srcCode += semicolonTrim(p.second);
+                    _srcCode += QLatin1String("));\n");
                 }
             }
 
         } else if (posMatchWith("$")) {  // <%=$
-            startTag += "$";
-            ++pos;
+            _startTag += "$";
+            ++_pos;
             // Outputs 'eh' the export value
             QPair<QString, QString> p = parseEndPercentTag();
             if (!p.first.isEmpty()) {
                 if (p.second.isEmpty()) {
-                    srcCode += QLatin1String("tehex(");
-                    srcCode += semicolonTrim(p.first);
-                    srcCode += QLatin1String(");\n");
+                    _srcCode += QLatin1String("tehex(");
+                    _srcCode += semicolonTrim(p.first);
+                    _srcCode += QLatin1String(");\n");
                 } else {
-                    srcCode += QLatin1String("tehex2(");
-                    srcCode += semicolonTrim(p.first);
-                    srcCode += QLatin1String(", (");
-                    srcCode += semicolonTrim(p.second);
-                    srcCode += QLatin1String("));\n");
+                    _srcCode += QLatin1String("tehex2(");
+                    _srcCode += semicolonTrim(p.first);
+                    _srcCode += QLatin1String(", (");
+                    _srcCode += semicolonTrim(p.second);
+                    _srcCode += QLatin1String("));\n");
                 }
             }
 
         } else if (posMatchWith("=")) {  // <%==
-            startTag += QLatin1Char('=');
-            ++pos;
+            _startTag += QLatin1Char('=');
+            ++_pos;
             // Outputs the value
             QPair<QString, QString> p = parseEndPercentTag();
             if (!p.first.isEmpty()) {
                 if (p.second.isEmpty()) {
-                    srcCode += QLatin1String("echo(");
-                    srcCode += semicolonTrim(p.first);
-                    srcCode += QLatin1String(");\n");
+                    _srcCode += QLatin1String("echo(");
+                    _srcCode += semicolonTrim(p.first);
+                    _srcCode += QLatin1String(");\n");
                 } else {
-                    srcCode += QLatin1String("{ QString ___s(fromValue(");
-                    srcCode += semicolonTrim(p.first);
-                    srcCode += QLatin1String(")); if (___s.isEmpty()) { echo(");
-                    srcCode += semicolonTrim(p.second);
-                    srcCode += QLatin1String("); } else { echo(");
-                    srcCode += semicolonTrim(p.first);
-                    srcCode += QLatin1String("); }}\n");
+                    _srcCode += QLatin1String("{ QString ___s(fromValue(");
+                    _srcCode += semicolonTrim(p.first);
+                    _srcCode += QLatin1String(")); if (___s.isEmpty()) { echo(");
+                    _srcCode += semicolonTrim(p.second);
+                    _srcCode += QLatin1String("); } else { echo(");
+                    _srcCode += semicolonTrim(p.first);
+                    _srcCode += QLatin1String("); }}\n");
                 }
             }
 
@@ -180,31 +180,31 @@ void ErbParser::parsePercentTag()
             QPair<QString, QString> p = parseEndPercentTag();
             if (!p.first.isEmpty()) {
                 if (p.second.isEmpty()) {
-                    srcCode += QLatin1String("eh(");
-                    srcCode += semicolonTrim(p.first);
-                    srcCode += QLatin1String(");\n");
+                    _srcCode += QLatin1String("eh(");
+                    _srcCode += semicolonTrim(p.first);
+                    _srcCode += QLatin1String(");\n");
                 } else {
-                    srcCode += QLatin1String("{ QString ___s(fromValue(");
-                    srcCode += semicolonTrim(p.first);
-                    srcCode += QLatin1String(")); if (___s.isEmpty()) { eh(");
-                    srcCode += semicolonTrim(p.second);
-                    srcCode += QLatin1String("); } else { eh(");
-                    srcCode += semicolonTrim(p.first);
-                    srcCode += QLatin1String("); }}\n");
+                    _srcCode += QLatin1String("{ QString ___s(fromValue(");
+                    _srcCode += semicolonTrim(p.first);
+                    _srcCode += QLatin1String(")); if (___s.isEmpty()) { eh(");
+                    _srcCode += semicolonTrim(p.second);
+                    _srcCode += QLatin1String("); } else { eh(");
+                    _srcCode += semicolonTrim(p.first);
+                    _srcCode += QLatin1String("); }}\n");
                 }
             }
         }
 
     } else {  // <%
-        --pos;
+        --_pos;
         QPair<QString, QString> p = parseEndPercentTag();
         str = p.first.trimmed();
         if (!str.endsWith(';') && !str.endsWith('{')) {
             str += QLatin1Char(';');
         }
         // Raw codes
-        srcCode += str;
-        srcCode += QLatin1Char('\n');
+        _srcCode += str;
+        _srcCode += QLatin1Char('\n');
     }
 }
 
@@ -215,10 +215,10 @@ QPair<QString, QString> ErbParser::parseEndPercentTag()
     QString defaultVal;
     bool defaultFlag = false;
 
-    while (pos < erbData.length()) {
+    while (_pos < _erbData.length()) {
         if (posMatchWith("%>")) {
-            pos += 2;
-            QChar c = erbData[pos - 3];
+            _pos += 2;
+            QChar c = _erbData[_pos - 3];
             if (c == QLatin1Char('-') || c == QLatin1Char('+')) {  // -%> or +%>
                 if (defaultFlag) {
                     defaultVal.chop(1);
@@ -229,25 +229,25 @@ QPair<QString, QString> ErbParser::parseEndPercentTag()
                 if (c == QLatin1Char('-'))
                     skipWhiteSpacesAndNewLineCode();
 
-            } else if (trimMode == NormalTrim || trimMode == StrongTrim) {  // NormalTrim:1
-                if (startTag == QLatin1String("<%") || startTag.startsWith("<%#")) {
+            } else if (_trimMode == NormalTrim || _trimMode == StrongTrim) {  // NormalTrim:1
+                if (_startTag == QLatin1String("<%") || _startTag.startsWith("<%#")) {
                     skipWhiteSpacesAndNewLineCode();
                 }
 
-            } else if (trimMode == TrimOff) {  // TrimOff:0
+            } else if (_trimMode == TrimOff) {  // TrimOff:0
                 // do not skip whitespaces
             } else {
-                qCritical("Invalid arguments: trim mode: %d", trimMode);
+                qCritical("Invalid arguments: trim mode: %d", _trimMode);
             }
             break;
         }
 
         if (posMatchWith("%|%")) {
             defaultFlag = true;
-            pos += 3;
+            _pos += 3;
         }
 
-        QChar c = erbData[pos];
+        QChar c = _erbData[_pos];
         if (c == QLatin1Char('\'') || c == QLatin1Char('"')) {
             if (defaultFlag) {
                 defaultVal += parseQuote();
@@ -260,7 +260,7 @@ QPair<QString, QString> ErbParser::parseEndPercentTag()
             } else {
                 string += c;
             }
-            ++pos;
+            ++_pos;
         }
     }
     return qMakePair(string, defaultVal.trimmed());
@@ -270,15 +270,15 @@ QPair<QString, QString> ErbParser::parseEndPercentTag()
 void ErbParser::skipWhiteSpacesAndNewLineCode()
 {
     // Skip white-spaces and new line code
-    int p = pos;
-    while (pos < erbData.length()) {
-        QChar c = erbData[pos++];
+    int p = _pos;
+    while (_pos < _erbData.length()) {
+        QChar c = _erbData[_pos++];
         if (c == QLatin1Char('\n')) {
             break;
         }
 
         if (!c.isSpace() || c.unicode() >= 128) {
-            pos = p;  // no skip
+            _pos = p;  // no skip
             break;
         }
     }
@@ -287,16 +287,16 @@ void ErbParser::skipWhiteSpacesAndNewLineCode()
 
 QString ErbParser::parseQuote()
 {
-    QChar m = erbData[pos];  // first quote
+    QChar m = _erbData[_pos];  // first quote
     if (m != QLatin1Char('\'') && m != QLatin1Char('"')) {
         return QString();
     }
-    ++pos;
+    ++_pos;
 
     QString quote = m;
-    while (pos < erbData.length()) {
-        quote += erbData[pos++];
-        if (erbData[pos - 1] == m && erbData[pos - 2] != QLatin1Char('\\')) {
+    while (_pos < _erbData.length()) {
+        quote += _erbData[_pos++];
+        if (_erbData[_pos - 1] == m && _erbData[_pos - 2] != QLatin1Char('\\')) {
             break;
         }
     }

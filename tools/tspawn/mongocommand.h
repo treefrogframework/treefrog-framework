@@ -15,9 +15,9 @@ public:
     QStringList getCollectionNames() const;
 
 private:
-    TMongoDriver *driver {nullptr};
-    QString settingsPath;
-    QString databaseName;
+    TMongoDriver *_driver {nullptr};
+    QString _settingsPath;
+    QString _databaseName;
 
     T_DISABLE_COPY(MongoCommand)
     T_DISABLE_MOVE(MongoCommand)

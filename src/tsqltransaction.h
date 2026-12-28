@@ -2,10 +2,6 @@
 #include <QSqlDatabase>
 #include <TGlobal>
 
-/*!
-  \class Transaction
-  \brief The Transaction class provides a transaction of database.
-*/
 
 class T_CORE_EXPORT TSqlTransaction {
 public:

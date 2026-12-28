@@ -12,15 +12,28 @@
 
 /*!
   \class TTemporaryFile
-  \brief The TTemporaryFile class is a temporary file device on an action
-  context of web application. After an action of a controller returns,
-  temporary files created in the action will be deleted. Because this
-  class inherits QTemporaryFile, you can use same functions as that.
-  \sa http://doc.qt.io/qt-5/qtemporaryfile.html
+  \brief The TTemporaryFile class is a temporary file created in the directory
+  of the setting \a UploadTemporaryDirectory in the application.ini.
+
+  The file is deleted when the object is destroyed. To use a file until the end
+  of an action, create it by TActionContext::createTemporaryFile(). This class
+  inherits QTemporaryFile.
+
+  \code
+  // In an action of a controller
+  TTemporaryFile &file = context()->createTemporaryFile();
+  if (file.open()) {
+      file.write(data);
+      file.close();
+      sendFile(file.absoluteFilePath(), "text/csv", "report.csv");
+  }
+  \endcode
+  \sa https://doc.qt.io/qt-6/qtemporaryfile.html
 */
 
 /*!
-  Constructor.
+  Constructor. The file isn't created until open() is called. If the directory of
+  the setting doesn't exist, the temporary directory of the system is used.
 */
 TTemporaryFile::TTemporaryFile()
 {
@@ -57,9 +70,8 @@ QString TTemporaryFile::absoluteFilePath() const
 }
 
 /*!
-  Creates a unique file name for the temporary file, and opens it in
-  QIODevice::ReadWrite mode. The file is guaranteed to have been created
-  by this function (i.e., it has never existed before).
+  Creates a file with a unique name and opens it in QIODevice::ReadWrite mode.
+  Returns true if successful; otherwise returns false.
 */
 bool TTemporaryFile::open()
 {
@@ -67,6 +79,9 @@ bool TTemporaryFile::open()
 }
 
 
+/*!
+  This is an overloaded function.
+*/
 bool TTemporaryFile::open(OpenMode flags)
 {
     return QTemporaryFile::open(flags);

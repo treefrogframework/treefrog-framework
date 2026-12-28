@@ -6,6 +6,9 @@
 #ifdef Q_OS_LINUX
 #include <pthread.h>
 #endif
+#ifdef Q_OS_DARWIN
+#include <atomic>
+#endif
 
 
 class T_CORE_EXPORT TSharedMemory
@@ -25,21 +28,25 @@ public:
     const void *data() const;
     QString name() const;
     size_t size() const;
+    size_t dataSize() const;
 
-    bool lockForRead();
-    bool lockForWrite();
+    bool lock();
     bool unlock();
+    bool ownerDied() const { return _ownerDied; }
 
 private:
-    struct header_t {
+    // Aligned so that the data area following this header is aligned
+    struct alignas(16) header_t {
 #ifdef Q_OS_LINUX
-        pthread_rwlock_t rwlock;
+        pthread_mutex_t mutex;
 #endif
-        uint lockcounter {0};
+#ifdef Q_OS_DARWIN
+        std::atomic<uint64_t> owner {0};  // thread holding the lock, 0 if unlocked
+#endif
     };
 
-    bool initRwlock(header_t *header) const;
-    void releaseRwlock(header_t *header) const;
+    bool initLock(header_t *header) const;
+    void releaseLock(header_t *header) const;
 
 
 #ifndef Q_OS_WIN
@@ -47,7 +54,10 @@ private:
     size_t _size {0};
     void *_ptr {nullptr};
     int _fd {0};
+#else
+    bool _locked {false};
 #endif
+    bool _ownerDied {false};
 
     T_DISABLE_COPY(TSharedMemory)
     T_DISABLE_MOVE(TSharedMemory)

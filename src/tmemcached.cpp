@@ -12,26 +12,38 @@
 
 /*!
   \class TMemcached
-  \brief The TMemcached class provides a means of operating a Memcached
-  system.
+  \brief The TMemcached class provides a means of operating a memcached system.
 
-  Edit conf/memcached.ini and conf/application.ini to use this class.
-
-  memcached.ini:
-  \code
-    HostName=xxx.xxx.xxx.xxx
-    UserName=
-    Password=
-  \endcode
+  To use this class, set the option MemcachedSettingsFile in config/application.ini
+  and edit config/memcached.ini.
 
   application.ini:
   \code
     MemcachedSettingsFile=memcached.ini
   \endcode
+
+  memcached.ini:
+  \code
+    HostName=localhost
+    Port=11211
+  \endcode
+
+  \code
+  TMemcached memcached;
+  memcached.set("key", "value", 60);     // expires after 60 seconds
+  QByteArray value = memcached.get("key");
+  \endcode
+
+  A key must be 250 bytes or less without whitespaces, control characters and
+  non-ASCII characters. The argument \a seconds of the functions is the expiration
+  time; 0 means no expiration, and a value greater than 30 days (2592000) is regarded
+  by memcached as a Unix time.
   <a href="https://github.com/memcached/memcached/wiki">See also memcached documentation.</a>
 */
 
 namespace {
+
+constexpr int MAX_KEY_LENGTH = 250;
 
 inline bool containsWhiteSpace(const QByteArray &string)
 {
@@ -46,19 +58,26 @@ inline bool containsWhiteSpace(const QByteArray &string)
 }
 
 /*!
-  Constructs a TMemcached object.
+  Constructs a TMemcached object, using the connection of the current context.
 */
 TMemcached::TMemcached() :
     _database(Tf::currentDatabaseContext()->getKvsDatabase(Tf::KvsEngine::Memcached))
 {
 }
 
+/*!
+  Constructs a TMemcached object for the \a engine. Internal use only.
+*/
 TMemcached::TMemcached(Tf::KvsEngine engine) :
     _database(Tf::currentDatabaseContext()->getKvsDatabase(engine))
 {
 }
 
 
+/*!
+  Returns the value of the \a key. If the \a key doesn't exist, an empty array is
+  returned. If \a flags is not null, the flags stored with the value are set to it.
+*/
 QByteArray TMemcached::get(const QByteArray &key, uint *flags)
 {
     QByteArray res = requestLine("get", key, QByteArray(), false);
@@ -83,6 +102,10 @@ QByteArray TMemcached::get(const QByteArray &key, uint *flags)
 }
 
 
+/*!
+  Returns the value of the \a key as a number. If the \a key doesn't exist or the
+  value isn't a number, 0 is returned and \a ok is set to false if it is not null.
+*/
 int64_t TMemcached::getNumber(const QByteArray &key, bool *ok, uint *flags)
 {
     QByteArray res = get(key, flags);
@@ -99,6 +122,11 @@ int64_t TMemcached::getNumber(const QByteArray &key, bool *ok, uint *flags)
 }
 
 
+/*!
+  Stores the \a value of the \a key, which expires after \a seconds, with the
+  \a flags, an arbitrary number. If the \a key exists, it is overwritten. Returns
+  true if successful; otherwise returns false.
+*/
 bool TMemcached::set(const QByteArray &key, const QByteArray &value, int seconds, uint flags)
 {
     QByteArray res = request("set", key, value, flags, seconds, false);
@@ -106,12 +134,21 @@ bool TMemcached::set(const QByteArray &key, const QByteArray &value, int seconds
 }
 
 
+/*!
+  This is an overloaded function. The \a value is stored as a decimal string, for
+  which incr() and decr() can be used.
+*/
 bool TMemcached::set(const QByteArray &key, int64_t value, int seconds, uint flags)
 {
     return set(key, QByteArray::number((qlonglong)value), seconds, flags);
 }
 
 
+/*!
+  Stores the \a value only if the \a key doesn't exist. Returns true if it was
+  stored; otherwise returns false.
+  \sa set()
+*/
 bool TMemcached::add(const QByteArray &key, const QByteArray &value, int seconds, uint flags)
 {
     QByteArray res = request("add", key, value, flags, seconds, false);
@@ -119,6 +156,9 @@ bool TMemcached::add(const QByteArray &key, const QByteArray &value, int seconds
 }
 
 
+/*!
+  This is an overloaded function.
+*/
 bool TMemcached::add(const QByteArray &key, int64_t value, int seconds, uint flags)
 {
     return add(key, QByteArray::number((qlonglong)value), seconds, flags);
@@ -126,6 +166,11 @@ bool TMemcached::add(const QByteArray &key, int64_t value, int seconds, uint fla
 }
 
 
+/*!
+  Stores the \a value only if the \a key exists. Returns true if it was stored;
+  otherwise returns false.
+  \sa set()
+*/
 bool TMemcached::replace(const QByteArray &key, const QByteArray &value, int seconds, uint flags)
 {
     QByteArray res = request("replace", key, value, flags, seconds, false);
@@ -133,12 +178,20 @@ bool TMemcached::replace(const QByteArray &key, const QByteArray &value, int sec
 }
 
 
+/*!
+  This is an overloaded function.
+*/
 bool TMemcached::replace(const QByteArray &key, int64_t value, int seconds, uint flags)
 {
     return replace(key, QByteArray::number((qlonglong)value), seconds, flags);
 }
 
 
+/*!
+  Appends the \a value to the existing one of the \a key. Returns false if the
+  \a key doesn't exist. The arguments \a seconds and \a flags are ignored by
+  memcached.
+*/
 bool TMemcached::append(const QByteArray &key, const QByteArray &value, int seconds, uint flags)
 {
     QByteArray res = request("append", key, value, flags, seconds, false);
@@ -146,6 +199,11 @@ bool TMemcached::append(const QByteArray &key, const QByteArray &value, int seco
 }
 
 
+/*!
+  Prepends the \a value to the existing one of the \a key. Returns false if the
+  \a key doesn't exist. The arguments \a seconds and \a flags are ignored by
+  memcached.
+*/
 bool TMemcached::prepend(const QByteArray &key, const QByteArray &value, int seconds, uint flags)
 {
     QByteArray res = request("prepend", key, value, flags, seconds, false);
@@ -153,6 +211,9 @@ bool TMemcached::prepend(const QByteArray &key, const QByteArray &value, int sec
 }
 
 
+/*!
+  Removes the \a key. Returns true if it was removed, or false if it doesn't exist.
+*/
 bool TMemcached::remove(const QByteArray &key)
 {
     QByteArray res = requestLine("delete", key, QByteArray(), false);
@@ -160,6 +221,11 @@ bool TMemcached::remove(const QByteArray &key)
 }
 
 
+/*!
+  Increments the number of the \a key by the \a value and returns the new one. If the
+  \a key doesn't exist or the stored value isn't a number, 0 is returned and \a ok is
+  set to false if it is not null.
+*/
 uint64_t TMemcached::incr(const QByteArray &key, uint64_t value, bool *ok)
 {
     QByteArray res = requestLine("incr", key, QByteArray::number((qulonglong)value), false);
@@ -169,10 +235,15 @@ uint64_t TMemcached::incr(const QByteArray &key, uint64_t value, bool *ok)
         }
         return 0;
     }
-    return res.toLongLong(ok);
+    return res.toULongLong(ok);
 }
 
 
+/*!
+  Decrements the number of the \a key by the \a value and returns the new one, which
+  doesn't become less than 0. If the \a key doesn't exist or the stored value isn't a
+  number, 0 is returned and \a ok is set to false if it is not null.
+*/
 uint64_t TMemcached::decr(const QByteArray &key, uint64_t value, bool *ok)
 {
     QByteArray res = requestLine("decr", key, QByteArray::number((qulonglong)value), false);
@@ -182,10 +253,14 @@ uint64_t TMemcached::decr(const QByteArray &key, uint64_t value, bool *ok)
         }
         return 0;
     }
-    return res.toLongLong(ok);
+    return res.toULongLong(ok);
 }
 
 
+/*!
+  Invalidates all items of the server. Returns true if successful; otherwise
+  returns false.
+*/
 bool TMemcached::flushAll()
 {
     QByteArray res = requestLine("flush_all", QByteArray(), QByteArray(), false);
@@ -193,6 +268,9 @@ bool TMemcached::flushAll()
 }
 
 
+/*!
+  Returns the version of the server.
+*/
 QByteArray TMemcached::version()
 {
     QByteArray res = requestLine("version", QByteArray(), QByteArray(), false);
@@ -201,12 +279,15 @@ QByteArray TMemcached::version()
 }
 
 
+/*!
+  Sends a storage command and returns the response. Internal use only.
+*/
 QByteArray TMemcached::request(const QByteArray &command, const QByteArray &key, const QByteArray &value, uint flags, int exptime, bool noreply)
 {
     QByteArray message;
     message.reserve(key.length() + value.length() + 32);
 
-    if (key.isEmpty() || containsWhiteSpace(key)) {
+    if (key.isEmpty() || key.length() > MAX_KEY_LENGTH || containsWhiteSpace(key)) {
         Tf::error("Value error, key: {}", key.data());
         return QByteArray();
     }
@@ -221,10 +302,8 @@ QByteArray TMemcached::request(const QByteArray &command, const QByteArray &key,
     message += key;
     message += " ";
     message += QByteArray::number(flags);
-    if (exptime >= 0) {
-        message += " ";
-        message += QByteArray::number(exptime);
-    }
+    message += " ";
+    message += QByteArray::number(exptime);  // Expires immediately if negative
     message += " ";
     message += QByteArray::number(value.length());
     if (noreply) {
@@ -241,12 +320,15 @@ QByteArray TMemcached::request(const QByteArray &command, const QByteArray &key,
 }
 
 // Requests command in single line. For incr or decr.
+/*!
+  Sends a command of one line and returns the response. Internal use only.
+*/
 QByteArray TMemcached::requestLine(const QByteArray &command, const QByteArray &key, const QByteArray &value, bool noreply)
 {
     QByteArray message;
     message.reserve(key.length() + value.length() + 24);
 
-    if (containsWhiteSpace(key) || containsWhiteSpace(value)) {
+    if (key.length() > MAX_KEY_LENGTH || containsWhiteSpace(key) || containsWhiteSpace(value)) {
         Tf::error("Key or value error, key:{} value:{}", key.data(), value.data());
         return QByteArray();
     }

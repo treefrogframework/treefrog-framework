@@ -9,6 +9,7 @@
 
 class QIODevice;
 class QHostAddress;
+class THttpRequestHeader;
 class THttpResponseHeader;
 class THttpSocket;
 class THttpRequest;
@@ -24,7 +25,7 @@ public:
     virtual ~TActionContext();
 
     TTemporaryFile &createTemporaryFile();
-    void stop() { stopped = true; }
+    void stop() { _stopped = true; }
     QHostAddress clientAddress() const;
     QHostAddress originatingClientAddress() const;
     const TActionController *currentController() const override { return _currController; }
@@ -33,13 +34,14 @@ public:
     THttpRequest &httpRequest() override { return *_httpRequest; }
     void flushResponse(TActionController *controller, bool immediate);
     static int keepAliveTimeout();
+    static bool isKeepAliveRequested(const THttpRequestHeader &header);
     static TActionContext *currentActionContext();
     static void setCurrentActionContext(TActionContext *context);
 
 protected:
     void execute(THttpRequest &request);
     void release();
-    qintptr socketDescriptor() const { return socketDesc; }
+    qintptr socketDescriptor() const { return _socketDesc; }
     int64_t writeResponse(Tf::StatusCode statusCode, THttpResponseHeader &header);
     int64_t writeResponse(Tf::StatusCode statusCode, THttpResponseHeader &header, const QByteArray &contentType, QIODevice *body, int64_t length);
     int64_t writeResponse(THttpResponseHeader &header, QIODevice *body, int64_t length);
@@ -49,10 +51,11 @@ protected:
     virtual void closeSocket() { }
     virtual void emitError(int socketError);
 
-    TAtomic<bool> stopped {false};
-    QStringList autoRemoveFiles;
-    qintptr socketDesc {0};
-    TAccessLogger accessLogger;
+    TAtomic<bool> _stopped {false};
+    bool _immediateResponse {false};  // Sends the response immediately and closes the socket
+    QStringList _autoRemoveFiles;
+    qintptr _socketDesc {0};
+    TAccessLogger _accessLogger;
 
 private:
     TActionController *_currController {nullptr};

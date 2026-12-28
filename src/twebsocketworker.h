@@ -36,4 +36,6 @@ private:
     TSession _httpSession;
     QByteArray _requestPath;
     QList<QPair<int, QByteArray>> _payloads;
+
+    friend class TUringWebSocket;
 };

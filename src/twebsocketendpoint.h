@@ -32,11 +32,11 @@ public:
     void publish(const QString &topic, const QByteArray &binary);
     void startKeepAlive(int interval);
     //void sendHttp(int sid, const QByteArray &data);
-    const TWebSocketSession &session() const { return sessionStore; }
-    TWebSocketSession &session() { return sessionStore; }
+    const TWebSocketSession &session() const { return _sessionStore; }
+    TWebSocketSession &session() { return _sessionStore; }
     //int socketId() const { return sid; }
-    QHostAddress peerAddress() const { return peerAddr; }
-    uint16_t peerPort() const { return peerPortNumber; }
+    QHostAddress peerAddress() const { return _peerAddr; }
+    uint16_t peerPort() const { return _peerPortNumber; }
     void reset();
 
     static bool isUserLoggedIn(const TSession &session);
@@ -77,11 +77,11 @@ private:
 
     bool rollbackRequested() const;
 
-    TWebSocketSession sessionStore;
-    QList<QPair<int, QVariant>> taskList;
-    bool rollback {false};
-    QHostAddress peerAddr;
-    uint16_t peerPortNumber {0};
+    TWebSocketSession _sessionStore;
+    QList<QPair<int, QVariant>> _taskList;
+    bool _rollback {false};
+    QHostAddress _peerAddr;
+    uint16_t _peerPortNumber {0};
 
     friend class TWebSocketWorker;
     T_DISABLE_COPY(TWebSocketEndpoint)
@@ -96,12 +96,12 @@ inline QString TWebSocketEndpoint::className() const
 
 inline void TWebSocketEndpoint::rollbackTransaction()
 {
-    rollback = true;
+    _rollback = true;
 }
 
 inline bool TWebSocketEndpoint::rollbackRequested() const
 {
-    return rollback;
+    return _rollback;
 }
 
 inline bool TWebSocketEndpoint::transactionEnabled() const

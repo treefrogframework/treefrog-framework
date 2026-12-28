@@ -34,9 +34,10 @@ HttpOutputEncoding=UTF-8
 # If this value is empty, the system's locale is used.
 Locale=
 
-# Specify the multiprocessing module, such as thread or epoll.
+# Specify the multiprocessing module, such as thread or uring.
 #  thread: multithreading assigned to each socket, available for all platforms
-#  epoll: scalable I/O event notification (epoll) in single thread, Linux only
+#  uring: asynchronous I/O (io_uring) with coroutines and a thread pool, Linux only
+#  epoll: [deprecated] I/O event notification in single thread, Linux only
 MultiProcessingModule=thread
 
 # Specify the absolute or relative path of the temporary directory
@@ -109,12 +110,14 @@ EnableCsrfProtectionModule=false
 #  - Value of X-METHOD-OVERRIDE header
 EnableHttpMethodOverride=false
 
-# Enables the value of X-Forwarded-For header as originating IP address of
-# the client, if true.
-EnableForwardedForHeader=false
+# Forwarded HTTP extension. Specify the header that the proxy servers send, to
+# get the originating IP address of the client; "Forwarded" (RFC 7239) or
+# "X-Forwarded-For". If empty, neither is used.
+ForwardedHeader=Forwarded
 
-# Specify IP addresses of the proxy servers to work the feature of
-# X-Forwarded-For header.
+# Specify IP addresses of the proxy servers, delimited by commas. The header
+# above is used only for requests sent from these addresses; if empty, it is
+# never used.
 TrustedProxyServers=
 
 # Sets the timeout in seconds during which a keep-alive HTTP connection
@@ -193,7 +196,20 @@ MPM.thread.MaxAppServers=1
 MPM.thread.MaxThreadsPerAppServer=128
 
 ##
-## MPM epoll section
+## MPM uring section
+##
+
+# Number of application server processes to be started. If 0 is
+# specified, it is the number of the CPU cores.
+MPM.uring.MaxAppServers=0
+
+# Maximum number of action threads allowed to start simultaneously
+# per server process. Set max_connections parameter of the DBMS
+# to (MaxAppServers * MaxThreadsPerAppServer) or more.
+MPM.uring.MaxThreadsPerAppServer=16
+
+##
+## MPM epoll section  [deprecated]
 ##
 
 # Number of application server processes to be started.

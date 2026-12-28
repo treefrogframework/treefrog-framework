@@ -43,6 +43,7 @@ protected:
     virtual int64_t writeRawData(const QByteArray &data) override;
     virtual QList<TWebSocketFrame> &websocketFrames() override { return _frames; }
     void timerEvent(QTimerEvent *event) override;
+    void release() override;
     void clear();
 
 private:

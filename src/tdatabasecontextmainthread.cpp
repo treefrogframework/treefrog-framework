@@ -1,4 +1,5 @@
 #include "tdatabasecontextmainthread.h"
+#include <TWebApplication>
 #include <TfCore>
 
 

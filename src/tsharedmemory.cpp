@@ -54,21 +54,28 @@
 */
 
 /*!
-  \fn TSharedMemory::size_t size() const;
+  \fn size_t TSharedMemory::size() const
   Returns the size of the attached shared memory segment.
 */
 
 /*!
-  \fn bool TSharedMemory::lockForRead();
-  Locks the shared memory segment for reading by this process.
+  \fn size_t TSharedMemory::dataSize() const
+  Returns the size of the memory area that data() points to.
 */
 
 /*!
-  \fn bool TSharedMemory::lockForWrite();
-  Locks the shared memory segment for writing by this process.
+  \fn bool TSharedMemory::lock();
+  Locks the shared memory segment exclusively by this process.
 */
 
 /*!
   \fn bool TSharedMemory::unlock();
   Releases the lock on the shared memory segment.
+*/
+
+/*!
+  \fn bool TSharedMemory::ownerDied() const;
+  Returns true if the previous owner of the lock died while holding it
+  at the last call of lock(); otherwise returns false. In that case the
+  data in the shared memory may be inconsistent.
 */

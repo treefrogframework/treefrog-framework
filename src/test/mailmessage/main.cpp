@@ -18,6 +18,7 @@ private slots:
     void dateTime_data();
     void dateTime();
     void parse();
+    void bccNotSent();
 };
 
 
@@ -215,6 +216,38 @@ void TestMailMessage::parse()
     QCOMPARE(mail.cc(), QByteArray("aoyama <test3@example.jp>"));
     QCOMPARE(mail.bcc(), QByteArray("<test3@example.jp>, <test4@example.jp>"));
     QCOMPARE(mail.body(), QString::fromUtf8("こんにちは,世界"));
+}
+
+
+// Bcc recipients must not be disclosed in the message to be sent
+void TestMailMessage::bccNotSent()
+{
+    TMailMessage msg;
+    msg.setSubject("test");
+    msg.setFrom("from@example.com");
+    msg.addTo("to@example.com");
+    msg.addBcc("bcc1@example.com");
+    msg.addBcc("bcc2@example.com", "Secret");
+    msg.setBody("hello\n");
+
+    QByteArray data = msg.toByteArray();
+    QVERIFY(!data.toLower().contains("bcc"));
+    QVERIFY(!data.contains("Secret"));
+    QVERIFY(data.contains("To: "));
+    QVERIFY(data.endsWith("\r\n\r\nhello\r\n"));
+
+    // Still delivered to them
+    QCOMPARE(msg.recipients(), QByteArrayList({"to@example.com", "bcc1@example.com", "bcc2@example.com"}));
+    QVERIFY(msg.bcc().contains("bcc1@example.com"));
+
+    // Created from a template
+    TMailMessage parsed(QString("From: a@example.com\nTo: b@example.com\nbcc: c@example.com,\n d@example.com\nSubject: s\n\nBcc: body\n"));
+    data = parsed.toByteArray();
+    QVERIFY(!data.contains("c@example.com"));
+    QVERIFY(!data.contains("d@example.com"));
+    QVERIFY(data.contains("Subject: s\r\n"));
+    QVERIFY(data.endsWith("\r\n\r\nBcc: body\r\n"));
+    QCOMPARE(parsed.recipients(), QByteArrayList({"b@example.com", "c@example.com", "d@example.com"}));
 }
 
 TF_TEST_MAIN(TestMailMessage)

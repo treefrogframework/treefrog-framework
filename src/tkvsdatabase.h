@@ -18,8 +18,9 @@ public:
         Handle(const Handle &) = delete;
         Handle &operator=(const Handle &) = delete;
         Handle(Handle &&other) { *this = std::move(other); }
-        Handle &operator=(Handle &&other);
-        ~Handle();
+        // Export these, because the export of the outer class isn't applied to a nested class on Windows
+        T_CORE_EXPORT Handle &operator=(Handle &&other);
+        T_CORE_EXPORT ~Handle();
 
         TKvsDatabase *operator->() { return _dbptr.get(); }
         TKvsDatabase &operator*() { return *(_dbptr.get()); }

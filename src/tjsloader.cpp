@@ -20,7 +20,20 @@
 
 /*!
   \class TJSLoader
-  \brief The TJSLoader class loads a JavaScript module in server side.
+  \brief The TJSLoader class loads a JavaScript module on the server side.
+
+  \code
+  // Loads script/hello.js, which has "module.exports = function(name) {...}"
+  TJSModule *js = TJSLoader("hello", "hello").load();
+  if (js) {
+      QString str = js->call("hello", QJSValue("World")).toString();
+  }
+  \endcode
+
+  The modules are searched for in the paths of the setting \a JavaScriptPath in
+  the application.ini; the default is "script;node_modules". JavaScript is
+  executed by QJSEngine, so the functions of Node.js and of browsers aren't
+  available.
   \sa TJSModule, TJSInstance
 */
 
@@ -104,16 +117,20 @@ static bool isCommentPosition(const QString &content, int pos)
 }
 
 /*!
-  Constructor.
- */
+  Constructs a loader of the module \a moduleName, whose suffix (.js or .jsx) can
+  be omitted. The code of the module is evaluated as is, so its global functions
+  can be called. Specify Jsx as \a alt for a file in JSX.
+*/
 TJSLoader::TJSLoader(const QString &moduleName, AltJS alt) :
     _module(moduleName), _altJs(alt), _member(), _searchPaths(defaultPaths)
 {
 }
 
 /*!
-  Constructor.
- */
+  Constructs a loader that assigns what the module \a moduleName exports to the
+  variable \a defaultMember, i.e.\
+  var \a defaultMember = require( \a moduleName );
+*/
 TJSLoader::TJSLoader(const QString &defaultMember, const QString &moduleName, AltJS alt) :
     _module(moduleName), _altJs(alt), _member(defaultMember), _searchPaths(defaultPaths)
 {
@@ -122,7 +139,10 @@ TJSLoader::TJSLoader(const QString &defaultMember, const QString &moduleName, Al
 /*!
   Loads the JavaScript module and returns the JavaScript context
   if successful; otherwise returns null pointer.
-  i.e. var \a defaultMember = require( \a moduleName );
+
+  The context is cached in the process and shared by all the threads, so the file
+  is read only at the first time. If \a reload is true, the module is loaded
+  again. The returned object is owned by the framework and must not be deleted.
 */
 TJSModule *TJSLoader::load(bool reload)
 {
@@ -165,6 +185,9 @@ TJSModule *TJSLoader::load(bool reload)
 }
 
 
+/*!
+  Searches the paths for the module \a moduleName and returns the file path.
+*/
 QString TJSLoader::search(const QString &moduleName, AltJS alt) const
 {
     QString filePath;
@@ -204,6 +227,10 @@ QString TJSLoader::search(const QString &moduleName, AltJS alt) const
 }
 
 
+/*!
+  Returns the absolute path of the module \a moduleName referred to in the
+  directory \a dir.
+*/
 QString TJSLoader::absolutePath(const QString &moduleName, const QDir &dir, AltJS alt) const
 {
     QString filePath;
@@ -235,12 +262,20 @@ QString TJSLoader::absolutePath(const QString &moduleName, const QDir &dir, AltJ
 }
 
 
+/*!
+  Adds the module \a moduleName to be evaluated before the main module. This must
+  be called before load().
+*/
 void TJSLoader::import(const QString &moduleName)
 {
     import(QString(), moduleName);
 }
 
 
+/*!
+  Adds the module \a moduleName to be assigned to the variable \a defaultMember
+  before the main module is loaded. This must be called before load().
+*/
 void TJSLoader::import(const QString &defaultMember, const QString &moduleName)
 {
     for (auto &p : (const QList<QPair<QString, QString>> &)_importFiles) {
@@ -252,6 +287,9 @@ void TJSLoader::import(const QString &defaultMember, const QString &moduleName)
 }
 
 
+/*!
+  Loads the module into the \a context. Internal use only.
+*/
 QJSValue TJSLoader::importTo(TJSModule *context, bool isMain) const
 {
     QJSValue ret(QJSValue::NullValue);
@@ -304,6 +342,10 @@ QJSValue TJSLoader::importTo(TJSModule *context, bool isMain) const
 }
 
 
+/*!
+  Loads the module, which exports a constructor, and returns a new instance
+  created by it with the argument \a arg.
+*/
 TJSInstance TJSLoader::loadAsConstructor(const QJSValue &arg) const
 {
     QJSValueList args = {arg};
@@ -311,6 +353,11 @@ TJSInstance TJSLoader::loadAsConstructor(const QJSValue &arg) const
 }
 
 
+/*!
+  Loads the module, which exports a constructor, and returns a new instance
+  created by it with the arguments \a args. If it fails, returns an undefined
+  value.
+*/
 TJSInstance TJSLoader::loadAsConstructor(const QJSValueList &args) const
 {
     QMutexLocker lock(&gMutex);
@@ -320,12 +367,20 @@ TJSInstance TJSLoader::loadAsConstructor(const QJSValueList &args) const
 }
 
 
+/*!
+  Adds the \a paths before the search paths of this loader. A relative path is
+  relative to the web root directory.
+*/
 void TJSLoader::setSearchPaths(const QStringList &paths)
 {
     _searchPaths = paths + _searchPaths;
 }
 
 
+/*!
+  Sets the default search paths to \a paths. The application server sets the
+  value of the setting \a JavaScriptPath when it starts.
+*/
 void TJSLoader::setDefaultSearchPaths(const QStringList &paths)
 {
     QMutexLocker lock(&gMutex);
@@ -333,6 +388,9 @@ void TJSLoader::setDefaultSearchPaths(const QStringList &paths)
 }
 
 
+/*!
+  Returns the default search paths.
+*/
 QStringList TJSLoader::defaultSearchPaths()
 {
     QMutexLocker lock(&gMutex);
@@ -340,6 +398,9 @@ QStringList TJSLoader::defaultSearchPaths()
 }
 
 
+/*!
+  Expands the require() functions in the \a content. Internal use only.
+*/
 void TJSLoader::replaceRequire(TJSModule *context, QString &content, const QDir &dir) const
 {
     const QRegularExpression rx("require\\s*\\(\\s*[\"']([^\\(\\)\"' ,]+)[\"']\\s*\\)");
@@ -403,6 +464,10 @@ void TJSLoader::replaceRequire(TJSModule *context, QString &content, const QDir 
 }
 
 
+/*!
+  Compiles the code \a jsx in JSX to JavaScript and returns it. The module
+  JSXTransformer is required in the search paths.
+*/
 QString TJSLoader::compileJsx(const QString &jsx)
 {
     auto *transform = TJSLoader("JSXTransformer", "JSXTransformer").load();

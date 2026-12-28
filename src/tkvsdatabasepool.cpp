@@ -54,7 +54,7 @@ TKvsDatabasePool *TKvsDatabasePool::instance()
 {
     static std::unique_ptr<TKvsDatabasePool> databasePool = []() {
         std::unique_ptr<TKvsDatabasePool> pool{new TKvsDatabasePool{}};
-        pool->maxConnects = Tf::app()->maxNumberOfThreadsPerAppServer();
+        pool->_maxConnects = Tf::app()->maxNumberOfThreadsPerAppServer();
         pool->init();
         return pool;
     }();
@@ -71,14 +71,14 @@ TKvsDatabasePool::TKvsDatabasePool() :
 TKvsDatabasePool::~TKvsDatabasePool()
 {
     //QMutexLocker locker(&_mutex);
-    timer.stop();
+    _timer.stop();
 
     for (int eng = 0; eng < (int)Tf::KvsEngine::Num; eng++) {
         if (!Tf::app() || !Tf::app()->isKvsAvailable((Tf::KvsEngine)eng)) {
             continue;
         }
 
-        auto &cache = cachedDatabases[eng];
+        auto &cache = _cachedDatabases[eng];
         QString name;
         while (!cache.empty()) {
             auto db = cache.pop();
@@ -89,7 +89,7 @@ TKvsDatabasePool::~TKvsDatabasePool()
             }
         }
 
-        auto &stack = availableDatabases[eng];
+        auto &stack = _availableDatabases[eng];
         while (!stack.empty()) {
             auto db = stack.pop();
             if (db) {
@@ -99,21 +99,21 @@ TKvsDatabasePool::~TKvsDatabasePool()
         }
     }
 
-    delete[] lastCachedTime;
+    delete[] _lastCachedTime;
 }
 
 
 void TKvsDatabasePool::init()
 {
-    if (lastCachedTime) {
+    if (_lastCachedTime) {
         return;
     }
 
     //QMutexLocker locker(&_mutex);
 
-    cachedDatabases.resize((int)Tf::KvsEngine::Num);
-    availableDatabases.resize((int)Tf::KvsEngine::Num);
-    lastCachedTime = new TAtomic<uint>[(int)Tf::KvsEngine::Num];
+    _cachedDatabases.resize((int)Tf::KvsEngine::Num);
+    _availableDatabases.resize((int)Tf::KvsEngine::Num);
+    _lastCachedTime = new TAtomic<uint>[(int)Tf::KvsEngine::Num];
     bool aval = false;
 
     // Adds databases previously
@@ -129,8 +129,8 @@ void TKvsDatabasePool::init()
             tSystemDebug("KVS database available. engine:{}", (int)engine);
         }
 
-        auto &stack = availableDatabases[(int)engine];
-        for (int i = 0; i < maxConnects; ++i) {
+        auto &stack = _availableDatabases[(int)engine];
+        for (int i = 0; i < _maxConnects; ++i) {
             QString name = QString::asprintf(CONN_NAME_FORMAT, (int)engine, i);
             TKvsDatabase::addDatabase(drv, name);
             auto db = TKvsDatabase::database(name);
@@ -147,7 +147,7 @@ void TKvsDatabasePool::init()
 
     if (aval) {
         // Starts the timer to close extra-connection
-        timer.start(10000, this);
+        _timer.start(10000, this);
     }
 }
 
@@ -183,8 +183,8 @@ TKvsDatabase::Handle TKvsDatabasePool::database(Tf::KvsEngine engine)
         return TKvsDatabase::Handle();
     }
 
-    auto &cache = cachedDatabases[(int)engine];
-    auto &stack = availableDatabases[(int)engine];
+    auto &cache = _cachedDatabases[(int)engine];
+    auto &stack = _availableDatabases[(int)engine];
 
     while (true) {
         auto dbptr = cache.pop();
@@ -209,6 +209,7 @@ TKvsDatabase::Handle TKvsDatabasePool::database(Tf::KvsEngine engine)
         if (!(*dbptr)->open()) {
             Tf::error("KVS Database open error. Invalid database settings, or maximum number of KVS connection exceeded.");
             tSystemError("KVS database open error: {}", (*dbptr)->connectionName());
+            stack.push(std::move(*dbptr));  // Opens it again next time
             return TKvsDatabase::Handle();
         }
 
@@ -292,12 +293,12 @@ void TKvsDatabasePool::pool(KvsDbPtr dbptr)
         }
 
         if (dbptr->isOpen()) {
-            tSystemDebug("Pooled KVS database: {}  count:{}", dbptr->connectionName(), (qint64)cachedDatabases.size());
-            cachedDatabases[engine].push(std::move(dbptr));
-            lastCachedTime[engine].store((uint)std::time(nullptr));
+            tSystemDebug("Pooled KVS database: {}  count:{}", dbptr->connectionName(), (qint64)_cachedDatabases.size());
+            _cachedDatabases[engine].push(std::move(dbptr));
+            _lastCachedTime[engine].store((uint)std::time(nullptr));
         } else {
             tSystemWarn("Closed KVS database connection, name: {}", dbptr->connectionName());
-            availableDatabases[engine].push(std::move(dbptr));
+            _availableDatabases[engine].push(std::move(dbptr));
         }
     }
 }
@@ -305,7 +306,7 @@ void TKvsDatabasePool::pool(KvsDbPtr dbptr)
 
 void TKvsDatabasePool::timerEvent(QTimerEvent *event)
 {
-    if (event->timerId() == timer.timerId()) {
+    if (event->timerId() == _timer.timerId()) {
         //QMutexLocker locker(&_mutex);
         QString name;
 
@@ -315,13 +316,13 @@ void TKvsDatabasePool::timerEvent(QTimerEvent *event)
                 continue;
             }
 
-            auto &cache = cachedDatabases[e];
-            while (lastCachedTime[e].load() < (uint)std::time(nullptr) - 30
+            auto &cache = _cachedDatabases[e];
+            while (_lastCachedTime[e].load() < (uint)std::time(nullptr) - 30
                 && !cache.empty()) {
                 auto db = cache.pop();
                 (*db)->close();
                 tSystemDebug("Closed KVS database connection, name: {}", (*db)->connectionName());
-                availableDatabases[e].push(std::move(*db));
+                _availableDatabases[e].push(std::move(*db));
             }
         }
     } else {

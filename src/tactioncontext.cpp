@@ -83,10 +83,10 @@ void TActionContext::execute(THttpRequest &request)
             firstLine += ' ';
             firstLine += reqHeader.path();
             firstLine += QStringLiteral(" HTTP/%1.%2").arg(reqHeader.majorVersion()).arg(reqHeader.minorVersion()).toLatin1();
-            accessLogger.setTimestamp(QDateTime::currentDateTime());
-            accessLogger.setRequest(firstLine);
-            accessLogger.setRemoteHost((ListenPort > 0) ? originatingClientAddress().toString().toLatin1() : QByteArrayLiteral("(unix)"));
-            accessLogger.startElapsedTimer();
+            _accessLogger.setTimestamp(QDateTime::currentDateTime());
+            _accessLogger.setRequest(firstLine);
+            _accessLogger.setRemoteHost((ListenPort > 0) ? originatingClientAddress().toString().toLatin1() : QByteArrayLiteral("(unix)"));
+            _accessLogger.startElapsedTimer();
         }
 
         tSystemDebug("method : {}", reqHeader.method().data());
@@ -160,10 +160,10 @@ void TActionContext::execute(THttpRequest &request)
 
             if (_currController->sessionEnabled()) {
                 if (SessionAutoIdRegeneration || _currController->session().id().isEmpty()) {
-                    TSessionManager::instance().remove(_currController->session().sessionId);  // Removes the old session
+                    TSessionManager::instance().remove(_currController->session()._sessionId);  // Removes the old session
                     // Re-generate session ID
-                    _currController->session().sessionId = TSessionManager::instance().generateId();
-                    tSystemDebug("Re-generate session ID: {}", (const char*)_currController->session().sessionId.data());
+                    _currController->session()._sessionId = TSessionManager::instance().generateId();
+                    tSystemDebug("Re-generate session ID: {}", (const char*)_currController->session()._sessionId.data());
                 }
 
                 // Sets CSRF protection information
@@ -211,6 +211,12 @@ void TActionContext::execute(THttpRequest &request)
                 tSystemDebug("canonicalPath : {}", canonicalPath);
 
                 if (fi.isFile() && fi.isReadable()) {
+                    // Gets it in UTC, because the conversion to local time takes a lock shared by all threads
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+                    const QDateTime lastModified = fi.lastModified(QTimeZone::UTC);
+#else
+                    const QDateTime lastModified = fi.lastModified();
+#endif
                     // Check "If-Modified-Since" header for caching
                     bool sendfile = true;
                     QByteArray ifModifiedSince = reqHeader.rawHeader(QByteArrayLiteral("If-Modified-Since"));
@@ -218,13 +224,13 @@ void TActionContext::execute(THttpRequest &request)
                     if (!ifModifiedSince.isEmpty()) {
                         QDateTime dt = THttpUtility::fromHttpDateTimeString(ifModifiedSince);
                         if (dt.isValid()) {
-                            sendfile = (dt.toMSecsSinceEpoch() / 1000 != fi.lastModified().toMSecsSinceEpoch() / 1000);
+                            sendfile = (dt.toMSecsSinceEpoch() / 1000 != lastModified.toMSecsSinceEpoch() / 1000);
                         }
                     }
 
                     if (sendfile) {
                         // Sends a request file
-                        responseHeader.setRawHeader(QByteArrayLiteral("Last-Modified"), THttpUtility::toHttpDateTimeString(fi.lastModified()));
+                        responseHeader.setRawHeader(QByteArrayLiteral("Last-Modified"), THttpUtility::toHttpDateTimeUTCString(lastModified));
                         QByteArray type = Tf::app()->internetMediaType(fi.suffix());
                         responseBytes = writeResponse(Tf::StatusCode::OK, responseHeader, type, &reqPath, reqPath.size());
                     } else {
@@ -248,31 +254,31 @@ void TActionContext::execute(THttpRequest &request)
                 responseBytes = writeResponse(Tf::StatusCode::BadRequest, responseHeader);
             }
 
-            accessLogger.setResponseBytes(responseBytes);
-            accessLogger.setStatusCode(responseHeader.statusCode());
+            _accessLogger.setResponseBytes(responseBytes);
+            _accessLogger.setStatusCode(responseHeader.statusCode());
         }
 
     } catch (ClientErrorException &e) {
         Tf::warn("Caught {}: status code:{}", e.className(), e.statusCode());
         tSystemWarn("Caught {}: status code:{}", e.className(), e.statusCode());
         int responseBytes = writeResponse(static_cast<Tf::StatusCode>(e.statusCode()), responseHeader);
-        accessLogger.setResponseBytes(responseBytes);
-        accessLogger.setStatusCode(e.statusCode());
+        _accessLogger.setResponseBytes(responseBytes);
+        _accessLogger.setStatusCode(e.statusCode());
     } catch (TfException &e) {
         Tf::error("Caught {}: {}  [{}:{}]", e.className(), e.message(), e.fileName(), e.lineNumber());
         tSystemError("Caught {}: {}  [{}:{}]", e.className(), e.message(), e.fileName(), e.lineNumber());
         closeSocket();
-        accessLogger.setResponseBytes(0);
-        accessLogger.setStatusCode(Tf::StatusCode::InternalServerError);
+        _accessLogger.setResponseBytes(0);
+        _accessLogger.setStatusCode(Tf::StatusCode::InternalServerError);
     } catch (std::exception &e) {
         Tf::error("Caught Exception: {}", e.what());
         tSystemError("Caught Exception: {}", e.what());
         closeSocket();
-        accessLogger.setResponseBytes(0);
-        accessLogger.setStatusCode(Tf::StatusCode::InternalServerError);
+        _accessLogger.setResponseBytes(0);
+        _accessLogger.setStatusCode(Tf::StatusCode::InternalServerError);
     }
 
-    accessLogger.write();  // Writes access log
+    _accessLogger.write();  // Writes access log
     _currController = nullptr;
 }
 
@@ -286,10 +292,10 @@ void TActionContext::release()
     }
     _tempFiles.clear();
 
-    for (auto &file : (const QStringList &)autoRemoveFiles) {
+    for (auto &file : (const QStringList &)_autoRemoveFiles) {
         QFile(file).remove();
     }
-    autoRemoveFiles.clear();
+    _autoRemoveFiles.clear();
 }
 
 
@@ -307,7 +313,8 @@ void TActionContext::flushResponse(TActionController *controller, bool immediate
         return;
     }
 
-    autoRemoveFiles << controller->_autoRemoveFiles;  // Adds auto-remove files
+    _immediateResponse = immediate;
+    _autoRemoveFiles << controller->_autoRemoveFiles;  // Adds auto-remove files
 
     // Post filter
     controller->postFilter();
@@ -344,22 +351,6 @@ void TActionContext::flushResponse(TActionController *controller, bool immediate
             const QVariant &taskData = task.second;
 
             switch (task.first) {
-            case TActionController::SendTextTo: {
-                lst = taskData.toList();
-                TAbstractWebSocket *websocket = TAbstractWebSocket::searchWebSocket(lst[0].toInt());
-                if (websocket) {
-                    websocket->sendText(lst[1].toString());
-                }
-            } break;
-
-            case TActionController::SendBinaryTo: {
-                lst = taskData.toList();
-                TAbstractWebSocket *websocket = TAbstractWebSocket::searchWebSocket(lst[0].toInt());
-                if (websocket) {
-                    websocket->sendBinary(lst[1].toByteArray());
-                }
-            } break;
-
             case TActionController::SendCloseTo: {
                 lst = taskData.toList();
                 TAbstractWebSocket *websocket = TAbstractWebSocket::searchWebSocket(lst[0].toInt());
@@ -378,7 +369,7 @@ void TActionContext::flushResponse(TActionController *controller, bool immediate
             case TActionController::PublishBinary: {
                 lst = taskData.toList();
                 QString topic = lst[0].toString();
-                QString binary = lst[1].toByteArray();
+                QByteArray binary = lst[1].toByteArray();
                 TPublisher::instance()->publish(topic, binary, nullptr);
             } break;
 
@@ -403,7 +394,7 @@ void TActionContext::flushResponse(TActionController *controller, bool immediate
     if (Q_UNLIKELY(controller->_response.isBodyNull())) {
         THttpResponseHeader header;
         responseBytes = writeResponse(Tf::StatusCode::NotFound, header);
-        accessLogger.setStatusCode(header.statusCode());
+        _accessLogger.setStatusCode(header.statusCode());
 
     } else {
         controller->_response.header().setStatusLine(controller->statusCode(), THttpUtility::getResponseReasonPhrase(controller->statusCode()));
@@ -411,13 +402,13 @@ void TActionContext::flushResponse(TActionController *controller, bool immediate
         // Writes a response and access log
         int64_t bodyLength = (controller->_response.header().contentLength() > 0) ? controller->_response.header().contentLength() : controller->response().bodyLength();
         responseBytes = writeResponse(controller->_response.header(), controller->_response.bodyIODevice(), bodyLength);
-        accessLogger.setStatusCode(controller->statusCode());
+        _accessLogger.setStatusCode(controller->statusCode());
     }
-    accessLogger.setResponseBytes(responseBytes);
+    _accessLogger.setResponseBytes(responseBytes);
 
     if (immediate) {
         flushSocket();
-        accessLogger.write();  // Writes access log
+        _accessLogger.write();  // Writes access log
         closeSocket();
     }
 }
@@ -510,6 +501,19 @@ int TActionContext::keepAliveTimeout()
         return std::max(timeout, 0);
     }();
     return keepAliveTimeout;
+}
+
+/*!
+  Returns true if the client requests to keep the connection after the
+  response.
+*/
+bool TActionContext::isKeepAliveRequested(const THttpRequestHeader &header)
+{
+    const QByteArray connection = header.rawHeader(QByteArrayLiteral("Connection")).toLower();
+    if (header.majorVersion() < 1 || (header.majorVersion() == 1 && header.minorVersion() == 0)) {
+        return connection.contains("keep-alive");
+    }
+    return !connection.contains("close");
 }
 
 

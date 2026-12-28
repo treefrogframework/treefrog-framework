@@ -10,7 +10,9 @@ using namespace Tf;
 
 /*!
   \class THttpHeader
-  \brief The THttpHeader class is the abstract base class of request or response header information for HTTP.
+  \brief The THttpHeader class is the base class of THttpRequestHeader and
+  THttpResponseHeader.
+  \sa THttpRequestHeader, THttpResponseHeader, TInternetMessageHeader
 */
 
 /*!
@@ -38,10 +40,6 @@ QByteArray THttpHeader::toByteArray() const
     return TInternetMessageHeader::toByteArray();
 }
 
-/*!
-  \fn THttpHeader::THttpHeader()
-  Constructor.
-*/
 
 /*!
   \fn int THttpHeader::majorVersion() const
@@ -56,8 +54,14 @@ QByteArray THttpHeader::toByteArray() const
 
 /*!
   \class THttpRequestHeader
-  \brief The THttpRequestHeader class contains request header information
-         for HTTP.
+  \brief The THttpRequestHeader class contains the header of an HTTP request.
+
+  Header fields are read by rawHeader(), whose names are case-insensitive.
+
+  \code
+  QByteArray agent = request().header().rawHeader("User-Agent");
+  \endcode
+  \sa THttpRequest::header()
 */
 
 /*!
@@ -105,8 +109,9 @@ void THttpRequestHeader::setRequest(const QByteArray &method, const QByteArray &
 }
 
 /*!
-  Returns the cookie associated with the name.
- */
+  Returns the value of the cookie \a name, or an empty array if there is no such
+  cookie.
+*/
 QByteArray THttpRequestHeader::cookie(const QString &name) const
 {
     const QList<TCookie> lst = cookies();
@@ -119,8 +124,8 @@ QByteArray THttpRequestHeader::cookie(const QString &name) const
 }
 
 /*!
-  Returns the all cookies.
- */
+  Returns all cookies in the header field Cookie.
+*/
 QList<TCookie> THttpRequestHeader::cookies() const
 {
     QList<TCookie> result;
@@ -168,19 +173,19 @@ void THttpRequestHeader::clear()
 
 /*!
   \fn const QByteArray &THttpRequestHeader::method() const
-  Returns the method of the HTTP request header.
+  Returns the method, such as "GET", written in the request line.
 */
 
 /*!
   \fn const QByteArray &THttpRequestHeader::path() const
-  Returns the request-URI of the HTTP request header.
+  Returns the request-URI, which includes the query string and isn't decoded.
 */
 
 
 /*!
   \class THttpResponseHeader
-  \brief The THttpResponseHeader class contains response header information
-         for HTTP.
+  \brief The THttpResponseHeader class contains the header of an HTTP response.
+  \sa THttpResponse::header(), TActionController::setStatusCode()
 */
 
 /*!
@@ -275,6 +280,9 @@ QByteArray THttpResponseHeader::toByteArray() const
 // }
 
 
+/*!
+  Clears the header fields and the status code.
+*/
 void THttpResponseHeader::clear()
 {
     THttpHeader::clear();
@@ -283,6 +291,11 @@ void THttpResponseHeader::clear()
 }
 
 /*!
-  \fn int THttpResponseHeader::statusCode() const
-  Returns the status code of the HTTP response header.
+  \fn Tf::StatusCode THttpResponseHeader::statusCode() const
+  Returns the status code, or 0 if it hasn't been set.
+*/
+
+/*!
+  \fn bool THttpRequestHeader::isEmpty() const
+  Returns true if the header has no fields and no request-URI.
 */

@@ -175,8 +175,8 @@ _development.ini_ ファイルにある TemplateSystem パラメータに設定�
    created   controllers/blogcontroller.cpp
    updated   controllers/controllers.pro
    created   models/sqlobjects/blogobject.h
-   created   models/blog.h
-   created   models/blog.cpp
+   created   models/objects/blog.h
+   created   models/objects/blog.cpp
    updated   models/models.pro
    created   views/blog
  　 　:
@@ -552,7 +552,7 @@ index.erb の中身を見てみましょう。<br>
 
 ```
 <!DOCTYPE HTML>
-<%#include "blog.h" %>
+<%#include "objects/blog.h" %>
 <html>
 <head>
   <meta http-equiv="content-type" content="text/html;charset=UTF-8" />

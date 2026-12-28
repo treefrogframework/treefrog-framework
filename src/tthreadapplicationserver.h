@@ -28,9 +28,9 @@ protected:
 private:
     static TLockStack<TActionThread *> &threadPool();
 
-    int listenSocket {0};
-    int maxThreads {0};
-    QBasicTimer reloadTimer;
+    int _listenSocket {0};
+    int _maxThreads {0};
+    QBasicTimer _reloadTimer;
 
     T_DISABLE_COPY(TThreadApplicationServer)
     T_DISABLE_MOVE(TThreadApplicationServer)
@@ -56,10 +56,10 @@ private:
     static TLockStack<TActionThread *> &threadPool();
     TThreadApplicationServer(int listeningSocket, QObject *parent = nullptr);
 
-    int listenSocket {0};
-    int maxThreads {0};
-    QBasicTimer reloadTimer;
-    bool stopFlag {false};
+    int _listenSocket {0};
+    int _maxThreads {0};
+    QBasicTimer _reloadTimer;
+    bool _stopFlag {false};
 
     T_DISABLE_COPY(TThreadApplicationServer)
     T_DISABLE_MOVE(TThreadApplicationServer)

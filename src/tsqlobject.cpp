@@ -23,15 +23,27 @@ const QByteArray ModifiedAt("modified_at");
 
 /*!
   \class TSqlObject
-  \brief The TSqlObject class is the base class of ORM objects.
-  \sa TSqlORMapper
+  \brief The TSqlObject class is the base class of ORM objects. An object of its
+  subclass represents a row of a table.
+
+  The subclasses are generated from the tables by the command tspawn, e.g.
+  BlogObject for the table blog, and the columns are defined as the properties. The
+  enum of the subclass, such as BlogObject::Title, is the index of a property,
+  which is used for TCriteria and TSqlORMapper.
+
+  The following columns are set automatically if the table has them:
+  \li created_at : the time of create().
+  \li updated_at or modified_at : the time of create() and update().
+  \li lock_revision : the counter for the optimistic lock. If a row has been
+  updated by another transaction, update() and remove() throw SqlException.
+  \sa TSqlORMapper, TCriteria, TAbstractModel
 */
 
 /*!
   Constructor.
  */
 TSqlObject::TSqlObject() :
-    TModelObject(), QSqlRecord(), sqlError()
+    TModelObject(), QSqlRecord(), _sqlError()
 {
 }
 
@@ -40,7 +52,7 @@ TSqlObject::TSqlObject() :
  */
 TSqlObject::TSqlObject(const TSqlObject &other) :
     TModelObject(), QSqlRecord(*static_cast<const QSqlRecord *>(&other)),
-    sqlError(other.sqlError)
+    _sqlError(other._sqlError)
 {
 }
 
@@ -50,12 +62,14 @@ TSqlObject::TSqlObject(const TSqlObject &other) :
 TSqlObject &TSqlObject::operator=(const TSqlObject &other)
 {
     QSqlRecord::operator=(*static_cast<const QSqlRecord *>(&other));
-    sqlError = other.sqlError;
+    _sqlError = other._sqlError;
     return *this;
 }
 
 /*!
-  Returns the table name, which is generated from the class name.
+  Returns the table name, which is generated from the class name, e.g.
+  "blog_entry" for the class BlogEntryObject. Reimplement this function if the
+  name of the table is different.
 */
 QString TSqlObject::tableName() const
 {
@@ -78,26 +92,28 @@ QString TSqlObject::tableName() const
 }
 
 /*!
-  \fn virtual int TSqlObject::primaryKeyIndex() const
-  Returns the position of the primary key field on the table.
-  This is a virtual function.
+  \fn int TSqlObject::primaryKeyIndex() const
+  Returns the index of the property of the primary key, or -1 if there is none.
+  It is reimplemented in the generated subclasses.
 */
 
 /*!
-  \fn virtual int TSqlObject::autoValueIndex() const
-  Returns the position of the auto-generated value field on
-  the table. This is a virtual function.
+  \fn int TSqlObject::autoValueIndex() const
+  Returns the index of the property of the auto-generated value, or -1 if there is
+  none. It is reimplemented in the generated subclasses.
 */
 
 /*!
-  \fn virtual int TSqlObject::databaseId() const
-  Returns the database ID.
+  \fn int TSqlObject::databaseId() const
+  Returns the database ID, i.e. the index in the option SqlDatabaseSettingsFiles
+  in application.ini. The default is 0. Reimplement this function to use another
+  database.
 */
 
 /*!
   \fn bool TSqlObject::isNull() const
-  Returns true if there is no database record associated with the
-  object; otherwise returns false.
+  Returns true if this object isn't associated with a row of the table; otherwise
+  returns false.
 */
 
 /*!
@@ -108,8 +124,7 @@ QString TSqlObject::tableName() const
 
 /*!
   \fn QSqlError TSqlObject::error() const
-  Returns a QSqlError object which contains information about
-  the last error that occurred on the database.
+  Returns the information about the last error that occurred on the database.
 */
 
 /*!
@@ -119,12 +134,14 @@ void TSqlObject::setRecord(const QSqlRecord &record, const QSqlError &error)
 {
     QSqlRecord::operator=(record);
     syncToObject();
-    sqlError = error;
+    _sqlError = error;
 }
 
 /*!
-  Inserts new record into the database, based on the current properties
-  of the object.
+  Inserts a new row into the table with the properties of this object. The
+  auto-generated value, such as an ID, is set to the property. Returns true if
+  successful; otherwise returns false.
+  \sa error()
 */
 bool TSqlObject::create()
 {
@@ -183,7 +200,7 @@ bool TSqlObject::create()
 
     TSqlQuery query(database.sqlDatabase());
     bool ret = query.exec(ins);
-    sqlError = query.lastError();
+    _sqlError = query.lastError();
     if (Q_LIKELY(ret)) {
         // Gets the last inserted value of auto-value field
         if (autoValueIndex() >= 0) {
@@ -192,7 +209,7 @@ bool TSqlObject::create()
             if (!lastid.isValid() && database.sqlDatabase().driver()->dbmsType() == QSqlDriver::PostgreSQL) {
                 // For PostgreSQL without OIDS
                 ret = query.exec(QStringLiteral("SELECT LASTVAL()"));
-                sqlError = query.lastError();
+                _sqlError = query.lastError();
                 if (Q_LIKELY(ret)) {
                     lastid = query.getNextValue();
                 }
@@ -208,12 +225,18 @@ bool TSqlObject::create()
 }
 
 /*!
-  Updates the corresponding record with the properties of the object.
+  Updates the row of this object with the changed properties. If no property has
+  been changed, no query is executed and true is returned. Returns true if
+  successful; otherwise returns false.
+
+  If the table has the column lock_revision and the row has been updated or deleted
+  by another transaction, SqlException is thrown.
+  \sa error()
 */
 bool TSqlObject::update()
 {
     if (isNew()) {
-        sqlError = QSqlError(QLatin1String("No record to update"),
+        _sqlError = QSqlError(QLatin1String("No record to update"),
             QString(), QSqlError::UnknownError);
         Tf::warn("Unable to update the '{}' object. Create it before!", metaObject()->className());
         return false;
@@ -242,7 +265,7 @@ bool TSqlObject::update()
             int oldRevision = property(propName).toInt(&ok);
 
             if (!ok || oldRevision <= 0) {
-                sqlError = QSqlError(QLatin1String("Unable to convert the 'revision' property to an int"),
+                _sqlError = QSqlError(QLatin1String("Unable to convert the 'revision' property to an int"),
                     QString(), QSqlError::UnknownError);
                 Tf::error("Unable to convert the 'revision' property to an int, {}", objectName());
                 return false;
@@ -270,7 +293,7 @@ bool TSqlObject::update()
     const char *pkName = metaProp.name();
     if (primaryKeyIndex() < 0 || !pkName) {
         QString msg = QString("Primary key not found for table ") + tableName() + QLatin1String(". Create a primary key!");
-        sqlError = QSqlError(msg, QString(), QSqlError::StatementError);
+        _sqlError = QSqlError(msg, QString(), QSqlError::StatementError);
         Tf::error("{}", msg);
         return false;
     }
@@ -306,12 +329,12 @@ bool TSqlObject::update()
 
     TSqlQuery query(database.sqlDatabase());
     bool ret = query.exec(upd);
-    sqlError = query.lastError();
+    _sqlError = query.lastError();
     if (ret) {
         // Optimistic lock check
         if (revIndex >= 0 && query.numRowsAffected() != 1) {
             QString msg = QString("Row was updated or deleted from table ") + tableName() + QLatin1String(" by another transaction");
-            sqlError = QSqlError(msg, QString(), QSqlError::UnknownError);
+            _sqlError = QSqlError(msg, QString(), QSqlError::UnknownError);
             throw SqlException(msg, __FILE__, __LINE__);
         }
     }
@@ -319,9 +342,11 @@ bool TSqlObject::update()
 }
 
 /*!
-  Depending on whether condition matches, inserts new record or updates
-  the corresponding record with the properties of the object. If possible,
-  invokes UPSERT in relational database.
+  Inserts a new row if this object is new; otherwise updates the row. If UPSERT
+  is supported by the database and enabled in the settings, it is executed, except
+  for a new object whose auto-increment primary key isn't set, which is inserted.
+  Returns true if successful; otherwise returns false.
+  \sa create(), update(), TSqlDatabase::isUpsertEnabled()
 */
 bool TSqlObject::save()
 {
@@ -330,6 +355,14 @@ bool TSqlObject::save()
 
     if (!db.isUpsertSupported() || !db.isUpsertEnabled()) {
         return (isNew()) ? create() : update();
+    }
+
+    if (isNew() && autoValueIndex() >= 0 && autoValueIndex() == primaryKeyIndex()) {
+        const QString pkval = property(metaObject()->property(metaObject()->propertyOffset() + primaryKeyIndex()).name()).toString();
+        if (pkval.isEmpty() || pkval == QLatin1String("0")) {
+            // The primary key is generated by the database, so it never conflicts
+            return create();
+        }
     }
 
     // Sets the values of 'created_at', 'updated_at' or 'modified_at' properties
@@ -376,10 +409,10 @@ bool TSqlObject::save()
 
     TSqlQuery query(db.sqlDatabase());
     bool ret = query.exec(upst);
-    sqlError = query.lastError();
+    _sqlError = query.lastError();
     if (ret) {
         // Gets the last inserted value of auto-value field
-        if (autoValueIndex() >= 0) {
+        if (!autoValName.isEmpty()) {
             QVariant lastid = query.lastInsertId();
             if (lastid.isValid()) {
                 QObject::setProperty(autoValName.toLatin1().constData(), lastid);
@@ -391,12 +424,16 @@ bool TSqlObject::save()
 }
 
 /*!
-  Deletes the record with this primary key from the database.
+  Deletes the row of this object by the primary key and clears the record. Returns
+  true if successful; otherwise returns false.
+
+  If the table has the column lock_revision and the row has been updated or deleted
+  by another transaction, SqlException is thrown.
 */
 bool TSqlObject::remove()
 {
     if (isNew()) {
-        sqlError = QSqlError(QLatin1String("No record to remove"),
+        _sqlError = QSqlError(QLatin1String("No record to remove"),
             QString(), QSqlError::UnknownError);
         Tf::warn("Unable to remove the '{}' object. Create it before!", metaObject()->className());
         return false;
@@ -405,7 +442,7 @@ bool TSqlObject::remove()
     QSqlDatabase &database = getDatabase().sqlDatabase();
     QString del = database.driver()->sqlStatement(QSqlDriver::DeleteStatement, tableName(), *static_cast<QSqlRecord *>(this), false);
     if (del.isEmpty()) {
-        sqlError = QSqlError(QLatin1String("Unable to delete row"),
+        _sqlError = QSqlError(QLatin1String("Unable to delete row"),
             QString(), QSqlError::StatementError);
         return false;
     }
@@ -423,7 +460,7 @@ bool TSqlObject::remove()
             int revision = property(propName).toInt(&ok);
 
             if (!ok || revision <= 0) {
-                sqlError = QSqlError(QLatin1String("Unable to convert the 'revision' property to an int"),
+                _sqlError = QSqlError(QLatin1String("Unable to convert the 'revision' property to an int"),
                     QString(), QSqlError::UnknownError);
                 Tf::error("Unable to convert the 'revision' property to an int, {}", objectName());
                 return false;
@@ -442,7 +479,7 @@ bool TSqlObject::remove()
     const char *pkName = metaProp.name();
     if (primaryKeyIndex() < 0 || !pkName) {
         QString msg = QString("Primary key not found for table ") + tableName() + QLatin1String(". Create a primary key!");
-        sqlError = QSqlError(msg, QString(), QSqlError::StatementError);
+        _sqlError = QSqlError(msg, QString(), QSqlError::StatementError);
         Tf::error("{}", msg);
         return false;
     }
@@ -452,13 +489,13 @@ bool TSqlObject::remove()
 
     TSqlQuery query(database);
     bool ret = query.exec(del);
-    sqlError = query.lastError();
+    _sqlError = query.lastError();
     if (ret) {
         // Optimistic lock check
         if (query.numRowsAffected() != 1) {
             if (revIndex >= 0) {
                 QString msg = QString("Row was updated or deleted from table ") + tableName() + QLatin1String(" by another transaction");
-                sqlError = QSqlError(msg, QString(), QSqlError::UnknownError);
+                _sqlError = QSqlError(msg, QString(), QSqlError::UnknownError);
                 throw SqlException(msg, __FILE__, __LINE__);
             }
             Tf::warn("Row was deleted by another transaction, {}", tableName());
@@ -469,8 +506,10 @@ bool TSqlObject::remove()
 }
 
 /*!
-  Reloads the values of  the record onto the properties.
- */
+  Restores the properties to the values of the record that this object holds, i.e.
+  discards the changes. No query is executed. Returns false if this object has no
+  record.
+*/
 bool TSqlObject::reload()
 {
     if (isEmpty()) {
@@ -481,9 +520,9 @@ bool TSqlObject::reload()
 }
 
 /*!
-  Returns true if the values of the properties differ with the record on the
-  database; otherwise returns false.
- */
+  Returns true if a property has been changed from the record that this object
+  holds; otherwise returns false. Returns false if this object is new.
+*/
 bool TSqlObject::isModified() const
 {
     if (isNew())
@@ -539,7 +578,16 @@ void TSqlObject::syncToSqlRecord()
 }
 
 
+/*!
+  Returns the database of this object in the current context.
+*/
 TSqlDatabase &TSqlObject::getDatabase()
 {
     return Tf::currentSqlDatabase(databaseId());
 }
+
+/*!
+  \fn void TSqlObject::clear()
+  Clears the record, so that this object is regarded as new. The properties aren't
+  changed.
+*/

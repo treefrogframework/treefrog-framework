@@ -20,6 +20,7 @@ private slots:
     void test1();
     void test2_data();
     void test2();
+    void keptAfterCreatorDeleted();
 };
 
 
@@ -38,7 +39,7 @@ static QByteArray randomString(int length)
 void TestSharedMemory::initTestCase()
 {
     sharedMomory.unlink();
-    sharedMomory.create(100 * 1024 * 1024);
+    QVERIFY(sharedMomory.create(100 * 1024 * 1024));
 }
 
 void TestSharedMemory::cleanupTestCase()
@@ -48,16 +49,19 @@ void TestSharedMemory::cleanupTestCase()
 
 void TestSharedMemory::attach()
 {
-    bool res = sharedMomory.attach();
-    Q_ASSERT(res);
+    QVERIFY(!sharedMomory.attach());  // Already attached by create()
+    bool res = sharedMomory.detach();
+    QVERIFY(res);
+    res = sharedMomory.attach();
+    QVERIFY(res);
     Tf::msleep(1000);
     res = sharedMomory.detach();
-    Q_ASSERT(res);
+    QVERIFY(res);
     Tf::msleep(1000);
     res = sharedMomory.attach();
-    Q_ASSERT(res);
+    QVERIFY(res);
     res = sharedMomory.detach();
-    Q_ASSERT(res);
+    QVERIFY(res);
 }
 
 void TestSharedMemory::test1()
@@ -68,17 +72,18 @@ void TestSharedMemory::test1()
     // Lock and unlock
     auto ptr = sharedMomory.data();
     QVERIFY(ptr != nullptr);
-    bool res = sharedMomory.lockForRead();
-    Q_ASSERT(res);
-    res = sharedMomory.lockForWrite();
-    Q_ASSERT(!res);
+    bool res = sharedMomory.lock();
+    QVERIFY(res);
+    res = sharedMomory.lock();  // relocking by the same thread
+    QVERIFY(!res);
     res = sharedMomory.unlock();
-    Q_ASSERT(res);
-    res = sharedMomory.lockForWrite();
-    Q_ASSERT(res);
+    QVERIFY(res);
+    res = sharedMomory.lock();
+    QVERIFY(res);
     res = sharedMomory.unlock();
-    Q_ASSERT(res);
+    QVERIFY(res);
     QVERIFY(ptr == sharedMomory.data());
+    QVERIFY(sharedMomory.detach());
 }
 
 void TestSharedMemory::test2_data()
@@ -97,22 +102,56 @@ void TestSharedMemory::test2()
     QFETCH(QByteArray, string);
 
     bool res = sharedMomory.attach();
-    Q_ASSERT(res);
+    QVERIFY(res);
     auto ptr = sharedMomory.data();
-    res = sharedMomory.lockForWrite();
-    Q_ASSERT(res);
+    res = sharedMomory.lock();
+    QVERIFY(res);
     std::memcpy(ptr, string.data(), string.length());
     sharedMomory.unlock();
     res = sharedMomory.detach();
-    Q_ASSERT(res);
+    QVERIFY(res);
 
     res = sharedMomory.attach();
-    Q_ASSERT(res);
-    res = sharedMomory.lockForRead();
-    Q_ASSERT(res);
+    QVERIFY(res);
+    res = sharedMomory.lock();
+    QVERIFY(res);
     int cmp = strncmp((char *)sharedMomory.data(), string.data(), string.length());
-    Q_ASSERT(cmp == 0);
+    QVERIFY(cmp == 0);
     sharedMomory.unlock();
+    QVERIFY(sharedMomory.detach());
+}
+
+// The created memory must be available until unlink(), even if no one attaches it
+void TestSharedMemory::keptAfterCreatorDeleted()
+{
+    const QString name = "testkept.shm";
+    const QByteArray data = "Hello world";
+    {
+        TSharedMemory creator(name);
+        creator.unlink();
+        QVERIFY(creator.create(1024 * 1024));
+        std::memcpy(creator.data(), data.data(), data.length());
+    }
+
+    for (int i = 0; i < 2; i++) {
+        TSharedMemory memory(name);
+        QVERIFY(memory.attach());
+        QCOMPARE(QByteArray((const char *)memory.data(), data.length()), data);
+    }
+
+    // Creates it again in a larger size
+    {
+        TSharedMemory creator(name);
+        QVERIFY(creator.create(2 * 1024 * 1024));
+    }
+    {
+        TSharedMemory memory(name);
+        QVERIFY(memory.attach());
+        QVERIFY(memory.size() >= 2 * 1024 * 1024);
+    }
+
+    TSharedMemory(name).unlink();
+    QVERIFY(!TSharedMemory(name).attach());
 }
 
 TF_TEST_MAIN(TestSharedMemory)

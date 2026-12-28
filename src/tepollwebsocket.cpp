@@ -8,6 +8,7 @@
 #include "tepollwebsocket.h"
 #include "tdispatcher.h"
 #include "tepoll.h"
+#include "tpublisher.h"
 #include "turlroute.h"
 #include "twebsocketframe.h"
 #include "twebsocketworker.h"
@@ -39,8 +40,17 @@ TEpollWebSocket::TEpollWebSocket(int socketDescriptor, const QHostAddress &addre
 
 TEpollWebSocket::~TEpollWebSocket()
 {
-    socketManager.remove(socketDescriptor());
+    TPublisher::instance()->unsubscribeFromAll(this);
     tSystemDebug("~TEpollWebSocket  [{:#x}]", (quintptr)this);
+}
+
+
+// The main thread may be publishing to this object, so it must be deleted in that thread
+void TEpollWebSocket::release()
+{
+    socketManager.removeIf([this](auto it) { return it.value() == this; });
+    unregister();
+    deleteLater();
 }
 
 
@@ -151,7 +161,7 @@ void TEpollWebSocket::process()
 
     auto payloads = readAllBinaryRequest();
     if (!payloads.isEmpty()) {
-        TWebSocketWorker *_worker = new TWebSocketWorker(TWebSocketWorker::RunMode::Receiving, this, reqHeader.path());
+        TWebSocketWorker *_worker = new TWebSocketWorker(TWebSocketWorker::RunMode::Receiving, this, _reqHeader.path());
         _worker->setPayloads(payloads);
         startWorker(_worker);
         delete _worker;
@@ -182,7 +192,7 @@ void TEpollWebSocket::releaseWorker()
 
 void TEpollWebSocket::startWorkerForOpening(const TSession &session)
 {
-    TWebSocketWorker *worker = new TWebSocketWorker(TWebSocketWorker::RunMode::Opening, this, reqHeader.path());
+    TWebSocketWorker *worker = new TWebSocketWorker(TWebSocketWorker::RunMode::Opening, this, _reqHeader.path());
     worker->setSession(session);
     startWorker(worker);
 
@@ -193,8 +203,8 @@ void TEpollWebSocket::startWorkerForOpening(const TSession &session)
 
 void TEpollWebSocket::startWorkerForClosing()
 {
-    if (!closing.load()) {
-        TWebSocketWorker *worker = new TWebSocketWorker(TWebSocketWorker::RunMode::Closing, this, reqHeader.path());
+    if (!_closing.load()) {
+        TWebSocketWorker *worker = new TWebSocketWorker(TWebSocketWorker::RunMode::Closing, this, _reqHeader.path());
         startWorker(worker);
 
         releaseWorker();
@@ -228,7 +238,7 @@ void TEpollWebSocket::disconnect()
 
 void TEpollWebSocket::timerEvent(QTimerEvent *event)
 {
-    if (event->timerId() == keepAliveTimer->timerId()) {
+    if (event->timerId() == _keepAliveTimer->timerId()) {
         sendPing();
     } else {
         QObject::timerEvent(event);

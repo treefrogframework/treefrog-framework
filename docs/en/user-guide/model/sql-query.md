@@ -25,6 +25,8 @@ query.bind(":id", 100).bind(":title", tr("Hello")).bind(":body", tr("Hello world
 query.exec();  // Query execution
 ```
 
+**Note:** Named placeholders are not supported on PostgreSQL and MySQL (MariaDB). Use the `?` placeholders for them; `?` works on all databases.
+
 How to retrieve the data from the query result is the same as the QSqlQuery class of Qt:
 
 ```c++

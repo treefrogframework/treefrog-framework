@@ -16,16 +16,31 @@
 
 /*!
   \class TPaginator
-  \brief The TPaginator class provides simple functionality for a pagination
-  bar.
+  \brief The TPaginator class calculates the page numbers for pagination.
+
+  \code
+  // Controller
+  TSqlORMapper<BlogObject> mapper;
+  TPaginator pager(mapper.findCount(), 20);          // 20 items per page
+  pager.setCurrentPage(request().queryItemValue("page", "1").toInt());
+  auto blogList = tfGetModelListByCriteria<Blog, BlogObject>(TCriteria(), BlogObject::Id, Tf::DescendingOrder, pager.itemCountPerPage(), pager.offset());
+  texport(pager);
+  texport(blogList);
+  render();
+
+  // View
+  <% tfetch(TPaginator, pager); %>
+  <% for (int page : pager.range()) { %>
+    <%== linkTo(QString::number(page), urlq(QString("page=%1").arg(page))) %>
+  <% } %>
+  \endcode
 */
 
 /*!
-  Constructs a TPaginator object using the parameters.
-  \a itemsTotal specifies the total number of items.
-  \a itemsPerPage specifies the maximum number of items to be shown per page.
-  \a midRange specifies the number of pages to show ‘around’ the
-  current page on a pagination bar, and should be an odd number.
+  Constructs a paginator. \a itemsTotal is the total number of items,
+  \a itemsPerPage is the maximum number of items per page, and \a midRange is the
+  number of page numbers returned by range(). If \a midRange is an even number, it
+  is incremented by one.
 */
 TPaginator::TPaginator(int itemsTotal, int itemsPerPage, int midRange) :
     _itemsTotal(itemsTotal),
@@ -78,8 +93,8 @@ void TPaginator::calculateNumPages()
 }
 
 /*!
-  Returns the number of items before the first item of the current
-  page.
+  Returns the number of the items before the first one of the current page. It can be
+  used for TSqlORMapper::setOffset().
 */
 int TPaginator::offset() const
 {
@@ -87,8 +102,7 @@ int TPaginator::offset() const
 }
 
 /*!
-  Sets the total number of items to \a total and recalculates other
-  parameters.
+  Sets the total number of items to \a total.
 */
 void TPaginator::setItemTotalCount(int total)
 {
@@ -97,8 +111,7 @@ void TPaginator::setItemTotalCount(int total)
 }
 
 /*!
-  Sets the maximum number of items to be shown per page to \a count,
-  and recalculates other parameters.
+  Sets the maximum number of items per page to \a count.
 */
 void TPaginator::setItemCountPerPage(int count)
 {
@@ -107,8 +120,8 @@ void TPaginator::setItemCountPerPage(int count)
 }
 
 /*!
-  Sets the number of page numbers to \a range and recalculates other
-  parameters.
+  Sets the number of page numbers returned by range() to \a range. If it is an even
+  number, it is incremented by one.
 */
 void TPaginator::setMidRange(int range)
 {
@@ -117,7 +130,8 @@ void TPaginator::setMidRange(int range)
 }
 
 /*!
-  Sets the current page to \a page and recalculates other parameters.
+  Sets the current page to \a page, which starts at 1. If the page doesn't exist,
+  the first page is regarded as the current one.
 */
 void TPaginator::setCurrentPage(int page)
 {
@@ -125,7 +139,8 @@ void TPaginator::setCurrentPage(int page)
 }
 
 /*!
-  Returns a list of page numbers to be shown on a pagination bar.
+  Returns the list of the page numbers around the current page, to be shown on a
+  pagination bar. The maximum number of them is midRange().
 */
 QList<int> TPaginator::range() const
 {
@@ -151,7 +166,7 @@ QList<int> TPaginator::range() const
 }
 
 /*!
-  Returns the number of items of current page.
+  Returns the number of the items on the current page.
 */
 int TPaginator::itemCountOfCurrentPage() const
 {
@@ -159,7 +174,7 @@ int TPaginator::itemCountOfCurrentPage() const
 }
 
 /*!
-  Returns the current page number.
+  Returns the current page number, which starts at 1.
 */
 int TPaginator::currentPage() const
 {
@@ -173,7 +188,7 @@ int TPaginator::currentPage() const
 
 /*!
   \fn int TPaginator::numPages() const
-  Returns the total number of pages.
+  Returns the total number of pages, which is 1 or more.
 */
 
 /*!
@@ -183,7 +198,7 @@ int TPaginator::currentPage() const
 
 /*!
   \fn int TPaginator::midRange() const
-  Returns the number of page numbers to be shown on a pagination bar.
+  Returns the maximum number of page numbers returned by range().
 */
 
 /*!
@@ -193,12 +208,14 @@ int TPaginator::currentPage() const
 
 /*!
   \fn int TPaginator::previousPage() const
-  Returns the page number before the current page.
+  Returns the page number before the current page, or 1 if the current page is the
+  first one.
 */
 
 /*!
   \fn int TPaginator::nextPage() const
-  Returns the page number after the current page.
+  Returns the page number after the current page, or the last page number if the
+  current page is the last one.
 */
 
 /*!

@@ -13,8 +13,11 @@
 #include <TSystemGlobal>
 #include <TWebApplication>
 #include <TMultiplexingServer>
+#include <QElapsedTimer>
 #include <QFileInfo>
 #include <QSet>
+#include <algorithm>
+#include <mutex>
 
 class SendData;
 
@@ -67,9 +70,10 @@ TSendBuffer *TEpollSocket::createSendBuffer(const QByteArray &data)
 void TEpollSocket::initBuffer(int socketDescriptor)
 {
     constexpr int BUF_SIZE = 128 * 1024;
+    static std::once_flag once;
 
-    if (Q_UNLIKELY(sendBufSize == 0)) {
-        // Creates a common buffer
+    // Sockets are created in any thread
+    std::call_once(once, [socketDescriptor]() {
         int res;
         socklen_t optlen;
 
@@ -83,16 +87,7 @@ void TEpollSocket::initBuffer(int socketDescriptor)
         if (res < 0) {
             recvBufSize = BUF_SIZE;
         }
-    }
-}
-
-
-TEpollSocket::TEpollSocket()
-{
-    _socket = ::socket(AF_INET, (SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK), 0);
-    tSystemDebug("TEpollSocket  socket:{}", _socket);
-    socketManager.insert(this);
-    initBuffer(_socket);
+    });
 }
 
 
@@ -112,12 +107,27 @@ TEpollSocket::~TEpollSocket()
     tSystemDebug("TEpollSocket::destructor");
 
     close();
-    socketManager.remove(this);
-    TMultiplexingServer::instance()->_garbageSockets.remove(this);
+    unregister();
 
     while (!_sendBuffer.isEmpty()) {
         TSendBuffer *buf = _sendBuffer.dequeue();
         delete buf;
+    }
+}
+
+
+void TEpollSocket::release()
+{
+    delete this;
+}
+
+// Removes from the containers, which are accessed only in the thread of the server
+void TEpollSocket::unregister()
+{
+    if (_registered) {
+        _registered = false;
+        socketManager.remove(this);
+        TMultiplexingServer::instance()->_garbageSockets.remove(this);
     }
 }
 
@@ -133,6 +143,7 @@ void TEpollSocket::dispose()
 
 void TEpollSocket::close()
 {
+    QMutexLocker locker(&_sendMutex);  // The descriptor may be in use in TEpoll::setSendData()
     if (_socket > 0) {
         tf_close_socket(_socket);
         _socket = 0;
@@ -157,7 +168,9 @@ void TEpollSocket::connectToHost(const QHostAddress &address, uint16_t port)
     tSystemDebug("TCP connection state: {}", res);
     _state = (res == 0) ? Tf::SocketState::Connected : Tf::SocketState::Connecting;
     _peerAddress = address;
-    watch();
+    if (_registered) {
+        watch();
+    }
 }
 
 
@@ -240,6 +253,7 @@ int TEpollSocket::recv()
 int TEpollSocket::send()
 {
     int ret = 0;
+    QMutexLocker locker(&_sendMutex);
 
     if (_sendBuffer.isEmpty()) {
         return ret;
@@ -341,6 +355,7 @@ bool TEpollSocket::setSocketOption(int level, int optname, int val)
 
 void TEpollSocket::enqueueSendData(TSendBuffer *buffer)
 {
+    QMutexLocker locker(&_sendMutex);
     _sendBuffer.enqueue(buffer);
 }
 
@@ -396,6 +411,10 @@ bool TEpollSocket::waitUntil(bool (TEpollSocket::*method)(), int msecs)
         if (TMultiplexingServer::instance()->processEvents(ms) < 0) {
             break;
         }
+
+        if (state() == Tf::SocketState::Unconnected) {
+            break;  // Disconnected
+        }
     }
     return (this->*method)();
 }
@@ -433,6 +452,7 @@ void TEpollSocket::switchToWebSocket(const THttpRequestHeader &header)
 
 int TEpollSocket::bufferedListCount() const
 {
+    QMutexLocker locker(&_sendMutex);
     return _sendBuffer.count();
 }
 

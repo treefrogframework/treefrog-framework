@@ -29,7 +29,7 @@ protected slots:
 
 private:
     TPublisher();
-    QMap<QString, Pub *> pubobj;
+    QMap<QString, Pub *> _pubobj;
 
     T_DISABLE_COPY(TPublisher)
     T_DISABLE_MOVE(TPublisher)

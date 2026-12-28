@@ -9,8 +9,18 @@
 
 /*!
   \class TSqlORMapperIterator
-  \brief The TSqlORMapperIterator class provides a Java-style iterator
-         for TSqlORMapper.
+  \brief The TSqlORMapperIterator class provides a Java-style iterator for
+  TSqlORMapper. A range-based for loop can also be used on the mapper.
+
+  \code
+  TSqlORMapper<BlogObject> mapper;
+  mapper.find();
+  TSqlORMapperIterator<BlogObject> it(mapper);
+  while (it.hasNext()) {
+      BlogObject obj = it.next();
+  }
+  \endcode
+  \sa TSqlORMapper
 */
 
 /*!

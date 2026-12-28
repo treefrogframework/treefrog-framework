@@ -101,9 +101,7 @@ protected:
     void setAutoRemove(const QString &filePath);
     bool validateAccess(const TAbstractUser *user);
     // For WebSocket
-    void sendTextToWebSocket(int socket, const QString &text);
-    void sendBinaryToWebSocket(int socket, const QByteArray &binary);
-    void closeWebSokcet(int socket, int closeCode = Tf::NormalClosure);
+    void closeWebSocket(int socket, int closeCode = Tf::NormalClosure);
     void publish(const QString &topic, const QString &text);
     void publish(const QString &topic, const QByteArray &binary);
     void flushResponse();
@@ -118,9 +116,7 @@ protected:
 
 private:
     enum WebSocketTaskType {
-        SendTextTo = 0,
-        SendBinaryTo,
-        SendCloseTo,
+        SendCloseTo = 0,
         PublishText,
         PublishBinary,
     };

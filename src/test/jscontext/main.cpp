@@ -25,6 +25,7 @@ private slots:
     void callFunc();
     void callFunc1_data();
     void callFunc1();
+    void callFuncArgs();
     void transform_data();
     void transform();
     void load_data();
@@ -194,6 +195,29 @@ void JSContext::callFunc1()
     TJSModule js;
     auto result = js.call(func, arg).toString();
     QCOMPARE(result, output);
+}
+
+
+void JSContext::callFuncArgs()
+{
+    const QString join = "function(){return Array.prototype.slice.call(arguments).join('-');}";
+
+    TJSModule js;
+    QCOMPARE(js.call(join).toString(), QString(""));
+    QCOMPARE(js.call(join, QJSValueList {"a"}).toString(), QString("a"));
+    QCOMPARE(js.call(join, QJSValueList {"a", "b"}).toString(), QString("a-b"));
+    QCOMPARE(js.call(join, QJSValueList {"a", "b", "c"}).toString(), QString("a-b-c"));
+    QCOMPARE(js.call(join, QJSValueList {"x", "y", "z"}).toString(), QString("x-y-z"));
+    QCOMPARE(js.call("function(a, b){return a - b;}", QJSValueList {10, 3}).toInt(), 7);
+
+    // More than 10 arguments
+    QJSValueList args;
+    QStringList expected;
+    for (int i = 0; i < 12; i++) {
+        args << i;
+        expected << QString::number(i);
+    }
+    QCOMPARE(js.call(join, args).toString(), expected.join('-'));
 }
 
 

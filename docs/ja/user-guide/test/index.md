@@ -25,7 +25,7 @@ Blog モデルの生成と読込みのテストケースを作ってみます。
 
 ```c++
 #include <TfTest/TfTest>
-#include "models/blog.h"    // モデルクラスのインクルード
+#include "models/objects/blog.h"    // モデルクラスのインクルード
 
 class TestBlog : public QObject
 {
@@ -83,13 +83,13 @@ create() メソッドでは次の処理を行なっています。
 ```
  TARGET = testblog
  TEMPLATE = app
- CONFIG += console debug c++14
+ CONFIG += console debug c++20
  CONFIG -= app_bundle
- QT += network sql testlib
+ QT += network sql qml testlib
  QT -= gui
  DEFINES += TF_DLL
  INCLUDEPATH += ../..
- LIBS += -L../../lib -lmodel
+ LIBS += -L../../lib -lmodel -lhelper
  include(../../appbase.pri)
  SOURCES = testblog.cpp      # ファイル名を指定する
 ```

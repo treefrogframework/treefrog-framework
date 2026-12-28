@@ -9,8 +9,12 @@
 
 /*!
   \class TSqlQueryORMapperIterator
-  \brief The TSqlQueryORMapperIterator class provides a Java-style
-         iterator for TSqlQueryORMapper.
+  \brief The TSqlQueryORMapperIterator class provides a Java-style iterator for
+  TSqlQueryORMapper.
+
+  The database must report the number of the rows, i.e. TSqlQuery::size() isn't
+  -1. For SQLite, use TSqlQueryORMapper::next().
+  \sa TSqlQueryORMapper
 */
 
 

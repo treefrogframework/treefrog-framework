@@ -29,7 +29,7 @@ static const QByteArray &sessionSecret()
 bool TSessionCookieStore::store(TSession &session)
 {
     if (session.isEmpty()) {
-        session.sessionId = "";
+        session._sessionId = "";
         return true;
     }
 
@@ -58,7 +58,7 @@ bool TSessionCookieStore::store(TSession &session)
 
     ba = Tf::lz4Compress(ba);
     QByteArray digest = QMessageAuthenticationCode::hash(ba, sessionSecret(), QCryptographicHash::Sha3_256);
-    session.sessionId = ba.toBase64() + "_" + digest.toBase64();
+    session._sessionId = ba.toBase64() + "_" + digest.toBase64();
     return true;
 }
 

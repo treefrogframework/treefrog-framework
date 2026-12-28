@@ -17,14 +17,14 @@
 
 
 TAbstractLogStream::TAbstractLogStream(const QList<TLogger *> &loggers) :
-    loggerList(loggers)
+    _loggerList(loggers)
 { }
 
 
 bool TAbstractLogStream::loggerOpen(LoggerType type)
 {
     bool res = true;
-    for (auto *logger : (const QList<TLogger *> &)loggerList) {
+    for (auto *logger : (const QList<TLogger *> &)_loggerList) {
         if (logger) {
             if (type == All
                 || (type == MultiProcessSafe && logger->isMultiProcessSafe())
@@ -39,7 +39,7 @@ bool TAbstractLogStream::loggerOpen(LoggerType type)
 
 void TAbstractLogStream::loggerClose(LoggerType type)
 {
-    for (auto *logger : (const QList<TLogger *> &)loggerList) {
+    for (auto *logger : (const QList<TLogger *> &)_loggerList) {
         if (logger) {
             if (type == All
                 || (type == MultiProcessSafe && logger->isMultiProcessSafe())
@@ -53,7 +53,7 @@ void TAbstractLogStream::loggerClose(LoggerType type)
 
 void TAbstractLogStream::loggerWrite(const TLog &log)
 {
-    for (auto *logger : (const QList<TLogger *> &)loggerList) {
+    for (auto *logger : (const QList<TLogger *> &)_loggerList) {
         if (logger && logger->isOpen() && log.priority <= logger->threshold()) {
             logger->log(log);
         }
@@ -71,7 +71,7 @@ void TAbstractLogStream::loggerWrite(const QList<TLog> &logs)
 
 void TAbstractLogStream::loggerFlush()
 {
-    for (auto *logger : (const QList<TLogger *> &)loggerList) {
+    for (auto *logger : (const QList<TLogger *> &)_loggerList) {
         if (logger && logger->isOpen())
             logger->flush();
     }

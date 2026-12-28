@@ -20,6 +20,6 @@ public:
     void setFileName(const QString &name);
 
 private:
-    QFile logFile;
-    QMutex mutex;
+    QFile _logFile;
+    QMutex _mutex;
 };

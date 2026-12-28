@@ -33,11 +33,11 @@ protected slots:
     void handleError(QLocalSocket::LocalSocketError error);
 
 private:
-    QLocalSocket *busSocket {nullptr};
-    QByteArray readBuffer;
-    QByteArray sendBuffer;
-    QMutex mutexRead;
-    QMutex mutexWrite;
+    QLocalSocket *_busSocket {nullptr};
+    QByteArray _readBuffer;
+    QByteArray _sendBuffer;
+    QMutex _mutexRead;
+    QMutex _mutexWrite;
 
     TSystemBus();
     T_DISABLE_COPY(TSystemBus)

@@ -13,16 +13,16 @@ If a segmentation fault causes the *tadpole* process to go down, the *treefrog* 
 
 ## Multi-Processing Module – MPM
 
-There are two MPMs (Multi-Processing Modules) to create multiprocessing modules for the application server (AP server): *prefork* and *thread*. These are similar to Apache. You need to choose one of them and then specify it in setting file. The default is 'thread'.
+There are two MPMs (Multi-Processing Modules) for the application server (AP server): *thread* and *uring*. Choose one of them and specify it in the setting file. The default is 'thread'.
 
-* **prefork:** Create the process "fork" in advance, and then create socket as "listen". The action is performed during the process, and when the request has been operated and the response returned, the process disappears. Do not reuse it! If the action is down by fault or illegal operation, it wouldn't then affect any actions.  **[Deprecated]**
 * **thread:** Thread is created every time when there is a request. Action runs on the thread and when the request has been processed and the response sent, the thread disappears. The performance is good.
-* **hybrid:** Sockets are monitored by epoll system call and an HTTP request is processed on a thread. It's available on Linux only. It is implemented for the C10K problem that can maintain many sockets.
+* **uring:** The communication is processed by asynchronous I/O using io_uring of Linux, and actions run in a thread pool. It's available on Linux only. It is for applications which have many simultaneous connections or use WebSocket.
 
-If you use the thread module, performance can be very high (about 14x of 'prefork'). If you use the hybrid module on Linux, performance can be much better at high level load. However, when, for example, a segmentation fault occurs, each process can go down, therefore all threads can be down. If a certain action has a fault, other parallel running actions could also be affected. That would cause problems. In the case of the prefork module the process is divided into individual actions, so that this kind of concern can be avoided.
+The epoll module is deprecated. Use uring or thread instead.
 
-In addition, in case of using the thread or hybrid module setting, when a web application has a memory leak fault, by continuing operation, sooner or later the memory will be used up. Of course, the memory leak bug should be fixed, but if you cannot solve it, you can use the prefork module. Each time a process is exited you can avoid the memory being eaten up. However, it is annoying!<br>
-Be sure to consider the mentioned things above when choosing an MPM.
+When, for example, a segmentation fault occurs, the process goes down with all of its threads. Be aware that a fault in an action can affect other actions running in parallel.
+
+In addition, when a web application has a memory leak, the memory will be used up sooner or later by continuing operation. Be careful of memory leaks when allocating memory.
 
 ## Benchmark
 
@@ -79,7 +79,7 @@ About 562 times requests are executed per second. This is the number when the re
 
 In real web applications, the logic of controller and model is more complicated, and there should would be a large number of records, so performance would be less than the above. These figures should therefore be taken as a reference.
 
-##### In brief: Use 'thread' as your MPM. If using the WebSocket protocol, consider setting 'hybrid' as well.
+##### In brief: Use 'thread' as your MPM. If you have many simultaneous connections or use WebSocket on Linux, consider 'uring' as well.
 
 ### Benchmarks Site
 
