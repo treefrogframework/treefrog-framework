@@ -157,7 +157,7 @@ public:
         }
         inline ConstIterator operator--(int)
         {
-            int i = it++;
+            int i = it--;
             return ConstIterator(m, i);
         }
 

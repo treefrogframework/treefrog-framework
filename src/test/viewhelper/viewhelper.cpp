@@ -23,6 +23,8 @@ private slots:
     void imageTag();
     void stylesheetTag();
     void selectTag();
+    void allEndTags();
+    void linkToPopup();
 };
 
 
@@ -166,6 +168,27 @@ void TestViewHelper::selectTag()
     QString result2 = "</select>";
     QCOMPARE(actual1, result1);
     QCOMPARE(actual2, result2);
+}
+
+
+void TestViewHelper::allEndTags()
+{
+    ViewHelper view;
+    view.tag("div", THtmlAttribute());
+    view.tag("p", THtmlAttribute());
+    view.tag("b", THtmlAttribute());
+    QCOMPARE(view.endTag(), QString("</b>"));
+    QCOMPARE(view.allEndTags(), QString("</p></div>"));
+    QCOMPARE(view.allEndTags(), QString());
+}
+
+
+void TestViewHelper::linkToPopup()
+{
+    ViewHelper view;
+    QString actual = view.linkToPopup("text", QUrl("/a"), "win", QSize(300, 200), QPoint(100, 20));
+    QString result = "<a href=\"/a\" onclick=\"window.open(this.href, 'win', 'width=300,height=200,top=20,left=100'); return false;\">text</a>";
+    QCOMPARE(actual, result);
 }
 
 //TF_TEST_SQLLESS_MAIN(TestViewHelper)

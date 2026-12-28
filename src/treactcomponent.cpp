@@ -43,6 +43,15 @@ TReactComponent::TReactComponent(const QString &moduleName, const QStringList &s
 
 
 /*!
+  Destructor. The loaded modules remain cached.
+*/
+TReactComponent::~TReactComponent()
+{
+    delete _jsLoader;
+}
+
+
+/*!
   Adds the module \a moduleName to be loaded before the component.
   \sa TJSLoader::import()
 */

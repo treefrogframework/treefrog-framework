@@ -19,6 +19,11 @@ private slots:
     void dateTime();
     void parse();
     void bccNotSent();
+    void encoding_data();
+    void encoding();
+    void notEncodable();
+    void timeZone_data();
+    void timeZone();
 };
 
 
@@ -248,6 +253,127 @@ void TestMailMessage::bccNotSent()
     QVERIFY(data.contains("Subject: s\r\n"));
     QVERIFY(data.endsWith("\r\n\r\nBcc: body\r\n"));
     QCOMPARE(parsed.recipients(), QByteArrayList({"b@example.com", "c@example.com", "d@example.com"}));
+}
+
+
+void TestMailMessage::encoding_data()
+{
+    QTest::addColumn<QByteArray>("encoding");
+    QTest::addColumn<QByteArray>("charset");
+    QTest::addColumn<QString>("text");
+    QTest::addColumn<QByteArray>("encoded");
+
+    const QString accents = QString::fromUtf8("éàü");
+    const QString nihon = QString::fromUtf8("日本");
+    QTest::newRow("UTF-8") << QByteArray("UTF-8") << QByteArray("UTF-8") << accents << accents.toUtf8();
+    QTest::newRow("ISO-8859-1") << QByteArray("ISO-8859-1") << QByteArray("ISO-8859-1") << accents << accents.toLatin1();
+    QTest::newRow("iso-8859-1") << QByteArray("iso-8859-1") << QByteArray("ISO-8859-1") << accents << accents.toLatin1();
+    // Not supported, sent in UTF-8
+    QTest::newRow("ISO-2022-JP") << QByteArray("ISO-2022-JP") << QByteArray("UTF-8") << nihon << nihon.toUtf8();
+    QTest::newRow("Shift_JIS") << QByteArray("Shift_JIS") << QByteArray("UTF-8") << nihon << nihon.toUtf8();
+    QTest::newRow("UTF-16") << QByteArray("UTF-16") << QByteArray("UTF-8") << nihon << nihon.toUtf8();
+    QTest::newRow("unknown") << QByteArray("unknown") << QByteArray("UTF-8") << nihon << nihon.toUtf8();
+    QTest::newRow("empty") << QByteArray() << QByteArray("UTF-8") << nihon << nihon.toUtf8();
+}
+
+
+void TestMailMessage::encoding()
+{
+    QFETCH(QByteArray, encoding);
+    QFETCH(QByteArray, charset);
+    QFETCH(QString, text);
+    QFETCH(QByteArray, encoded);
+
+    const QByteArray word = "=?" + charset + "?B?" + encoded.toBase64() + "?=";
+    auto check = [&](const TMailMessage &msg) {
+        QCOMPARE(msg.rawHeader("Content-Type"), "text/plain; charset=\"" + charset + "\"");
+        QCOMPARE(msg.rawHeader("Subject"), word);
+        QCOMPARE(msg.subject(), text);
+        QCOMPARE(msg.from(), word + " <a@example.com>");
+        QCOMPARE(msg.body(), text + "\n" + text);
+        QVERIFY(msg.toByteArray().endsWith("\r\n\r\n" + encoded + "\r\n" + encoded));
+    };
+
+    TMailMessage msg(encoding);
+    msg.setSubject(text);
+    msg.setFrom("a@example.com", text);
+    msg.setBody(text + "\n" + text);
+    check(msg);
+    check(TMailMessage(msg));
+
+    // Parses a text, as TActionMailer does
+    check(TMailMessage("Subject: " + text + "\nFrom: " + text + " <a@example.com>\n\n" + text + "\n" + text, encoding));
+}
+
+
+void TestMailMessage::notEncodable()
+{
+    // Characters that ISO-8859-1 doesn't have must not be lost
+    const QString nihon = QString::fromUtf8("日本");
+    TMailMessage msg("ISO-8859-1");
+    msg.setSubject(nihon);
+    QCOMPARE(msg.subject(), nihon);
+    QCOMPARE(msg.rawHeader("Content-Type"), QByteArray("text/plain; charset=\"ISO-8859-1\""));
+
+    msg.setBody(nihon);
+    QCOMPARE(msg.body(), nihon);
+    QVERIFY(msg.toByteArray().endsWith("\r\n\r\n" + nihon.toUtf8()));
+    QCOMPARE(msg.rawHeader("Content-Type"), QByteArray("text/plain; charset=\"UTF-8\""));
+}
+
+
+void TestMailMessage::timeZone_data()
+{
+    QTest::addColumn<QByteArray>("zone");
+    QTest::addColumn<QByteArray>("winter");
+    QTest::addColumn<QByteArray>("summer");
+
+    QTest::newRow("New York") << QByteArray("America/New_York") << QByteArray("-0500") << QByteArray("-0400");
+    QTest::newRow("London") << QByteArray("Europe/London") << QByteArray("+0000") << QByteArray("+0100");
+    QTest::newRow("Tokyo") << QByteArray("Asia/Tokyo") << QByteArray("+0900") << QByteArray("+0900");
+    QTest::newRow("Kolkata") << QByteArray("Asia/Kolkata") << QByteArray("+0530") << QByteArray("+0530");
+    QTest::newRow("St. John's") << QByteArray("America/St_Johns") << QByteArray("-0330") << QByteArray("-0230");
+    QTest::newRow("UTC") << QByteArray("UTC") << QByteArray("+0000") << QByteArray("+0000");
+}
+
+
+void TestMailMessage::timeZone()
+{
+#ifndef Q_OS_UNIX
+    QSKIP("The time zone can't be changed by TZ");
+#else
+    QFETCH(QByteArray, zone);
+    QFETCH(QByteArray, winter);
+    QFETCH(QByteArray, summer);
+
+    const bool isSet = qEnvironmentVariableIsSet("TZ");
+    const QByteArray saved = qgetenv("TZ");
+    auto restore = qScopeGuard([&]() {
+        if (isSet) {
+            qputenv("TZ", saved);
+        } else {
+            qunsetenv("TZ");
+        }
+        tzset();
+    });
+    qputenv("TZ", zone);
+    tzset();
+
+    const QDateTime jan(QDate(2026, 1, 15), QTime(12, 0));
+    const QDateTime jul(QDate(2026, 7, 15), QTime(12, 0));
+    const QByteArray janstr = THttpUtility::toHttpDateTimeString(jan);
+    const QByteArray julstr = THttpUtility::toHttpDateTimeString(jul);
+    QCOMPARE(janstr, "Thu, 15 Jan 2026 12:00:00 " + winter);
+    QCOMPARE(julstr, "Wed, 15 Jul 2026 12:00:00 " + summer);
+    QCOMPARE(THttpUtility::fromHttpDateTimeString(janstr).toSecsSinceEpoch(), jan.toSecsSinceEpoch());
+    QCOMPARE(THttpUtility::fromHttpDateTimeString(julstr).toSecsSinceEpoch(), jul.toSecsSinceEpoch());
+    QCOMPARE(THttpUtility::toHttpDateTimeString(jan.toUTC()).right(5), QByteArray("+0000"));
+
+    // Now
+    const QByteArray now = THttpUtility::timeZone();
+    QVERIFY(now == winter || now == summer);
+    QCOMPARE(THttpUtility::toHttpDateTimeString(QDateTime::currentDateTime()).right(5), now);
+#endif
 }
 
 TF_TEST_MAIN(TestMailMessage)

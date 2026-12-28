@@ -11,7 +11,22 @@
 #include <THttpUtility>
 using namespace Tf;
 
-constexpr auto DEFAULT_CONTENT_TYPE = "text/plain";
+namespace {
+
+QByteArray plainTextType(QStringConverter::Encoding encoding)
+{
+    return QByteArray("text/plain; charset=\"") + QStringConverter::nameForEncoding(encoding) + '"';
+}
+
+// Returns the encoding if it has all the characters of the string; otherwise returns UTF-8
+QStringConverter::Encoding encodingFor(const QString &str, QStringConverter::Encoding encoding)
+{
+    QStringEncoder encoder(encoding);
+    const QByteArray encoded = encoder.encode(str);
+    return (encoder.hasError()) ? QStringConverter::Utf8 : encoding;
+}
+
+}
 
 /*!
   \class TMailMessage
@@ -46,8 +61,10 @@ TMailMessage::TMailMessage(const TMailMessage &other) :
 
 
 /*!
-  Constructs an empty message with the character set \a encoding in the
-  Content-Type header.
+  Constructs an empty message, whose headers and body are encoded in the
+  character set \a encoding. UTF-8 and ISO-8859-1 are supported; UTF-8 is used
+  for the others, and also if the text has a character that ISO-8859-1 doesn't
+  have.
 */
 TMailMessage::TMailMessage(const QByteArray &encoding) :
     TInternetMessageHeader()
@@ -85,18 +102,19 @@ TMailMessage::TMailMessage(const QString &str, const QByteArray &encoding) :
 */
 void TMailMessage::init(const QByteArray &encoding)
 {
-    QStringEncoder encoder(encoding.data());
-    if (!encoder.isValid()) {
-        encoder = QStringEncoder(QStringConverter::Utf8);
+    const auto enc = QStringConverter::encodingForName(encoding.constData());
+    if (enc == QStringConverter::Latin1) {
+        _encoding = QStringConverter::Latin1;
+    } else {
+        _encoding = QStringConverter::Utf8;
+        if (enc != QStringConverter::Utf8 && !encoding.isEmpty()) {
+            Tf::warn("Unsupported character set of mail: {}. UTF-8 is used.", encoding.constData());
+        }
     }
 
     // Sets default values
     setCurrentDate();
-    QByteArray type = DEFAULT_CONTENT_TYPE;
-    type += "; charset=\"";
-    type += encoder.name();
-    type += '\"';
-    setContentType(type);
+    setContentType(plainTextType(_encoding));
 }
 
 
@@ -140,7 +158,8 @@ void TMailMessage::parse(const QString &str)
                     j = header.length();
                 }
 
-                ba += THttpUtility::toMimeEncoded(header.mid(i, j - i), _encoding);
+                const QString text = header.mid(i, j - i);
+                ba += THttpUtility::toMimeEncoded(text, encodingFor(text, _encoding));
                 i = j;
             }
         }
@@ -172,7 +191,7 @@ QString TMailMessage::subject() const
 */
 void TMailMessage::setSubject(const QString &subject)
 {
-    setRawHeader("Subject", THttpUtility::toMimeEncoded(subject, _encoding));
+    setRawHeader("Subject", THttpUtility::toMimeEncoded(subject, encodingFor(subject, _encoding)));
 }
 
 
@@ -193,7 +212,7 @@ void TMailMessage::addAddress(const QByteArray &field, const QByteArray &address
             addr += uname;
         } else {
             // multibyte char
-            addr += THttpUtility::toMimeEncoded(friendlyName, _encoding);
+            addr += THttpUtility::toMimeEncoded(friendlyName, encodingFor(friendlyName, _encoding));
         }
         addr += ' ';
     }
@@ -346,6 +365,14 @@ QString TMailMessage::body() const
 */
 void TMailMessage::setBody(const QString &body)
 {
+    const auto encoding = encodingFor(body, _encoding);
+    if (encoding != _encoding) {
+        if (contentType() == plainTextType(_encoding)) {
+            setContentType(plainTextType(encoding));
+        }
+        _encoding = encoding;
+    }
+
     QByteArray ba = QStringEncoder(_encoding).encode(body);
     _mailBody.resize(0);
     _mailBody.reserve(ba.length() + ba.count('\n'));

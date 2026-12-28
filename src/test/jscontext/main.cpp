@@ -6,6 +6,12 @@
 #include "../../tjsinstance.h"
 #include "../../tjsloader.h"
 #include "../../treactcomponent.h"
+#ifdef __GLIBC__
+#if __GLIBC_PREREQ(2, 33)
+#include <malloc.h>
+#define HAVE_MALLINFO2
+#endif
+#endif
 
 
 class JSContext : public QObject
@@ -42,6 +48,7 @@ private slots:
     void reactjsxCommonJs();
     void reactComponent_data();
     void reactComponent();
+    void reactComponentLeak();
     void benchmark();
 };
 
@@ -300,6 +307,24 @@ void JSContext::transform()
         auto result = js->call("JSXTransformer.transform", QJSValue(jsx)).property("code").toString();
         QCOMPARE(result, output);
     }
+}
+
+
+void JSContext::reactComponentLeak()
+{
+#ifdef HAVE_MALLINFO2
+    auto create = [](int count) {
+        for (int i = 0; i < count; i++) {
+            TReactComponent component("Hello");
+        }
+        return mallinfo2().uordblks;
+    };
+    const size_t before = create(100);
+    const size_t after = create(2000);
+    QVERIFY2(after < before + 2000 * 16, qPrintable(QString("leaked %1 bytes").arg(after - before)));
+#else
+    QSKIP("mallinfo2() is required");
+#endif
 }
 
 

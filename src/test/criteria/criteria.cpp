@@ -1,6 +1,7 @@
 #include <TfTest/TfTest>
 #include <TCriteria>
 #include <TCriteriaConverter>
+#include <TSqlORMapper>
 #include <TSqlObject>
 #include <QSqlDatabase>
 #include <QSqlError>
@@ -72,6 +73,7 @@ private slots:
     void negateEmpty();
     void largeIn_data();
     void largeIn();
+    void iteratorDecrement();
 };
 
 
@@ -191,6 +193,17 @@ void TestCriteria::largeIn()
     const QString where = TCriteriaConverter<ItemObject>(TCriteria(ItemObject::Point, TSql::In, lst), QSqlDatabase::database(CONNECTION)).toString();
     QCOMPARE(where.count(" IN ("), (count + 999) / 1000);
     QVERIFY(!where.contains("()"));
+}
+
+
+void TestCriteria::iteratorDecrement()
+{
+    TSqlORMapper<ItemObject>::ConstIterator it;
+    it.it = 5;
+    QCOMPARE((it--).it, 5);
+    QCOMPARE(it.it, 4);
+    QCOMPARE((--it).it, 3);
+    QCOMPARE(it.it, 3);
 }
 
 

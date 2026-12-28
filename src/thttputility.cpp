@@ -11,6 +11,7 @@
 #include <QMap>
 #include <QUrl>
 #include <QStringEncoder>
+#include <cstdlib>
 #include <format>
 #include <string>
 
@@ -345,38 +346,21 @@ QByteArray THttpUtility::getResponseReasonPhrase(Tf::StatusCode statusCode)
     return reasonPhrase.value((int)statusCode);
 }
 
+// Returns the offset from UTC, such as "+0900"
+static QByteArray formatUtcOffset(int secs)
+{
+    const int mins = std::abs(secs) / 60;
+    const std::string str = std::format("{}{:02}{:02}", (secs < 0 ? '-' : '+'), mins / 60, mins % 60);
+    return QByteArray(str.data(), str.size());
+}
+
 /*!
-  Returns the numeric time zone of this computer, such as "+0900".
+  Returns the current numeric time zone of this computer, such as "+0900". It
+  changes when daylight saving time begins or ends.
 */
 QByteArray THttpUtility::timeZone()
 {
-    long offset = 0;  // minutes
-
-#if defined(Q_OS_WIN)
-    TIME_ZONE_INFORMATION tzi;
-    std::memset(&tzi, 0, sizeof(tzi));
-    GetTimeZoneInformation(&tzi);
-    offset = -tzi.Bias;
-
-#elif defined(Q_OS_UNIX)
-    time_t ltime = 0;
-    tm *t = 0;
-#if defined(_POSIX_THREAD_SAFE_FUNCTIONS)
-    tzset();
-    tm res;
-    t = localtime_r(&ltime, &res);
-#else
-    t = localtime(&ltime);
-#endif  // _POSIX_THREAD_SAFE_FUNCTIONS
-    offset = t->tm_gmtoff / 60;
-#endif  // Q_OS_UNIX
-
-    QByteArray tz;
-    tz += (offset > 0) ? '+' : '-';
-    offset = qAbs(offset);
-    tz += QString("%1%2").arg(offset / 60, 2, 10, QLatin1Char('0')).arg(offset % 60, 2, 10, QLatin1Char('0')).toLatin1();
-    tSystemDebug("tz: {}", (const char*)tz.data());
-    return tz;
+    return formatUtcOffset(QDateTime::currentDateTime().offsetFromUtc());
 }
 
 // Formats in the IMF-fixdate of RFC 9110. Does not use strftime(), whose names depend on the locale.
@@ -397,29 +381,16 @@ static QByteArray formatHttpDateTime(std::time_t time)
 }
 
 /*!
-  Returns the string of the \a dateTime with the offset of the time zone, such as
-  "Mon, 1 Jan 2024 09:00:00 +0900". The time specification of \a dateTime must be
-  Qt::LocalTime or Qt::UTC. This is the format for e-mails; for the header
-  fields of HTTP, use toHttpDateTimeUTCString().
+  Returns the string of the \a dateTime with its offset from UTC, such as
+  "Mon, 1 Jan 2024 09:00:00 +0900". The offset is the one at the \a dateTime, so
+  daylight saving time is taken into account. This is the format for e-mails; for
+  the header fields of HTTP, use toHttpDateTimeUTCString().
 */
 QByteArray THttpUtility::toHttpDateTimeString(const QDateTime &dateTime)
 {
     QByteArray d = QLocale(QLocale::C).toString(dateTime, HTTP_DATE_TIME_FORMAT).toLatin1();
     d += ' ';
-
-    switch (dateTime.timeSpec()) {
-    case Qt::LocalTime:
-        d += timeZone();
-        break;
-
-    case Qt::UTC:
-        d += "+0000";
-        break;
-
-    default:
-        Tf::warn("Invalid time specification");
-        break;
-    }
+    d += formatUtcOffset(dateTime.offsetFromUtc());
     return d;
 }
 

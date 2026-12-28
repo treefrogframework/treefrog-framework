@@ -131,7 +131,7 @@ QString TViewHelper::linkToPopup(const QString &text, const QUrl &url, const QSt
     if (!topLeft.isNull()) {
         if (string.right(1) != "'")
             string += ",";
-        string.append("top=").append(QString::number(topLeft.x())).append(",left=").append(QString::number(topLeft.y()));
+        string.append("top=").append(QString::number(topLeft.y())).append(",left=").append(QString::number(topLeft.x()));
     }
 
     if (!windowStyle.isEmpty()) {
@@ -249,13 +249,14 @@ QString TViewHelper::endTag()
 
 /*!
   Returns the end-tags of all elements opened by formTag(), selectTag() or
-  tag(), in the order in which they were opened, and forgets them. For nested
-  elements, call endTag() for each of them.
+  tag(), from the last opened one to the first, and forgets them.
 */
 QString TViewHelper::allEndTags()
 {
-    QString tags = _endTags.join("");
-    _endTags.clear();
+    QString tags;
+    while (!_endTags.isEmpty()) {
+        tags += _endTags.takeLast();
+    }
     return tags;
 }
 
