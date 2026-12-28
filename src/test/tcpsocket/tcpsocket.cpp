@@ -403,9 +403,16 @@ void TestTcpSocket::disconnectedWhileSending()
     socket.connectToHost("127.0.0.1", server.port());
     QVERIFY(socket.waitForConnected(1000));
     int fd = server.accept();
-    const QByteArray data(64 * 1024 * 1024, 'a');  // Larger than the buffers of the sockets
-    QCOMPARE(socket.sendData(data), (int64_t)data.size());
-    QVERIFY(!socket.waitForDataSent(100));  // timeout
+
+    // Sends until the buffers of the sockets are full. Sending once is not enough
+    // on Windows, where send() accepts data of any size if the buffer has room.
+    const QByteArray data(8 * 1024 * 1024, 'a');
+    bool sent = true;
+    for (int i = 0; i < 16 && sent; ++i) {
+        QCOMPARE(socket.sendData(data), (int64_t)data.size());
+        sent = socket.waitForDataSent(100);
+    }
+    QVERIFY(!sent);  // timeout
     QCOMPARE(socket.state(), Tf::SocketState::Connected);
     tf_close_socket(fd);
 
