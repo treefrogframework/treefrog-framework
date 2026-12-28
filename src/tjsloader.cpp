@@ -34,6 +34,12 @@
   the application.ini; the default is "script;node_modules". JavaScript is
   executed by QJSEngine, so the functions of Node.js and of browsers aren't
   available.
+
+  Each module loaded by require() has its own \a module and \a exports. All the
+  modules required in a file are loaded before the file is executed, even those
+  required in a function. If modules require each other, one of them gets the
+  \a exports of the other before it is filled; use it after loading, and don't
+  replace \a module.exports in such modules.
   \sa TJSModule, TJSInstance
 */
 
@@ -434,29 +440,31 @@ void TJSLoader::replaceRequire(TJSModule *context, QString &content, const QDir 
             varName = context->_loadedFiles.value(filePath);
 
             if (varName.isEmpty()) {
+                varName = varprefix.arg(QString::number(Tf::rand32_r(), 36)).arg(QString::number(pos, 36));
+                // Defines a function that returns the exports of the module, which has its own 'module' object
+                context->evaluate(QString("var %1=function(){return %1.module.exports;};%1.module={exports:{}};").arg(varName));
+                // Inserts the file path before loading the module, because modules may require each other
+                context->_loadedFiles.insert(filePath, varName);
+
                 auto require = read(filePath);
                 // replaces 'require'
                 replaceRequire(context, require, QFileInfo(filePath).dir());
-                if (require.isEmpty()) {
-                    continue;
-                }
-
-                varName = varprefix.arg(QString::number(Tf::rand32_r(), 36)).arg(QString::number(pos, 36));
-                require.prepend(QString("var %1=function(){").arg(varName));
-                require.append(";return module.exports;}();");
+                require.prepend("(function(module,exports){");
+                require.append(QString("\n})(%1.module,%1.module.exports);").arg(varName));  // The last line may be a comment
 
                 QJSValue res = context->evaluate(require, module);
                 if (res.isError()) {
                     tSystemError("TJSLoader evaluation error: {}", module);
+                    context->evaluate(varName + ".module.exports=undefined;");
+                    context->_loadedFiles.remove(filePath);
                 } else {
                     tSystemDebug("TJSLoader evaluation completed: {}", module);
-                    // Inserts the loaded file path
-                    context->_loadedFiles.insert(filePath, varName);
                 }
             }
 
-            content.replace(pos, match.capturedLength(), varName);
-            pos += varName.length();
+            const QString call = varName + "()";
+            content.replace(pos, match.capturedLength(), call);
+            pos += call.length();
         } else {
             pos++;
         }
@@ -466,11 +474,17 @@ void TJSLoader::replaceRequire(TJSModule *context, QString &content, const QDir 
 
 /*!
   Compiles the code \a jsx in JSX to JavaScript and returns it. The module
-  JSXTransformer is required in the search paths.
+  JSXTransformer is required in the search paths; if it can't be loaded, returns
+  an empty string.
 */
 QString TJSLoader::compileJsx(const QString &jsx)
 {
     auto *transform = TJSLoader("JSXTransformer", "JSXTransformer").load();
+    if (!transform) {
+        tSystemError("TJSLoader: JSXTransformer can't be loaded");
+        return QString();
+    }
+
     QJSValue jscode = transform->call("JSXTransformer.transform", QJSValue(jsx));
     //tSystemDebug("code:{}", qUtf8Printable(jscode.property("code").toString()));
     return jscode.property("code").toString();

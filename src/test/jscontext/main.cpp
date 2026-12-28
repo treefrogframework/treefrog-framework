@@ -1,6 +1,7 @@
 #include <TfTest/TfTest>
 #include <QJSEngine>
 #include <QJSValue>
+#include <QLoggingCategory>
 #include "../../tjsmodule.h"
 #include "../../tjsinstance.h"
 #include "../../tjsloader.h"
@@ -15,12 +16,15 @@ class JSContext : public QObject
 
 private slots:
     void initTestCase();
+    void compileJsxWithoutTransformer();
     void eval_data();
     void eval();
     void callAsConstructor_data();
     void callAsConstructor();
     void require_data();
     void require();
+    void requireExports_data();
+    void requireExports();
     void callFunc_data();
     void callFunc();
     void callFunc1_data();
@@ -44,7 +48,28 @@ private slots:
 
 void JSContext::initTestCase()
 {
+    // Suppresses the large number of warnings on the bundled scripts, such as react.js
+    QLoggingCategory::setFilterRules("qt.qml.usedbeforedeclared=false");
     TJSLoader::setDefaultSearchPaths({"."});
+}
+
+
+void JSContext::compileJsxWithoutTransformer()
+{
+    // Must be tested first, because the loaded JSXTransformer is cached
+    const QString currentDir = QDir::currentPath();
+    auto restore = qScopeGuard([&]() {
+        QDir::setCurrent(currentDir);
+        TJSLoader::setDefaultSearchPaths({"."});
+    });
+    QVERIFY(QDir::setCurrent("js"));
+    TJSLoader::setDefaultSearchPaths({});
+
+    QCOMPARE(TJSLoader::compileJsx("<div/>"), QString());
+
+    const QString jsx = QDir::current().absoluteFilePath("react_samlple.jsx");
+    TReactComponent component(jsx, {QDir::currentPath()});
+    QCOMPARE(component.renderToString("<MyComponent/>"), QString());
 }
 
 
@@ -150,6 +175,38 @@ void JSContext::require()
         auto result2 = instance.call(method, methodArg).toString();
         QCOMPARE(result2, output);
     }
+}
+
+
+void JSContext::requireExports_data()
+{
+    QTest::addColumn<QStringList>("modules");  // assigned to the variables m0, m1, ...
+    QTest::addColumn<QString>("expr");
+    QTest::addColumn<QString>("output");
+
+    QTest::newRow("exports") << QStringList {"exports"} << "m0.hello('world')" << "Hello world";
+    QTest::newRow("no exports") << QStringList {"sub", "noexports"} << "JSON.stringify(m1)" << "{}";
+    QTest::newRow("members 1") << QStringList {"member1", "member2"} << "JSON.stringify(m0)" << "{\"one\":1}";
+    QTest::newRow("members 2") << QStringList {"member1", "member2"} << "JSON.stringify(m1)" << "{\"two\":2}";
+    QTest::newRow("same module") << QStringList {"member1", "member1"} << "m0 === m1" << "true";
+    QTest::newRow("cycle") << QStringList {"cycle1"} << "m0.other()" << "cycle2,cycle1";
+    QTest::newRow("cycle, both") << QStringList {"cycle1", "cycle2"} << "m1.other()" << "cycle1";
+    QTest::newRow("empty") << QStringList {"empty"} << "JSON.stringify(m0)" << "{}";
+    QTest::newRow("comment at end") << QStringList {"comment"} << "m0" << "comment";
+}
+
+
+void JSContext::requireExports()
+{
+    QFETCH(QStringList, modules);
+    QFETCH(QString, expr);
+    QFETCH(QString, output);
+
+    TJSModule js;
+    for (int i = 0; i < modules.count(); i++) {
+        js.import("m" + QString::number(i), "./js/" + modules[i] + ".js");
+    }
+    QCOMPARE(js.evaluate(expr).toString(), output);
 }
 
 

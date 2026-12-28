@@ -42,7 +42,7 @@ TJSModule::TJSModule(QObject *parent) :
     _lastFunc()
 {
     _jsEngine->installExtensions(QJSEngine::ConsoleExtension);
-    _jsEngine->evaluate("exports={};module={};module.exports={};");
+    _jsEngine->evaluate("module={exports:{}};exports=module.exports;");
 }
 
 

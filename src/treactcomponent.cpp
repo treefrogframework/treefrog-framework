@@ -64,8 +64,8 @@ void TReactComponent::import(const QString &defaultMember, const QString &module
 
 /*!
   Renders the \a component written in JSX, e.g.\ "<Hello/>", and returns the HTML.
-  If the module can't be loaded, returns an empty string. The module is reloaded
-  if its file has been updated.
+  If the module or JSXTransformer can't be loaded, returns an empty string. The
+  module is reloaded if its file has been updated.
 */
 QString TReactComponent::renderToString(const QString &component)
 {
@@ -87,7 +87,12 @@ QString TReactComponent::renderToString(const QString &component)
         return QString();
     }
 
-    QString func = QLatin1String("ReactDOMServer.renderToString(") + TJSLoader::compileJsx(component) + QLatin1String(");");
+    const QString code = TJSLoader::compileJsx(component);
+    if (code.isEmpty()) {
+        return QString();
+    }
+
+    QString func = QLatin1String("ReactDOMServer.renderToString(") + code + QLatin1String(");");
     tSystemDebug("TReactComponent func: {}", func);
     return context->evaluate(func).toString();
 }

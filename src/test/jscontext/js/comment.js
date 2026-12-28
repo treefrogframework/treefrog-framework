@@ -1,0 +1,1 @@
+module.exports = 'comment'; // no newline at the end
