@@ -1,6 +1,9 @@
 #!/bin/bash
 
 #
+# Release test: creates applications by the installed tools, builds them and
+# checks the main functions over HTTP.
+#
 APPNAME=blogapp
 BASEDIR=$(cd $(dirname $0) && pwd)
 APPROOT=$BASEDIR/$APPNAME
@@ -10,6 +13,8 @@ RANDOMTXT="1234567890123456asdfghjklLKJHGFDSA_____"
 TREEFROG=treefrog
 TSPAWN=tspawn
 PORT=8885
+URL=http://localhost:$PORT
+CURL="curl -sS -m 20"
 
 # Function
 row_count()
@@ -27,59 +32,28 @@ cleanup()
   rm -rf $APPNAME
 }
 
-testcase()
+section()
 {
-  # Start Check
-  cd $APPROOT
-  $TREEFROG -p $PORT -d || exit
-  sleep 1
-  $TREEFROG -k stop || exit
-  sleep 1
-  $TREEFROG -p $PORT -d || exit
-  sleep 1
+  echo
+  echo "---- $*"
+}
 
-  # GET method
-  mkdir -p $WORKDIR
-  cd $WORKDIR
-  wget http://localhost:$PORT/blog/index || exit
-  wget http://localhost:$PORT/blog/create || exit
+ok()
+{
+  echo "OK: $*"
+}
 
-  # POST method
-  # create1
-  curl --data-urlencode 'blog[title]=hello' --data-urlencode 'blog[body]=Hello world.' http://localhost:$PORT/blog/create > create1 || exit
-  [ `row_count` = "1" ] || exit
-
-  wget http://localhost:$PORT/blog/show/1 || exit
-
-  # create2
-  curl --data-urlencode 'blog[title]=Hi!' --data-urlencode 'blog[body]=Hi, all' http://localhost:$PORT/blog/create > create2 || exit
-  [ `row_count` = "2" ] || exit
-
-  wget http://localhost:$PORT/blog/show/2 || exit
-
-  # update
-  curl --data-urlencode 'blog[id]=1' --data-urlencode 'blog[title]=Hi!' --data-urlencode "blog[body]=$RANDOMTXT" http://localhost:$PORT/blog/save/1 > save1 || exit
-  [ `row_count` = "2" ] || exit
-
-  # update check
-  wget http://localhost:$PORT/blog/show/1 -O show1 || exit
-  if ! grep "$RANDOMTXT" show1 >/dev/null 2>&1; then exit 1; fi
-
-  # delete
-  curl  --data-urlencode 'dummy'  http://localhost:$PORT/blog/remove/1  > remove1 || exit
-  [ `row_count` = "1" ] || exit
-
-  curl  --data-urlencode 'dummy'  http://localhost:$PORT/blog/remove/2  > remove2 || exit
-  [ `row_count` = "0" ] || exit
-
-  # API
-  curl -sS http://localhost:$PORT/apibook/index | jq . || exit
-  curl -sS http://localhost:$PORT/apibook/get/1 | jq . || exit
-  curl -sS -X POST http://localhost:$PORT/apibook/remove/1 | jq . || exit
-
-  # Stop app
-  cd $APPROOT
-  $TREEFROG -k stop || exit
+fail()
+{
+  echo "NG: $*"
+  for f in $WORKDIR/body $APPROOT/log/treefrog.log $APPROOT/log/app.log; do
+    if [ -f "$f" ]; then
+      echo "== $f"
+      tail -n 20 "$f"
+      echo
+    fi
+  done
+  exit 1
 }
 
 replace()
@@ -89,8 +63,256 @@ replace()
   mv -f "$2".$$ "$2"
 }
 
+# Sets a value of application.ini:  set_config key value
+set_config()
+{
+  replace "s|^$1=.*|$1=$2|" $APPROOT/config/application.ini
+  grep "^$1=$2" $APPROOT/config/application.ini >/dev/null || fail "set_config $1"
+}
+
+# Checks the status code and the body:  http status text path [curl options]
+http()
+{
+  local status=$1 text=$2 path=$3 code
+  shift 3
+  code=`$CURL -o $WORKDIR/body -w '%{http_code}' "$@" "$URL$path"` || fail "curl $path"
+  [ "$code" = "$status" ] || fail "$path $*  status: $code, expected: $status"
+  if [ -n "$text" ]; then
+    grep -F -e "$text" $WORKDIR/body >/dev/null || fail "$path $*  not found: $text"
+  fi
+  ok "$status $path"
+}
+
+# Waits until the server responds
+wait_server()
+{
+  local i
+  for i in `seq 100`; do
+    curl -s -m 5 -o /dev/null $URL/ && return
+    sleep 0.1
+  done
+  fail "no response from the server"
+}
+
+start_app()
+{
+  cd $APPROOT
+  rm -f log/treefrog.log
+  $TREEFROG -p $PORT -d || fail "start"
+  wait_server
+  mkdir -p $WORKDIR
+}
+
+stop_app()
+{
+  cd $APPROOT
+  $TREEFROG -k stop || fail "stop"
+  $TREEFROG -k status && fail "still running"
+  curl -s -m 5 -o /dev/null $URL/ && fail "still listening"
+
+  # The manager logs 'tfserver error detected(1)' also when it stops the server normally
+  if [ "$1" != "ignore_errors" ]; then
+    grep -E ' (ERROR|FATAL) ' log/treefrog.log | grep -vF 'tfserver error detected(1)' && fail "errors in treefrog.log"
+  fi
+  ok "stop"
+}
+
+# Scaffold and API
+test_scaffold()
+{
+  section "Scaffold"
+  http 200 "" /blog/index
+  http 200 "" /blog/create
+
+  # create
+  http 302 "" /blog/create --data-urlencode 'blog[title]=hello' --data-urlencode 'blog[body]=Hello world.'
+  [ `row_count` = "1" ] || fail "create"
+  http 200 "Hello world." /blog/show/1
+
+  http 302 "" /blog/create --data-urlencode 'blog[title]=<b>Hi!</b>' --data-urlencode 'blog[body]=こんにちは'
+  [ `row_count` = "2" ] || fail "create"
+  http 200 "こんにちは" /blog/show/2
+  if [ "${1/vue/}" = "$1" ]; then  # the vue templates output it in JSON
+    grep -F "<b>Hi!" $WORKDIR/body && fail "not escaped"
+  fi
+
+  # update
+  http 302 "" /blog/save/1 --data-urlencode 'blog[id]=1' --data-urlencode 'blog[title]=Hi!' --data-urlencode "blog[body]=$RANDOMTXT"
+  [ `row_count` = "2" ] || fail "save"
+  http 200 "$RANDOMTXT" /blog/show/1
+
+  # delete
+  http 302 "" /blog/remove/1 -d dummy
+  [ `row_count` = "1" ] || fail "remove"
+  http 302 "" /blog/remove/2 -d dummy
+  [ `row_count` = "0" ] || fail "remove"
+
+  # API
+  local path
+  for path in "index" "get/1" "remove/1 -X POST"; do
+    $CURL $URL/apibook/$path | jq -e . >/dev/null || fail "API $path"
+    ok "/apibook/$path"
+  done
+}
+
+# Main functions of the HTTP server
+test_http()
+{
+  section "HTTP"
+  cd $WORKDIR
+  rm -f cookies
+
+  # request
+  http 200 '"query":"日本 &"' "/check/echo?q=%E6%97%A5%E6%9C%AC%20%26"
+  http 200 '"form":"日本 &"' /check/echo --data-urlencode "f=日本 &"
+  http 200 '"json":{"a":[1,"b"]}' /check/echo -H "Content-Type: application/json" -d '{"a": [1, "b"]}'
+  http 200 '"method":"PUT"' /check/echo -X PUT -d "f=1"
+
+  # HEAD has no body
+  [ "`$CURL -I -o /dev/null -w '%{http_code} %{size_download}' $URL/check/echo`" = "200 0" ] || fail "HEAD"
+  ok "HEAD"
+
+  # upload and download
+  head -c 3000000 /dev/urandom > random.bin
+  http 200 "uploaded" /check/upload -F "file=@random.bin"
+  http 200 "" /check/download
+  cmp random.bin body || fail "uploaded file differs"
+
+  # static file
+  cp random.bin $APPROOT/public/check.bin
+  http 200 "" /check.bin
+  cmp random.bin body || fail "static file differs"
+  http 304 "" /check.bin -z "`date -u '+%a, %d %b %Y %H:%M:%S GMT'`"
+
+  # session, cookie and redirection
+  http 200 "count=1" /check/counter -c cookies -b cookies
+  http 200 "count=2" /check/counter -c cookies -b cookies
+  http 200 "cookie=" /check/chocolate -c cookies -b cookies
+  http 200 "cookie=chocolate" /check/chocolate -c cookies -b cookies
+  http 200 '"query":"redirected"' /check/move -L
+
+  # errors
+  http 404 "" /none.html
+  http 404 "" /check/none
+  http 404 "" /none/index
+  http 404 "" /../config/application.ini --path-as-is
+
+  # keep-alive
+  [ "`$CURL -w '%{num_connects}' -o /dev/null $URL/check/echo -o /dev/null $URL/check.bin`" = "10" ] || fail "keep-alive"
+  ok "keep-alive"
+
+  # concurrent requests
+  [ "`seq 300 | xargs -P 20 -I{} curl -sS -m 20 -o /dev/null -w '%{http_code}\n' "$URL/check/echo?q={}" | sort | uniq -c | tr -s ' '`" = " 300 200" ] || fail "concurrent requests"
+  ok "concurrent requests"
+
+  # logs
+  http 200 "logged" /check/logging
+  grep "releasetest 12345" $APPROOT/log/app.log >/dev/null || fail "app.log"
+  grep "/check/logging" $APPROOT/log/access.log >/dev/null || fail "access.log"
+  ok "logs"
+}
+
+# Opens a WebSocket, sends a text and closes it
+test_websocket()
+{
+  section "WebSocket"
+  (exec 3<>/dev/tcp/127.0.0.1/$PORT) || fail "WebSocket connection"  # in a subshell, since a failed exec exits
+  exec 3<>/dev/tcp/127.0.0.1/$PORT
+  printf 'GET /foo HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n' >&3
+  cat <&3 > $WORKDIR/body &
+  local pid=$!
+  sleep 0.5
+  printf '\x81\x82\x00\x00\x00\x00hi' >&3  # text
+  sleep 0.5
+  printf '\x88\x80\x00\x00\x00\x00' >&3  # close
+  sleep 0.5
+  kill $pid 2>/dev/null
+  wait $pid 2>/dev/null
+  exec 3>&-
+
+  grep -a "^HTTP/1.1 101" $WORKDIR/body >/dev/null || fail "WebSocket handshake"
+  grep -a "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=" $WORKDIR/body >/dev/null || fail "WebSocket accept key"
+  grep -a "echo:hi" $WORKDIR/body >/dev/null || fail "WebSocket message"
+  ok "WebSocket"
+}
+
+# Commands of the manager
+test_manager()
+{
+  section "Manager"
+  cd $APPROOT
+  $TREEFROG -k status || fail "status"
+  $TREEFROG -l | grep "$APPNAME" || fail "list"
+
+  local manager=`$TREEFROG -m`
+  local server=`pgrep -P $manager`
+  [ -n "$server" ] || fail "no server process"
+
+  # restart
+  $TREEFROG -k restart || fail "restart"
+  wait_new_server $manager "$server"
+  ok "restart"
+
+  # recovery from a crash
+  server=`pgrep -P $manager`
+  kill -KILL $server
+  wait_new_server $manager "$server"
+  ok "recovery"
+}
+
+# Waits until all the server processes are replaced:  wait_new_server manager old-servers
+wait_new_server()
+{
+  local i pid new
+  for i in `seq 150`; do
+    sleep 0.1
+    new=`pgrep -P $1`
+    for pid in $2; do
+      echo "$new" | grep -x $pid >/dev/null && continue 2
+    done
+    [ -n "$new" ] && wait_server && return
+  done
+  fail "server process not replaced"
+}
+
+# Tests with the MPMs
+test_mpm()
+{
+  local mpm
+  for mpm in $*; do
+    section "MPM: $mpm"
+    set_config MultiProcessingModule $mpm
+    start_app
+    test_http
+    test_websocket
+    stop_app
+  done
+}
+
+# Generators other than the scaffold
+generate_others()
+{
+  $TSPAWN c check echo upload download counter chocolate move logging || fail "controller"
+  $TSPAWN m book || fail "model"
+  $TSPAWN u user_account user_name password Account || fail "usermodel"
+  $TSPAWN o blog Article || fail "sqlobject"
+  $TSPAWN h util || fail "helper"
+  $TSPAWN v blog || fail "validator"
+  $TSPAWN l info send || fail "mailer"
+  $TSPAWN h unused || fail "helper"
+  yes | $TSPAWN d unused || fail "delete"  # asks for confirmation
+  [ -f helpers/unused.h ] && fail "delete"
+
+  cp $BASEDIR/checkcontroller.h $BASEDIR/checkcontroller.cpp controllers/
+
+  # Endpoint that sends back the text
+  replace "s|onTextReceived(const QString &)|onTextReceived(const QString \&text)|" controllers/fooendpoint.cpp
+  replace "s|// write code|sendText(\"echo:\" + text);|" controllers/fooendpoint.cpp
+}
+
 test_app()
 {
+  section "Application $*"
   cd $BASEDIR
   if [ -d "$APPNAME" ]; then
     $TREEFROG -k abort $APPNAME
@@ -98,48 +320,64 @@ test_app()
   fi
 
   # New application
-  $TSPAWN new $APPNAME $1
-  sqlite3 $DBFILE < create_blog_table.sql || exit
+  $TSPAWN new $APPNAME $1 || fail "new"
+  sqlite3 $DBFILE < create_blog_table.sql || fail "sqlite3"
 
   # Frontend
   if [ "$2" = "with_vite+vue" ]; then
     cd $APPROOT
-    yarn create vite frontend --template vue || exit
+    yarn create vite frontend --template vue || fail "yarn create"
     cp ../vite.config.js frontend/
     cp ../main.js frontend/src/
     cd frontend
-    yarn || exit
+    yarn || fail "yarn"
   fi
 
   cd $APPROOT
-  $TSPAWN --show-tables || exit
-  $TSPAWN s blog || exit
-  $TSPAWN s food || exit
-  $TSPAWN ms fuga || exit
-  $TSPAWN w foo || exit
-  $TSPAWN a book || exit
+  $TSPAWN --show-tables || fail "show-tables"
+  $TSPAWN s blog || fail "scaffold"
+  $TSPAWN s food || fail "scaffold"
+  $TSPAWN ms fuga || fail "mongoscaffold"
+  $TSPAWN w foo || fail "websocket"
+  $TSPAWN a book || fail "api"
+  [ "$2" = "full" ] && generate_others
   replace "s|\[product\]|\[prod\]|" config/database.ini
   replace "s|\[dev\]|\[product\]|" config/database.ini
 
   if [ "$2" = "with_vite+vue" ]; then
     cd $APPROOT/frontend
-    yarn build --emptyOutDir || exit
+    yarn build --emptyOutDir || fail "yarn build"
   fi
 
   # QMake build check
   cd $APPROOT
   if which qmake6 >/dev/null; then
-    qmake6 -r || exit
+    qmake6 -r || fail "qmake"
   else
-    qmake -r || exit
+    qmake -r || fail "qmake"
   fi
   make -j4
-  make || exit
-  $TREEFROG --show-routes || exit
-  $TREEFROG --settings || exit
+  make || fail "make"
+  $TREEFROG --show-routes || fail "show-routes"
+  $TREEFROG --settings || fail "settings"
 
   # Test
-  testcase
+  start_app
+  test_scaffold "$1"
+  stop_app
+
+  if [ "$2" = "full" ]; then
+    start_app
+    test_manager
+    stop_app ignore_errors  # contains the crash caused by the test
+
+    if [ "`uname`" = "Linux" ]; then
+      test_mpm thread uring epoll
+    else
+      test_mpm thread
+    fi
+    set_config MultiProcessingModule thread
+  fi
 
   cd $APPROOT
   rm -f lib/*
@@ -150,7 +388,11 @@ test_app()
   cmake --version
   cmake -S . -B build
   make -j4 -C build
-  make -C build || exit
+  make -C build || fail "cmake build"
+
+  start_app
+  http 200 "" /blog/index
+  stop_app
 
   cd $APPROOT
   rm -f lib/*
@@ -160,9 +402,15 @@ test_app()
 
 
 ## Main ##
-trap 'cleanup' 2 3 15 EXIT
+exec < /dev/null  # never waits for input
+trap 'cleanup' EXIT
+trap 'exit 1' 2 3 15
 
-test_app "--template erb"
+$TREEFROG -v || exit 1
+$TSPAWN --show-drivers | grep QSQLITE || fail "SQLite driver not found"
+
+test_app "--template erb" full
+test_app "--template otama"
 test_app "--template vue"
 test_app "--template vite+vue" with_vite+vue
 

@@ -30,7 +30,7 @@ protected:
     void clear();
 
 private:
-    int64_t _lengthToRead {0};
+    int64_t _lengthToRead {-1};  // -1: the header is not received yet
     uint _idleElapsed {0};
     TActionWorker *_worker {nullptr};
 
