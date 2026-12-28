@@ -444,7 +444,7 @@ QDateTime THttpUtility::fromHttpDateTimeString(const QByteArray &dateTime)
     int64_t offset = 0;  // secs
     if (tz != "GMT") {
         bool ok = false;
-        const int hhmm = tz.mid(1).toInt(&ok);
+        const int64_t hhmm = tz.mid(1).toInt(&ok);
         if (tz.length() != 5 || (tz[0] != '+' && tz[0] != '-') || !ok) {
             Tf::warn("Invalid time zone: {}", tz.data());
             return QDateTime();
