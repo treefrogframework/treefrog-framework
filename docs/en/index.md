@@ -37,13 +37,25 @@ Try TreeFrog Framework which combines high productivity and high speed operation
 
 ## <i class="fa fa-bell" aria-hidden="true"></i> News
 
+Dec. 28, 2026
+### TreeFrog Framework 2.13.0 release <span style="color: red;">New!</span>
+
+ - Supported WebSocket in MPM uring, and improved the performance of MPM thread and uring.
+ - Deprecated MPM epoll, which is still available. Use uring or thread instead.
+ - Supported the Forwarded header. The setting 'EnableForwardedForHeader' is replaced by 'ForwardedHeader'.
+ - Fixed bugs of the Redis, memcached and MongoDB clients, including a crash of pooled connections on macOS and Windows.
+ - Fixed bugs of SQL, mail, WebSocket and JavaScript modules.
+ - Sped up the shared memory KVS.
+ - Updated mongo-c-driver to v2.6.1 and lz4 to v1.12.0.
+ - Removed tf_close(), sendTextToWebSocket() and sendBinaryToWebSocket().
+
+  [<i class="fas fa-download"></i> Download this version](/en/download/)
+
 Aug. 8, 2026
-### TreeFrog Framework 2.12.1 release <span style="color: red;">New!</span>
+### TreeFrog Framework 2.12.1 release
 
  - Added support for returning the RequestHeaderFieldsTooLarge status code.
  - Fixed a NULL-byte truncation bug.
-
-  [<i class="fas fa-download"></i> Download this version](/en/download/)
 
 Jul. 18, 2026
 ### TreeFrog Framework version 2.12.0 release
