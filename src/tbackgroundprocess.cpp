@@ -11,15 +11,14 @@
 
   Create an object with \a new. To receive the result, pass an object of a
   subclass of TBackgroundProcessHandler. Both are deleted automatically when the
-  process finished.
+  process finished or failed to start, so don't use them after that; to use them,
+  call setAutoDelete(false) before start().
 
   \code
   auto *process = new TBackgroundProcess;
   process->start("convert", {"in.png", "out.jpg"}, QIODevice::ReadOnly, new ConvertHandler);
   \endcode
 
-  \warning Without a handler, the object isn't deleted automatically even if
-  autoDelete() is true.
   \sa TBackgroundProcessHandler, https://doc.qt.io/qt-6/qprocess.html
 */
 
@@ -31,6 +30,14 @@
 TBackgroundProcess::TBackgroundProcess(QObject *parent) :
     QProcess(parent)
 {
+    // Queued, so that this object is deleted after the handler
+    QObject::connect(this, &QProcess::finished, this, &TBackgroundProcess::handleFinished, Qt::QueuedConnection);
+    QObject::connect(this, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) {  // finished() isn't emitted
+            handleFinished();
+        }
+    }, Qt::QueuedConnection);
+
     moveToThread(Tf::app()->databaseContextMainThread());
 }
 
@@ -48,7 +55,12 @@ void TBackgroundProcess::connectToSlots(TBackgroundProcessHandler *handler)
         QObject::connect(this, SIGNAL(stateChanged(QProcess::ProcessState)), handler, SLOT(handleStateChanged(QProcess::ProcessState)));
         QObject::connect(this, SIGNAL(errorOccurred(QProcess::ProcessError)), handler, SLOT(handleErrorOccurred(QProcess::ProcessError)));
         QObject::connect(this, SIGNAL(finished(int, QProcess::ExitStatus)), handler, SLOT(deleteAutoDeleteHandler()));
-        QObject::connect(this, SIGNAL(finished(int, QProcess::ExitStatus)), this, SLOT(handleFinished()), Qt::QueuedConnection);
+        QObject::connect(this, &QProcess::errorOccurred, handler, [handler](QProcess::ProcessError error) {
+            if (error == QProcess::FailedToStart) {  // finished() isn't emitted
+                handler->deleteAutoDeleteHandler();
+            }
+        });
+        QObject::connect(this, &QObject::destroyed, handler, [handler]() { handler->_process = nullptr; });
 
         handler->_process = this;
     }
@@ -99,8 +111,8 @@ void TBackgroundProcess::start(OpenMode mode, TBackgroundProcessHandler *handler
 
 
 /*!
-  Returns true if this object is deleted automatically when the process finished.
-  Default is true. It is effective only when a handler is given.
+  Returns true if this object is deleted automatically when the process finished
+  or failed to start. Default is true.
 */
 bool TBackgroundProcess::autoDelete() const
 {
@@ -109,7 +121,8 @@ bool TBackgroundProcess::autoDelete() const
 
 
 /*!
-  Sets whether this object is deleted automatically when the process finished.
+  Sets whether this object is deleted automatically when the process finished or
+  failed to start. Call this before start().
 */
 void TBackgroundProcess::setAutoDelete(bool autoDelete)
 {

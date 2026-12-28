@@ -41,7 +41,7 @@ TBackgroundProcessHandler::TBackgroundProcessHandler(QObject *parent) :
 
 /*!
   Returns true if this handler is deleted automatically when the process
-  finished. Default is true.
+  finished or failed to start. Default is true.
 */
 bool TBackgroundProcessHandler::autoDelete() const
 {
@@ -50,7 +50,8 @@ bool TBackgroundProcessHandler::autoDelete() const
 
 
 /*!
-  Sets whether this handler is deleted automatically when the process finished.
+  Sets whether this handler is deleted automatically when the process finished or
+  failed to start.
 */
 void TBackgroundProcessHandler::setAutoDelete(bool autoDelete)
 {
@@ -70,7 +71,8 @@ void TBackgroundProcessHandler::deleteAutoDeleteHandler()
 
 /*!
   \fn TBackgroundProcess *TBackgroundProcessHandler::backgroundProcess() const
-  Returns the process, from which the outputs can be read.
+  Returns the process, from which the outputs can be read. Returns a null pointer
+  after the process was deleted.
 */
 
 /*!
@@ -101,6 +103,6 @@ void TBackgroundProcessHandler::deleteAutoDeleteHandler()
 /*!
   \fn void TBackgroundProcessHandler::handleErrorOccurred(QProcess::ProcessError)
   This handler is called when an error occurred with the process. If the process
-  failed to start, handleFinished() isn't called, so neither the process nor this
-  handler is deleted automatically.
+  failed to start, i.e.\ the error is QProcess::FailedToStart, handleFinished()
+  isn't called, and the process and this handler are deleted automatically.
 */

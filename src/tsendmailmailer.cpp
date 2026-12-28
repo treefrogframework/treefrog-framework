@@ -23,6 +23,8 @@ QMutex sendMutex;
 
 /*!
   Constructs a mailer that uses the \a command, such as "/usr/sbin/sendmail".
+  The command is executed with the option -i and the address of the recipient,
+  and must read the message from the standard input until the end of it.
 */
 TSendmailMailer::TSendmailMailer(const QString &command, QObject *parent) :
     QObject(parent),
@@ -96,7 +98,7 @@ bool TSendmailMailer::send()
 
     for (auto &recipt : recipients) {
         args.clear();
-        args << recipt;
+        args << "-i" << recipt;  // -i: doesn't regard a line of only a dot as the end of the message
 
         QProcess sendmail;
         sendmail.start(_sendmailCmd, args);
@@ -106,7 +108,8 @@ bool TSendmailMailer::send()
         }
 
         sendmail.write(rawmail);
-        sendmail.write("\n.\n");
+        sendmail.write("\n");
+        sendmail.closeWriteChannel();
         sendmail.waitForFinished();
         tSystemDebug("Mail sent. Recipients: {}", recipt.data());
     }

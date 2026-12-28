@@ -442,7 +442,32 @@ bool TSmtpMailer::cmdData(const QByteArray &message)
     if (cmd(data) != 354) {
         return false;
     }
-    return (cmd(message + CRLF + '.' + CRLF) == 250);
+
+    QByteArray lines;
+    lines.reserve(message.length() + message.length() / 32);
+
+    // Doubles the dot at the beginning of a line (RFC 5321, 4.5.2). Otherwise, a line of only a dot ends the message,
+    // and the rest of it is executed as commands. A bare CR or LF, which some servers regard as a line break, is
+    // converted to CRLF.
+    bool lineHead = true;
+    for (int i = 0; i < message.length(); ++i) {
+        const char c = message[i];
+        if (c == '\r' || c == '\n') {
+            if (c == '\r' && i + 1 < message.length() && message[i + 1] == '\n') {
+                ++i;
+            }
+            lines += CRLF;
+            lineHead = true;
+            continue;
+        }
+
+        if (c == '.' && lineHead) {
+            lines += '.';
+        }
+        lines += c;
+        lineHead = false;
+    }
+    return (cmd(lines + CRLF + '.' + CRLF) == 250);
 }
 
 
