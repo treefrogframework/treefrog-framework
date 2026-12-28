@@ -34,9 +34,9 @@ HttpOutputEncoding=UTF-8
 # If this value is empty, the system's locale is used.
 Locale=
 
-# Specify the multiprocessing module, such as thread or epoll.
+# Specify the multiprocessing module, such as thread or uring.
 #  thread: multithreading assigned to each socket, available for all platforms
-#  epoll: scalable I/O event notification (epoll) in single thread, Linux only
+#  uring: asynchronous I/O (io_uring) with coroutines and a thread pool, Linux only
 MultiProcessingModule=thread
 
 # Specify the absolute or relative path of the temporary directory
@@ -195,11 +195,17 @@ MPM.thread.MaxAppServers=1
 MPM.thread.MaxThreadsPerAppServer=128
 
 ##
-## MPM epoll section
+## MPM uring section
 ##
 
-# Number of application server processes to be started.
-MPM.epoll.MaxAppServers=1
+# Number of application server processes to be started. If 0 is
+# specified, it is the number of the CPU cores.
+MPM.uring.MaxAppServers=0
+
+# Maximum number of action threads allowed to start simultaneously
+# per server process. Set max_connections parameter of the DBMS
+# to (MaxAppServers * MaxThreadsPerAppServer) or more.
+MPM.uring.MaxThreadsPerAppServer=16
 
 ##
 ## SystemLog settings

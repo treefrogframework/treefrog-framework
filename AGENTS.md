@@ -61,10 +61,13 @@ src/test/testall.sh                                    # all; cleans and rebuild
 - Servers (MPM), chosen by `MultiProcessingModule` in `application.ini`:
   - `thread`: `tthreadapplicationserver_*`, `tactionthread`. All platforms
   - `uring`: `turingserver_linux`, `turingcoroutine`, `turingawaiter`. Linux
-  - `epoll`: `tmultiplexingserver_linux`, `tepoll*`. Linux
+  - `epoll`: `tmultiplexingserver_linux`, `tepoll*`. Linux. Deprecated; don't
+    add features
 - SQL: `TSqlObject` and `TSqlORMapper` → `TCriteriaConverter` → `TSqlQuery`.
   Connections belong to `TSqlDatabasePool`.
 - KVS: `TRedis`, `TMemcached`, `TMongoQuery` → `t*driver` → `TKvsDatabasePool`.
+  The drivers of Redis and memcached use `TTcpSocket`, which doesn't depend on
+  the sockets of Qt.
 - Platform code is in files with the suffix `_linux`, `_unix`, `_macx`, `_win`,
   `_freebsd` or `_qt`, selected in `src/corelib.pro`.
 

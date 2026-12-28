@@ -8,8 +8,8 @@
  - Improved the performance of MPM thread and uring.
  - Speed up the shared memory KVS, and recover from the death of a process holding the lock.
  - Updated mongo-c-driver to v2.6.1 and lz4 to v1.12.0.
- - Removed tf_close() and the framework headers.
- - Removed sendTextToWebSocket() and sendBinaryToWebSocket().
+ - Deprecated MPM epoll. Use uring or thread instead.
+ - Removed tf_close(), the framework headers, sendTextToWebSocket() and sendBinaryToWebSocket().
  - Added AGENTS.md, a guide for AI coding agents, to new applications.
 
 ## 2.12.1
