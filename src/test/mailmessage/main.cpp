@@ -159,28 +159,30 @@ void TestMailMessage::dateTime_data()
     QTest::addColumn<QDateTime>("dateTime");
     QTest::addColumn<QString>("result");
 
-    // Timezone
+    // Offset of the local time zone at the date and time, such as "+0900"
+    auto offsetStr = [](const QDate &date, const QTime &time) {
 #if QT_VERSION >= 0x060700
-    uint utc = QDateTime(QDate(2000,1,1), QTime(0,0,0), QTimeZone::UTC).toSecsSinceEpoch();
-    uint local = QDateTime(QDate(2000,1,1), QTime(0,0,0), QTimeZone::LocalTime).toSecsSinceEpoch();
+        qint64 utc = QDateTime(date, time, QTimeZone::UTC).toSecsSinceEpoch();
+        qint64 local = QDateTime(date, time, QTimeZone::LocalTime).toSecsSinceEpoch();
 #else
-    uint utc = QDateTime(QDate(2000,1,1), QTime(0,0,0), Qt::UTC).toSecsSinceEpoch();
-    uint local = QDateTime(QDate(2000,1,1), QTime(0,0,0), Qt::LocalTime).toSecsSinceEpoch();
+        qint64 utc = QDateTime(date, time, Qt::UTC).toSecsSinceEpoch();
+        qint64 local = QDateTime(date, time, Qt::LocalTime).toSecsSinceEpoch();
 #endif
-    int offset = (utc - local) / 60;
-    QString offsetStr = QString("%1%2%3")
-        .arg(offset > 0 ? '+' : '-')
-        .arg(qAbs(offset) / 60, 2, 10, QLatin1Char('0'))
-        .arg(qAbs(offset) % 60, 2, 10, QLatin1Char('0'));
+        int offset = (utc - local) / 60;
+        return QString("%1%2%3")
+            .arg(offset >= 0 ? '+' : '-')  // "+0000" for UTC
+            .arg(qAbs(offset) / 60, 2, 10, QLatin1Char('0'))
+            .arg(qAbs(offset) % 60, 2, 10, QLatin1Char('0'));
+    };
 
 #if QT_VERSION >= 0x060700
-    QTest::newRow("1") << QDateTime(QDate(2011,3,28), QTime(12,11,04), QTimeZone::LocalTime) << "Mon, 28 Mar 2011 12:11:04 " + offsetStr;
-    QTest::newRow("2") << QDateTime(QDate(2014,3,31), QTime( 1, 0, 0), QTimeZone::LocalTime) << "Mon, 31 Mar 2014 01:00:00 " + offsetStr;
+    QTest::newRow("1") << QDateTime(QDate(2011,3,28), QTime(12,11,04), QTimeZone::LocalTime) << "Mon, 28 Mar 2011 12:11:04 " + offsetStr(QDate(2011,3,28), QTime(12,11,04));
+    QTest::newRow("2") << QDateTime(QDate(2014,3,31), QTime( 1, 0, 0), QTimeZone::LocalTime) << "Mon, 31 Mar 2014 01:00:00 " + offsetStr(QDate(2014,3,31), QTime( 1, 0, 0));
     QTest::newRow("3") << QDateTime(QDate(2011,3,28), QTime(12,11,04), QTimeZone::UTC) << "Mon, 28 Mar 2011 12:11:04 +0000";
     QTest::newRow("4") << QDateTime(QDate(2014,3,31), QTime( 1, 0, 0), QTimeZone::UTC) << "Mon, 31 Mar 2014 01:00:00 +0000";
 #else
-    QTest::newRow("1") << QDateTime(QDate(2011,3,28), QTime(12,11,04), Qt::LocalTime) << "Mon, 28 Mar 2011 12:11:04 " + offsetStr;
-    QTest::newRow("2") << QDateTime(QDate(2014,3,31), QTime( 1, 0, 0), Qt::LocalTime) << "Mon, 31 Mar 2014 01:00:00 " + offsetStr;
+    QTest::newRow("1") << QDateTime(QDate(2011,3,28), QTime(12,11,04), Qt::LocalTime) << "Mon, 28 Mar 2011 12:11:04 " + offsetStr(QDate(2011,3,28), QTime(12,11,04));
+    QTest::newRow("2") << QDateTime(QDate(2014,3,31), QTime( 1, 0, 0), Qt::LocalTime) << "Mon, 31 Mar 2014 01:00:00 " + offsetStr(QDate(2014,3,31), QTime( 1, 0, 0));
     QTest::newRow("3") << QDateTime(QDate(2011,3,28), QTime(12,11,04), Qt::UTC) << "Mon, 28 Mar 2011 12:11:04 +0000";
     QTest::newRow("4") << QDateTime(QDate(2014,3,31), QTime( 1, 0, 0), Qt::UTC) << "Mon, 31 Mar 2014 01:00:00 +0000";
 
