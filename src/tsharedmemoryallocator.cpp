@@ -11,10 +11,14 @@
 #include <atomic>
 #include <cstring>
 #include <cerrno>
-#include <climits>
+#include <cstdint>
 #include <bit>
 
 constexpr ushort CHECKDIGITS = 0x08C0;
+constexpr int BLOCK_SIZE_BITS = 47;  // bits of the block size, 128TB
+
+// Max size of a block; limited by size_t on 32-bit platforms
+constexpr size_t MAX_BLOCK_SIZE = ((1ULL << BLOCK_SIZE_BITS) - 1 < SIZE_MAX) ? (size_t)((1ULL << BLOCK_SIZE_BITS) - 1) : SIZE_MAX;
 
 namespace Tf {
 
@@ -34,8 +38,8 @@ struct alloc_table {
 //  bins 0..63 : 32-byte steps  (size < 2048)
 //  bins 64..  : 4 steps per power of two
 constexpr int NUM_32B_BINS = 64;
-constexpr int NUM_BINS = NUM_32B_BINS + (32 - 11) * 4;
-constexpr int BIN_MAP_SIZE = (NUM_BINS + 63) / 64;  // = 3
+constexpr int NUM_BINS = NUM_32B_BINS + (BLOCK_SIZE_BITS - 11) * 4;
+constexpr int BIN_MAP_SIZE = (NUM_BINS + 63) / 64;  // = 4
 
 // Program break header
 struct program_break_header_t {
@@ -56,10 +60,10 @@ struct program_break_header_t {
 
 
 struct alloc_header_t {
-    ushort rsv {CHECKDIGITS};
-    uchar freed {0};
-    uchar padding {0};
-    uint size {0};
+    // Packed in 64 bits, not to enlarge the header of every block
+    uint64_t rsv : 16 {CHECKDIGITS};
+    uint64_t freed : 1 {0};
+    uint64_t size : BLOCK_SIZE_BITS {0};
     uintptr_t nextg {0};
     uintptr_t prevg {0};
 
@@ -68,6 +72,8 @@ struct alloc_header_t {
     void set_next(alloc_header_t *p) { nextg = p ? (uintptr_t)p - (uintptr_t)this : 0; }
     void set_prev(alloc_header_t *p) { prevg = p ? (uintptr_t)p - (uintptr_t)this : 0; }
 };
+
+static_assert(sizeof(alloc_header_t) == sizeof(uint64_t) + sizeof(uintptr_t) * 2);
 
 // Links of a free block, stored in the payload area of the block
 struct free_links_t {
@@ -84,10 +90,10 @@ namespace {
 inline int binIndex(size_t size)
 {
     if (size < Tf::NUM_32B_BINS * 32) {
-        return size >> 5;
+        return (int)(size >> 5);
     }
     int lg = (int)std::bit_width(size) - 1;  // floor(log2(size)) >= 11
-    return Tf::NUM_32B_BINS + (lg - 11) * 4 + ((size >> (lg - 2)) & 3);
+    return Tf::NUM_32B_BINS + (lg - 11) * 4 + (int)((size >> (lg - 2)) & 3);
 }
 
 // Returns the links stored in the payload of the free block
@@ -315,7 +321,7 @@ Tf::alloc_header_t *TSharedMemoryAllocator::free_block(size_t size)
   pass a stale pointer to a freed or reused block, so this never asserts
   and never reads outside the data area.
 */
-uint TSharedMemoryAllocator::allocSize(const void *ptr) const
+size_t TSharedMemoryAllocator::allocSize(const void *ptr) const
 {
     if (!_pb_header || !ptr) {
         return 0;
@@ -333,16 +339,17 @@ uint TSharedMemoryAllocator::allocSize(const void *ptr) const
     }
 
     // The block must be in the data area
-    if (header->size > (size_t)(_pb_header->end() - (const char *)ptr)) {
+    const size_t size = header->size;
+    if (size > (size_t)(_pb_header->end() - (const char *)ptr)) {
         return 0;
     }
-    return header->size;
+    return size;
 }
 
 
-Tf::alloc_header_t *TSharedMemoryAllocator::divide(Tf::alloc_header_t *block, uint size)
+Tf::alloc_header_t *TSharedMemoryAllocator::divide(Tf::alloc_header_t *block, size_t size)
 {
-    uint d = size % 32;
+    size_t d = size % 32;
     size += d ? 32 - d : 0;
 
     if (!block || block->size < size + sizeof(Tf::alloc_header_t)) {
@@ -454,15 +461,15 @@ void *TSharedMemoryAllocator::malloc(size_t reqsize)
         return nullptr;
     }
 
-    if (reqsize > UINT_MAX - 31) {
-        // too large for the block size (uint) after rounding up
+    if (reqsize > MAX_BLOCK_SIZE - 31) {
+        // too large for the block size after rounding up
         errno = ENOMEM;
         return nullptr;
     }
 
     // rounds up to 32bytes
     size_t size = reqsize;
-    uint d = size % 32;
+    size_t d = size % 32;
     size += d ? 32 - d : 0;
 
     Tf::alloc_header_t *header = free_block(size);
@@ -506,7 +513,7 @@ void *TSharedMemoryAllocator::calloc(uint num, uint nsize)
         return nullptr;
     }
 
-    uint size = num * nsize;
+    size_t size = (size_t)num * nsize;
     // check mul overflow
     if (nsize != size / num) {
         return nullptr;
@@ -584,7 +591,7 @@ void TSharedMemoryAllocator::dump() const
     tSystemDebug("block info: head = {:#x}, tail = {:#x}", (quint64)_pb_header->alloc_head(), (quint64)_pb_header->alloc_tail());
     while (cur) {
         tSystemDebug("addr = {:#x}, size = {}, freed = {}, next = {:#x}, prev = {:#x}",
-            (quint64)cur, cur->size, cur->freed, (quint64)cur->next(), (quint64)cur->prev());
+            (quint64)cur, (quint64)cur->size, (int)cur->freed, (quint64)cur->next(), (quint64)cur->prev());
         cur = cur->next();
     }
 }

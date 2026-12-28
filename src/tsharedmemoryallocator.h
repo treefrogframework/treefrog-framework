@@ -17,7 +17,7 @@ public:
     void *calloc(uint num, uint nsize);
     void *realloc(void *ptr, size_t size);
     void free(void *ptr);
-    uint allocSize(const void *ptr) const;
+    size_t allocSize(const void *ptr) const;
     size_t mapSize() const;
     void *origin() const { return (void *)_origin; }
     bool lock();
@@ -44,7 +44,7 @@ private:
     Tf::alloc_header_t *free_block(size_t size);
 
     static Tf::alloc_header_t *merge(Tf::alloc_header_t *block, Tf::alloc_header_t *next);
-    static Tf::alloc_header_t *divide(Tf::alloc_header_t *block, uint size);
+    static Tf::alloc_header_t *divide(Tf::alloc_header_t *block, size_t size);
 
     TSharedMemory *_sharedMemory {nullptr};
     char *_origin {nullptr};

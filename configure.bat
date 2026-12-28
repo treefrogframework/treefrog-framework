@@ -6,6 +6,7 @@ set TFDIR=C:\TreeFrog\%VERSION%
 set MONGOC_VERSION=2.6.1
 set LZ4_VERSION=1.12.0
 set GLOG_VERSION=0.7.1
+set XXHASH_VERSION=0.8.4
 set BASEDIR=%~dp0
 set CL=/MP
 
@@ -245,6 +246,12 @@ if ERRORLEVEL 1 (
   pause
   exit /b 1
 )
+
+:: Links xxHash (header only)
+cd %BASEDIR%3rdparty
+rd /s /q  xxHash >nul 2>&1
+del /f /q xxHash >nul 2>&1
+mklink /j xxHash xxHash-%XXHASH_VERSION% >nul 2>&1
 
 :: Builds TreeFrog
 cd %BASEDIR%src

@@ -117,7 +117,7 @@ void TSharedMemoryKvsDriver::free(void *ptr)
 }
 
 
-uint TSharedMemoryKvsDriver::allocSize(const void *ptr) const
+size_t TSharedMemoryKvsDriver::allocSize(const void *ptr) const
 {
     return _allocator ? _allocator->allocSize(ptr) : 0;
 }

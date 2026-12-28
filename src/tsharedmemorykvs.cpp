@@ -12,6 +12,7 @@
 #include <QDataStream>
 #include <QtEndian>
 #include <atomic>
+#include <climits>
 #include <cstring>
 #include <utility>
 #if defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
@@ -23,6 +24,7 @@
 
 const void *FREE = (void *)-1;
 constexpr int READ_RETRY_COUNT = 200;  // retries of a read without the lock
+constexpr size_t MAX_ITEM_SIZE = UINT_MAX - 31;  // the lengths are serialized in 32 bits
 
 namespace {
 
@@ -59,7 +61,7 @@ void serialize(char *dst, const QByteArray &key, const QByteArray &value, int64_
 // Reads the key and the expiration time at the beginning of the serialized
 // bucket in place, without copying them nor reading the value.
 // Returns a null key if the bucket is broken.
-inline std::pair<QByteArray, int64_t> readKeyAndExpires(const char *bucket, uint alcsize)
+inline std::pair<QByteArray, int64_t> readKeyAndExpires(const char *bucket, size_t alcsize)
 {
     if (alcsize < sizeof(quint32)) {
         return {};
@@ -73,7 +75,7 @@ inline std::pair<QByteArray, int64_t> readKeyAndExpires(const char *bucket, uint
 
 // Reads the value following the key and the expiration time in the
 // serialized bucket. Returns false if the bucket is broken.
-inline bool readValue(const char *bucket, uint alcsize, uint keyLength, QByteArray &value)
+inline bool readValue(const char *bucket, size_t alcsize, size_t keyLength, QByteArray &value)
 {
     size_t pos = sizeof(quint32) + keyLength + sizeof(qint64);
     if (pos + sizeof(quint32) > alcsize) {
@@ -239,7 +241,9 @@ void TSharedMemoryKvs::cleanup()
 
 /*!
   Sets the \a key to hold the \a value. If the key already holds a
-  value, it is overwritten, regardless of its type.
+  value, it is overwritten, regardless of its type. Returns false if
+  the total size of the key and the value is about 4GB or more, even if
+  the shared memory is larger.
  */
 bool TSharedMemoryKvs::set(const QByteArray &key, const QByteArray &value, int seconds)
 {
@@ -250,6 +254,11 @@ bool TSharedMemoryKvs::set(const QByteArray &key, const QByteArray &value, int s
     const int64_t now = Tf::getMSecsSinceEpoch();
     const int64_t expires = now + (int64_t)seconds * 1000;
     const size_t size = serializedSize(key, value);
+
+    if (size > MAX_ITEM_SIZE) {
+        Tf::error("Too large item.  size:{}", (quint64)size);
+        return false;
+    }
 
     if (!lock()) {
         return false;
@@ -364,7 +373,7 @@ uint TSharedMemoryKvs::find(const QByteArray &key) const
         }
 
         if (pbucket != FREE) {
-            uint alcsize = driver()->allocSize(pbucket);
+            size_t alcsize = driver()->allocSize(pbucket);
             auto [bkey, _] = readKeyAndExpires((const char *)pbucket, alcsize);
             if (bkey.isNull()) {
                 Q_ASSERT(0);
@@ -394,7 +403,7 @@ bool TSharedMemoryKvs::find(uint index, Bucket &bucket) const
         return false;
     }
 
-    uint alcsize = driver()->allocSize(pbucket);
+    size_t alcsize = driver()->allocSize(pbucket);
     if (alcsize == 0) {
         Q_ASSERT(0);
         return false;
@@ -474,7 +483,7 @@ bool TSharedMemoryKvs::read(const QByteArray &key, int64_t now, QByteArray &valu
         }
 
         const char *pbucket = (const char *)_h + g;
-        uint alcsize = driver()->allocSize(pbucket);
+        size_t alcsize = driver()->allocSize(pbucket);
         auto [bkey, bexpires] = readKeyAndExpires(pbucket, alcsize);
         if (bkey.isNull()) {
             return false;
@@ -620,7 +629,7 @@ void TSharedMemoryKvs::rehash()
     }
 
     uintptr_t *const oldt = _h->hashg();
-    int oldsize = _h->tableSize;
+    uint oldsize = _h->tableSize;
     uint newsize = oldsize;
 
     // Creates new table
@@ -637,7 +646,7 @@ void TSharedMemoryKvs::rehash()
     _h->tableSize = newsize;
     _h->setHashg(ptr);
 
-    for (int i = 0; i < oldsize; i++) {
+    for (uint i = 0; i < oldsize; i++) {
         uintptr_t g = *(oldt + i);
         void *pbucket = (g && g != (uintptr_t)-1) ? (char *)_h + g : nullptr;
 

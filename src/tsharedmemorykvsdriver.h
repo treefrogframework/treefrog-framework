@@ -23,7 +23,7 @@ public:
     void *calloc(uint num, uint nsize);
     void *realloc(void *ptr, size_t size);
     void free(void *ptr);
-    uint allocSize(const void *ptr) const;
+    size_t allocSize(const void *ptr) const;
     size_t mapSize() const;
     void *origin() const;
 

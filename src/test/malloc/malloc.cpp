@@ -30,6 +30,7 @@ private slots:
     void testHugeSize();
     void testAllocWithinMapping();
     void testAttachAfterShrink();
+    void testOver4GB();
 };
 
 
@@ -342,6 +343,63 @@ void TestMalloc::testAttachAfterShrink()
 
     QCOMPARE(blocksOther, 1);  // must see the block allocated by the creator
     QCOMPARE(blocksCreator, 1);
+}
+
+
+void TestMalloc::testOver4GB()
+{
+    //
+    // Free blocks merged into one of more than 4GB must keep the size.
+    // Only the block headers are written, so little memory is used really.
+    //
+    if (sizeof(size_t) < 8) {
+        QSKIP("64-bit only");
+    }
+
+    const QString name = "over4gtest.shm";
+    constexpr quint64 GB = 1024ULL * 1024 * 1024;
+    constexpr quint64 BLOCK = GB + GB / 2;
+    constexpr quint64 HEADER = 24;
+
+    auto *allocator = TSharedMemoryAllocator::initialize(name, 5 * GB);
+    if (!allocator) {
+        QSKIP("Shared memory of 5GB not available");
+    }
+
+    void *p1 = allocator->malloc(BLOCK);
+    void *p2 = allocator->malloc(BLOCK);
+    void *p3 = allocator->malloc(BLOCK);
+    void *last = allocator->malloc(32);  // prevents the free blocks from being released
+    const bool allocated = p1 && p2 && p3 && last;
+    const quint64 segment = allocator->dataSegmentSize();
+
+    allocator->free(p1);
+    allocator->free(p3);
+    allocator->free(p2);
+    const int freeBlocks = allocator->countFreeBlocks();
+    const quint64 freeSize = allocator->sizeOfFreeBlocks();
+
+    // Reuses the merged block for a block of more than 4GB
+    void *large = allocator->malloc(4 * GB + 32);
+    const quint64 largeSize = allocator->allocSize(large);
+    const quint64 restSize = allocator->sizeOfFreeBlocks();
+    const quint64 segment2 = allocator->dataSegmentSize();
+
+    allocator->free(large);
+    allocator->free(last);
+    const int blocks = allocator->countBlocks();
+
+    delete allocator;
+    TSharedMemoryAllocator::unlink(name);
+
+    QVERIFY(allocated);
+    QCOMPARE(freeBlocks, 1);
+    QCOMPARE(freeSize, 3 * BLOCK + 2 * HEADER);
+    QCOMPARE(large, p1);
+    QCOMPARE(largeSize, 4 * GB + 32);
+    QCOMPARE(restSize, freeSize - largeSize - HEADER);
+    QCOMPARE(segment2, segment);
+    QCOMPARE(blocks, 0);
 }
 
 
