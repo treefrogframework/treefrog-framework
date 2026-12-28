@@ -18,68 +18,90 @@ QMutex sendMutex;
   \class TSendmailMailer
   \brief The TSendmailMailer class provides a simple functionality to send
   emails by sendmail command.
-  \sa TActionMailer
+  \sa TActionMailer, TSmtpMailer
 */
 
+/*!
+  Constructs a mailer that uses the \a command, such as "/usr/sbin/sendmail".
+*/
 TSendmailMailer::TSendmailMailer(const QString &command, QObject *parent) :
     QObject(parent),
-    sendmailCmd(command),
-    mailMessage()
+    _sendmailCmd(command),
+    _mailMessage()
 {
 }
 
 
+/*!
+  Destructor.
+*/
 TSendmailMailer::~TSendmailMailer()
 {
-    if (!mailMessage.isEmpty()) {
+    if (!_mailMessage.isEmpty()) {
         tSystemWarn("Mail not sent. Deleted it.");
     }
 }
 
 
+/*!
+  Sends the \a message by the command and returns true if the command was started
+  for each of the recipients; otherwise returns false. The exit status of the
+  command isn't checked. This function blocks until it is completed.
+*/
 bool TSendmailMailer::send(const TMailMessage &message)
 {
-    mailMessage = message;
+    _mailMessage = message;
     bool res = send();
-    mailMessage.clear();
+    _mailMessage.clear();
     return res;
 }
 
 
+/*!
+  Queues the \a message and returns immediately. It is sent by the event loop of
+  the thread to which this mailer belongs, and then this mailer is deleted.
+  Therefore the mailer must be created with \a new.
+*/
 void TSendmailMailer::sendLater(const TMailMessage &message)
 {
-    mailMessage = message;
+    _mailMessage = message;
     QMetaObject::invokeMethod(this, "sendAndDeleteLater", Qt::QueuedConnection);
 }
 
 
+/*!
+  Sends the queued message and deletes this object. Internal use only.
+*/
 void TSendmailMailer::sendAndDeleteLater()
 {
     send();
-    mailMessage.clear();
+    _mailMessage.clear();
     deleteLater();
 }
 
 
+/*!
+  Sends the message that has been set. Internal use only.
+*/
 bool TSendmailMailer::send()
 {
     QMutexLocker locker(&sendMutex);  // Global lock for load reduction of mail server
-    if (sendmailCmd.isEmpty()) {
+    if (_sendmailCmd.isEmpty()) {
         return false;
     }
 
     QStringList args;
-    QByteArray rawmail = mailMessage.toByteArray();
-    const QByteArrayList recipients = mailMessage.recipients();
+    QByteArray rawmail = _mailMessage.toByteArray();
+    const QByteArrayList recipients = _mailMessage.recipients();
 
     for (auto &recipt : recipients) {
         args.clear();
         args << recipt;
 
         QProcess sendmail;
-        sendmail.start(sendmailCmd, args);
+        sendmail.start(_sendmailCmd, args);
         if (!sendmail.waitForStarted(5000)) {
-            tSystemError("Sendmail error. CMD: {}", sendmailCmd);
+            tSystemError("Sendmail error. CMD: {}", _sendmailCmd);
             return false;
         }
 
@@ -91,3 +113,8 @@ bool TSendmailMailer::send()
 
     return true;
 }
+
+/*!
+  \fn QString TSendmailMailer::key() const
+  Returns "sendmail".
+*/

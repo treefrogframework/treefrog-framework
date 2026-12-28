@@ -138,7 +138,7 @@ If you use a class, such as a model, in the ERB template, you will need to inclu
 Include these next:
 
 ```
- <%#include "blog.h" %>
+ <%#include "objects/blog.h" %>
 ```
 
 Note that there must be no space between '#' and 'include'. In this example, the blog.h file is to be included.

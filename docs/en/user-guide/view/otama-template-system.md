@@ -355,8 +355,8 @@ We talked about the presentation logic template being converted to C++ code. The
 For example, if you want to include *user.h* and *blog.h* files, you would write these in at the top of the presentation logic.
 
 ```
- #include "blog.h"
- #include "user.h"
+ #include "objects/blog.h"
+ #include "objects/user.h"
 ```
 
 All the same as the C++ code!<br>

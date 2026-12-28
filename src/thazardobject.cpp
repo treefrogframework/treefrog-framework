@@ -16,7 +16,7 @@ THazardObject::THazardObject(const THazardObject &)
 
 void THazardObject::deleteLater()
 {
-    if (!deleted.exchange(true)) {
+    if (!_deleted.exchange(true)) {
         THazardPtrManager::instance().push(this);
     }
     THazardPtrManager::instance().gc();

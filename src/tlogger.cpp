@@ -31,12 +31,18 @@ QByteArray logDateTimeFormat;  // DateTime format of application log
 }
 
 
+/*!
+  Sets the layout of the application log to \a layout.
+*/
 void Tf::setAppLogLayout(const QByteArray &layout)
 {
     logLayout = layout;
 }
 
 
+/*!
+  Sets the format of the timestamp of the application log to \a format.
+*/
 void Tf::setAppLogDateTimeFormat(const QByteArray &format)
 {
     logDateTimeFormat = format;
@@ -46,6 +52,11 @@ void Tf::setAppLogDateTimeFormat(const QByteArray &format)
 /*!
   \class TLogger
   \brief The TLogger class provides an abstract base of logging functionality.
+
+  This is the base class of the loggers of the application log, which are
+  specified in the logger.ini. To output a log from an application, use the
+  functions such as Tf::info() and tInfo().
+  \sa Tf::info(), tInfo()
 */
 
 /*!
@@ -76,8 +87,19 @@ QByteArray TLogger::logToByteArray(const TLog &log) const
 }
 
 /*!
-  Converts the log \a log to its textual representation and returns
-  a QByteArray containing the data.
+  Converts the log \a log to its textual representation according to the
+  \a layout and returns a QByteArray encoded by the \a encoding. The following
+  conversion characters are available in the layout:
+
+  \li %%d : Timestamp, in the format \a dateTimeFormat (ISO 8601 if it is empty)
+  \li %%p, %%P : Priority in lowercase or uppercase
+  \li %%t, %%T : Thread ID in decimal or hexadecimal
+  \li %%i, %%I : Process ID in decimal or hexadecimal
+  \li %%e : Duration
+  \li %%m : Message
+  \li %%n : Newline
+
+  A number after the % sign, such as %%5P, means the minimum width.
 */
 QByteArray TLogger::logToByteArray(const TLog &log, const QByteArray &layout, const QByteArray &dateTimeFormat, QStringConverter::Encoding encoding)
 {
@@ -182,7 +204,7 @@ QByteArray TLogger::logToByteArray(const TLog &log, const QByteArray &layout, co
 }
 
 /*!
-  Returns a QByteArray containing the priority \a priority.
+  Returns the name of the \a priority, such as "ERROR".
 */
 QByteArray TLogger::priorityToString(Tf::LogPriority priority)
 {
@@ -190,8 +212,9 @@ QByteArray TLogger::priorityToString(Tf::LogPriority priority)
 }
 
 /*!
-  Returns the default text encoding.
- */
+  Returns the encoding of the log, which is set by the setting
+  \a DefaultTextEncoding in the logger.ini. Default is UTF-8.
+*/
 QStringConverter::Encoding TLogger::encoding() const
 {
     if (!_encoding) {
@@ -215,7 +238,8 @@ QStringConverter::Encoding TLogger::encoding() const
 }
 
 /*!
-  Returns a reference to the value for the setting layout.
+  Returns a reference to the value of the setting \a Layout. Default is "%m%n".
+  \sa logToByteArray()
 */
 const QByteArray &TLogger::layout() const
 {
@@ -226,7 +250,8 @@ const QByteArray &TLogger::layout() const
 }
 
 /*!
-  Returns a reference to the value for the setting datetime format.
+  Returns a reference to the value of the setting \a DateTimeFormat. Default is
+  "yyyy-MM-dd hh:mm:ss".
 */
 const QByteArray &TLogger::dateTimeFormat() const
 {
@@ -237,7 +262,8 @@ const QByteArray &TLogger::dateTimeFormat() const
 }
 
 /*!
-  Returns the value for the setting priority threshold.
+  Returns the value of the setting \a Threshold. Logs of a lower priority than it
+  aren't output. Default is Tf::TraceLevel.
 */
 Tf::LogPriority TLogger::threshold() const
 {
@@ -249,7 +275,8 @@ Tf::LogPriority TLogger::threshold() const
 }
 
 /*!
-  Returns a reference to the value for the setting target device.
+  Returns a reference to the absolute path of the setting \a Target, which is the
+  output file. Default is "log/app.log".
 */
 const QString &TLogger::target() const
 {
@@ -312,4 +339,14 @@ const QString &TLogger::target() const
   \fn virtual void TLogger::flush()
   Flushes any buffered data to the device.
   This function should be called from any reimplementations of flush().
+*/
+
+/*!
+  \fn virtual void TLogger::log(const QByteArray &)
+  Writes the message to the device. This function must be thread-safe.
+*/
+
+/*!
+  \fn virtual TLogger::~TLogger()
+  Destructor.
 */

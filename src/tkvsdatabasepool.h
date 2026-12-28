@@ -33,11 +33,11 @@ private:
     void pool(KvsDbPtr dbptr);
 
     //mutable QRecursiveMutex _mutex;
-    TAtomic<uint> *lastCachedTime {nullptr};
-    int maxConnects {0};
-    QBasicTimer timer;
-    std::vector<TLockStack<KvsDbPtr>> availableDatabases;
-    std::vector<TLockStack<KvsDbPtr>> cachedDatabases;
+    TAtomic<uint> *_lastCachedTime {nullptr};
+    int _maxConnects {0};
+    QBasicTimer _timer;
+    std::vector<TLockStack<KvsDbPtr>> _availableDatabases;
+    std::vector<TLockStack<KvsDbPtr>> _cachedDatabases;
 
     T_DISABLE_COPY(TKvsDatabasePool)
     T_DISABLE_MOVE(TKvsDatabasePool)

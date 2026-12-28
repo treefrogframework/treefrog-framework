@@ -59,8 +59,8 @@ constexpr auto ENDPOINT_IMPL_TEMPLATE = "#include \"%1endpoint.h\"\n"
 
 WebSocketGenerator::WebSocketGenerator(const QString &n)
 {
-    name = fieldNameToEnumName(n);
-    name.remove(QRegularExpression("endpoint$", QRegularExpression::CaseInsensitiveOption));
+    _name = fieldNameToEnumName(n);
+    _name.remove(QRegularExpression("endpoint$", QRegularExpression::CaseInsensitiveOption));
 }
 
 
@@ -68,15 +68,15 @@ bool WebSocketGenerator::generate(const QString &dst) const
 {
     // Writes each files
     QDir dstDir(dst);
-    QString output = QString(ENDPOINT_HEADER_TEMPLATE).arg(name);
-    FileWriter(dstDir.filePath(name.toLower() + "endpoint.h")).write(output, false);
+    QString output = QString(ENDPOINT_HEADER_TEMPLATE).arg(_name);
+    FileWriter(dstDir.filePath(_name.toLower() + "endpoint.h")).write(output, false);
 
-    output = QString(ENDPOINT_IMPL_TEMPLATE).arg(name.toLower()).arg(name);
-    FileWriter(dstDir.filePath(name.toLower() + "endpoint.cpp")).write(output, false);
+    output = QString(ENDPOINT_IMPL_TEMPLATE).arg(_name.toLower()).arg(_name);
+    FileWriter(dstDir.filePath(_name.toLower() + "endpoint.cpp")).write(output, false);
 
     // Updates the project file
     ProjectFileGenerator progen(dstDir.filePath("controllers.pro"));
     QStringList files;
-    files << name.toLower() + "endpoint.h" << name.toLower() + "endpoint.cpp";
+    files << _name.toLower() + "endpoint.h" << _name.toLower() + "endpoint.cpp";
     return progen.add(files);
 }

@@ -5,14 +5,109 @@
  * the New BSD License, which is incorporated herein by reference.
  */
 
+#include "tfcore.h"
 #include "tredisdriver.h"
 #include "tsystemglobal.h"
+#include "ttcpsocket.h"
+
+constexpr int DEFAULT_PORT = 6379;
 
 
 TRedisDriver::TRedisDriver() :
     TKvsDriver()
 {
     _buffer.reserve(16 * 1024);
+}
+
+
+TRedisDriver::~TRedisDriver()
+{
+    close();
+    delete _client;
+}
+
+
+bool TRedisDriver::isOpen() const
+{
+    return (_client) ? _client->state() == Tf::SocketState::Connected : false;
+}
+
+
+bool TRedisDriver::open(const QString &, const QString &, const QString &, const QString &host, uint16_t port, const QString &)
+{
+    if (isOpen()) {
+        return true;
+    }
+
+    _host = (host.isEmpty()) ? "localhost" : host;
+    _port = (port == 0) ? DEFAULT_PORT : port;
+    tSystemDebug("Redis open host:{}  port:{}", _host, _port);
+
+    delete _client;  // Disconnected one
+    _client = new TTcpSocket;
+    _client->setSocketOption(IPPROTO_TCP, TCP_NODELAY, 1);
+    _client->connectToHost(_host, _port);
+
+    bool ret = _client->waitForConnected(1000);
+    if (ret) {
+        tSystemDebug("Redis open successfully");
+    } else {
+        tSystemError("Redis open failed");
+        close();
+    }
+    return ret;
+}
+
+
+void TRedisDriver::close()
+{
+    if (isOpen()) {
+        _client->close();
+    }
+}
+
+
+bool TRedisDriver::writeCommand(const QByteArray &command)
+{
+    bool ret = false;
+
+    if (Q_UNLIKELY(!isOpen())) {
+        tSystemError("Not open Redis session  [{}:{}]", __FILE__, __LINE__);
+        return ret;
+    }
+
+    int64_t len = _client->sendData(command);
+    if (len < 0) {
+        tSystemError("Socket send error  [{}:{}]", __FILE__, __LINE__);
+    } else {
+        ret = _client->waitForDataSent(5000);
+    }
+    return ret;
+}
+
+
+bool TRedisDriver::readReply()
+{
+    if (!isOpen()) {
+        tSystemError("Not open Redis session  [{}:{}]", __FILE__, __LINE__);
+        return false;
+    }
+
+    if (!_client->waitForDataReceived(5000)) {
+        tSystemWarn("Redis response timeout");
+        return false;
+    }
+
+    int64_t recvlen = _client->receivedSize();
+    if (recvlen <= 0) {
+        tSystemError("Socket recv error  [{}:{}]", __FILE__, __LINE__);
+        return false;
+    }
+
+    auto len = _buffer.length();
+    _buffer.resize(len + recvlen);
+    _client->receiveData(_buffer.data() + len, recvlen);
+    return true;
 }
 
 
@@ -139,16 +234,13 @@ QByteArray TRedisDriver::parseBulkString(bool *ok)
         } else if (len == -1) {
             // null string
             tSystemDebug("Null string parsed");
-        } else if (len == 0) {
-            // empty string
-            str = QByteArray("");
         } else {
             if (_buffer.length() >= _pos + 2 + len) {
-                str = _buffer.mid(_pos, len);
+                str = (len > 0) ? _buffer.mid(_pos, len) : QByteArray("");  // empty string, not null
                 _pos += 2 + len;
             } else {
-                *ok = false;
-                tSystemWarn("Invalid length: {}  [{}:{}]", len, __FILE__, __LINE__);
+                *ok = false;  // Not received yet
+                tSystemDebug("Bulk string not fully received yet: {}/{} bytes", (qint64)_buffer.length() - _pos, len + 2);
             }
         }
     }
@@ -171,7 +263,12 @@ QVariantList TRedisDriver::parseArray(bool *ok)
     _pos++;
 
     int count = getNumber(ok);
-    while (*ok) {
+    while (*ok && lst.count() < count) {
+        if (_pos >= _buffer.length()) {
+            *ok = false;  // Not received yet
+            break;
+        }
+
         switch (_buffer[_pos]) {
         case BulkString: {
             auto str = parseBulkString(ok);
@@ -201,10 +298,6 @@ QVariantList TRedisDriver::parseArray(bool *ok)
         default:
             tSystemError("Bad logic  [{}:{}]", __FILE__, __LINE__);
             *ok = false;
-            break;
-        }
-
-        if (lst.count() >= count) {
             break;
         }
     }

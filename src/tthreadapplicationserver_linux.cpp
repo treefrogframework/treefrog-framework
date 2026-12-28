@@ -7,6 +7,7 @@
 
 #include "tfcore_unix.h"
 #include "tkvsdatabasepool.h"
+#include "tpublisher.h"
 #include "tsqldatabasepool.h"
 #include "tsystemglobal.h"
 #include <TActionThread>
@@ -19,18 +20,13 @@
 TThreadApplicationServer::TThreadApplicationServer(int listeningSocket, QObject *parent) :
     QThread(parent),
     TApplicationServerBase(),
-    listenSocket(listeningSocket),
-    reloadTimer()
+    _listenSocket(listeningSocket),
+    _reloadTimer()
 {
-    QString mpm = Tf::appSettings()->value(Tf::MultiProcessingModule).toString().toLower();
-    maxThreads = Tf::appSettings()->readValue(QLatin1String("MPM.") + mpm + ".MaxThreadsPerAppServer").toInt();
-    if (maxThreads == 0) {
-        maxThreads = Tf::appSettings()->readValue(QLatin1String("MPM.") + mpm + ".MaxServers", "128").toInt();
-    }
-    tSystemDebug("MaxThreads: {}", maxThreads);
+    _maxThreads = std::max(Tf::app()->maxNumberOfThreadsPerAppServer(), 1);
 
     // Thread pooling
-    for (int i = 0; i < maxThreads; i++) {
+    for (int i = 0; i < _maxThreads; i++) {
         TActionThread *thread = new TActionThread(0);
         connect(thread, &TActionThread::finished, [=]() {
             threadPool().push(thread);
@@ -56,14 +52,19 @@ bool TThreadApplicationServer::start(bool debugMode)
         }
     }
 
-    if (listenSocket <= 0) {
-        tSystemError("Failed to set socket descriptor: {}", listenSocket);
+    if (_listenSocket <= 0) {
+        tSystemError("Failed to set socket descriptor: {}", _listenSocket);
         return false;
     }
 
     // To work a timer in main thread
     TSqlDatabasePool::instance();
     TKvsDatabasePool::instance();
+
+    if (Tf::app()->maxNumberOfAppServers() > 1) {
+        // The system bus needs the event loop of the main thread to publish to other processes
+        TPublisher::instance();
+    }
 
     TStaticInitializeThread::exec();
     QThread::start();
@@ -77,9 +78,9 @@ void TThreadApplicationServer::stop()
         return;
     }
 
-    stopFlag = true;
+    _stopFlag = true;
     QThread::wait();
-    listenSocket = 0;
+    _listenSocket = 0;
 
     if (!isAutoReloadingEnabled()) {
         TActionThread::waitForAllDone(10000);
@@ -93,8 +94,8 @@ void TThreadApplicationServer::run()
     constexpr int timeout = 500;  // msec
     struct pollfd pfd;
 
-    while (listenSocket > 0 && !stopFlag) {
-        pfd.fd = listenSocket;
+    while (_listenSocket > 0 && !_stopFlag) {
+        pfd.fd = _listenSocket;
         pfd.events = POLLIN;
         pfd.revents = 0;
         int ret = tf_poll(&pfd, 1, timeout);
@@ -105,9 +106,9 @@ void TThreadApplicationServer::run()
         }
 
         if (ret > 0 && (pfd.revents & POLLIN)) {
-            int socketDescriptor = tf_accept4(listenSocket, nullptr, nullptr, (SOCK_CLOEXEC | SOCK_NONBLOCK));
+            int socketDescriptor = tf_accept4(_listenSocket, nullptr, nullptr, (SOCK_CLOEXEC | SOCK_NONBLOCK));
             if (socketDescriptor > 0) {
-                tSystemDebug("incomingConnection  sd:{}  thread count:{}  max:{}", socketDescriptor, TActionThread::threadCount(), maxThreads);
+                tSystemDebug("incomingConnection  sd:{}  thread count:{}  max:{}", socketDescriptor, TActionThread::threadCount(), _maxThreads);
                 std::optional<TActionThread*> thread;
 
                 while (!(thread = threadPool().pop())) {

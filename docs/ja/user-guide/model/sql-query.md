@@ -25,6 +25,8 @@ query.bind(":id", 100).bind(":title", tr("Hello")).bind(":body", tr("Hello world
 query.exec();  // クエリ実行
 ```
 
+**注意：** 名前付きプレースホルダは、PostgreSQL と MySQL（MariaDB）では使えません。これらのデータベースでは `?` を使ってください。`?` はすべてのデータベースで使えます。
+
 クエリ結果からデータを取り出す方法は、Qt の QSqlQuery クラスと同じです。
 
 ```c++

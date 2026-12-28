@@ -29,7 +29,7 @@ static const QByteArray &sessionSecret()
 bool TSessionCookieStore::store(TSession &session)
 {
     if (session.isEmpty()) {
-        session.sessionId = "";
+        session._sessionId = "";
         return true;
     }
 
@@ -58,7 +58,7 @@ bool TSessionCookieStore::store(TSession &session)
 
     ba = Tf::lz4Compress(ba);
     QByteArray digest = QMessageAuthenticationCode::hash(ba, sessionSecret(), QCryptographicHash::Sha3_256);
-    session.sessionId = ba.toBase64() + "_" + digest.toBase64();
+    session._sessionId = ba.toBase64() + "_" + digest.toBase64();
     return true;
 }
 
@@ -80,7 +80,7 @@ TSession TSessionCookieStore::find(const QByteArray &id)
             QByteArray ba = QByteArray::fromBase64(data);
             QByteArray digest = QMessageAuthenticationCode::hash(ba, sessionSecret(), QCryptographicHash::Sha3_256);
 
-            if (!Tf::strcmp(digest, QByteArray::fromBase64(dgstr))) {
+            if (digest != QByteArray::fromBase64(dgstr)) {
                 tSystemWarn("Recieved a tampered cookie or that of other web application.");
                 //throw SecurityException("Tampered with cookie", __FILE__, __LINE__);
                 return session;

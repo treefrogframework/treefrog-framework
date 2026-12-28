@@ -10,12 +10,19 @@
 
 /*!
   \class THtmlAttribute
-  \brief The THtmlAttribute class represents HTML attributes for customizing
-  web elements.
+  \brief The THtmlAttribute class represents attributes of an HTML element.
+
+  It is a list of the pairs of a name and a value. In a template, it is usually
+  created by the function TViewHelper::a().
+
+  \code
+  <%== inputTextTag("name", "", a("class", "wide") | a("maxlength", "20")) %>
+  \endcode
+  \sa TViewHelper::a()
 */
 
 /*!
-  Constructor.
+  Constructs an attribute \a key="\a value".
 */
 THtmlAttribute::THtmlAttribute(const QString &key, const QString &value)
 {
@@ -31,7 +38,7 @@ THtmlAttribute::THtmlAttribute(const THtmlAttribute &other) :
 }
 
 /*!
-  Copy constructor.
+  Constructs attributes from the \a list of the pairs of a name and a value.
 */
 THtmlAttribute::THtmlAttribute(const QList<QPair<QString, QString>> &list) :
     QList<QPair<QString, QString>>(list)
@@ -52,7 +59,8 @@ bool THtmlAttribute::contains(const QString &key) const
 }
 
 /*!
-  Inserts a new item at the beginning of the attributes.
+  Inserts an attribute \a key="\a value" at the beginning. If \a value is null,
+  only the name is output.
 */
 void THtmlAttribute::prepend(const QString &key, const QString &value)
 {
@@ -60,7 +68,8 @@ void THtmlAttribute::prepend(const QString &key, const QString &value)
 }
 
 /*!
-  Inserts a new item at the end of the attributes.
+  Inserts an attribute \a key="\a value" at the end. If \a value is null, only the
+  name is output.
 */
 void THtmlAttribute::append(const QString &key, const QString &value)
 {
@@ -68,7 +77,8 @@ void THtmlAttribute::append(const QString &key, const QString &value)
 }
 
 /*!
-  Inserts a new item at the end of the attributes.
+  Inserts an attribute \a key="\a value" at the end and returns a reference to
+  this object.
 */
 THtmlAttribute &THtmlAttribute::operator()(const QString &key, const QString &value)
 {
@@ -86,8 +96,8 @@ THtmlAttribute &THtmlAttribute::operator=(const THtmlAttribute &other)
 }
 
 /*!
-  Returns HTML attributes that contains all the items in this attributes
-  followed by all the items in the \a other attributes.
+  Returns the attributes that contain all the items of this object followed by
+  the ones of \a other.
 */
 THtmlAttribute THtmlAttribute::operator|(const THtmlAttribute &other) const
 {
@@ -96,8 +106,8 @@ THtmlAttribute THtmlAttribute::operator|(const THtmlAttribute &other) const
 }
 
 /*!
-  Returns the attributes as a string. If \a escape is true, returns a escaped
-  string.
+  Returns the string of the attributes, which begins with a space. If \a escape is
+  true, the values are HTML-escaped.
 */
 QString THtmlAttribute::toString(bool escape) const
 {

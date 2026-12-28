@@ -28,14 +28,14 @@ const QMap<int, QString> opHash = {
 
 
 OtmParser::OtmParser(const QString &replaceMarker) :
-    repMarker(replaceMarker)
+    _repMarker(replaceMarker)
 {
 }
 
 
 void OtmParser::parse(const QString &text)
 {
-    entries.clear();
+    _entries.clear();
 
     QString txt = text;
     QTextStream ts(&txt, QIODevice::ReadOnly);
@@ -55,7 +55,7 @@ void OtmParser::parse(const QString &text)
                     str = QLatin1Char(':') + str;
                 }
 
-                entries.insert(label, str);
+                _entries.insert(label, str);
                 label.clear();
                 value.clear();
             }
@@ -71,7 +71,7 @@ void OtmParser::parse(const QString &text)
             int i = line.indexOf(QRegularExpression("[^a-zA-Z0-9_]"), 1);
 
             if (line.startsWith(INCLUDE_LABEL + QLatin1Char(' '))) {
-                entries.insert(line.left(i), line.mid(i).trimmed());
+                _entries.insert(line.left(i), line.mid(i).trimmed());
             } else {
                 // New label
                 lineCont = true;
@@ -100,12 +100,12 @@ QString OtmParser::getSrcCode(const QString &label, OperatorType op, EchoOption 
     QString code;
     EchoOption opt = None;
 
-    QStringList lst = entries.values(label);
+    QStringList lst = _entries.values(label);
     for (QListIterator<QString> i(lst); i.hasNext();) {
         const QString &s = i.next();
         QString opstr = opHash.value(op);  // Gets operator string
 
-        if (!opstr.isEmpty() && s.startsWith(opstr) && !s.contains(repMarker)) {
+        if (!opstr.isEmpty() && s.startsWith(opstr) && !s.contains(_repMarker)) {
             code = s.mid(opstr.length());
 
             if (op != TagMerging) {
@@ -146,14 +146,14 @@ QString OtmParser::getSrcCode(const QString &label, OperatorType op, EchoOption 
 QStringList OtmParser::getWrapSrcCode(const QString &label, OperatorType op) const
 {
     if (op == TagReplacement || op == ContentAssignment) {
-        QStringList lst = entries.values(label);
+        QStringList lst = _entries.values(label);
         QListIterator<QString> i(lst);
         while (i.hasNext()) {
             const QString &s = i.next();
             QString opstr = opHash.value(op);
 
-            if (!opstr.isEmpty() && s.startsWith(opstr) && s.contains(repMarker)) {
-                return s.mid(opstr.length()).trimmed().split(repMarker, Tf::SkipEmptyParts, Qt::CaseSensitive);
+            if (!opstr.isEmpty() && s.startsWith(opstr) && s.contains(_repMarker)) {
+                return s.mid(opstr.length()).trimmed().split(_repMarker, Tf::SkipEmptyParts, Qt::CaseSensitive);
             }
         }
     }
@@ -164,7 +164,7 @@ QStringList OtmParser::getWrapSrcCode(const QString &label, OperatorType op) con
 QStringList OtmParser::includeStrings() const
 {
     QStringList res;
-    QStringList lst = entries.values(INCLUDE_LABEL);
+    QStringList lst = _entries.values(INCLUDE_LABEL);
     QListIterator<QString> i(lst);
     while (i.hasNext()) {
         const QString &s = i.next();
@@ -176,7 +176,7 @@ QStringList OtmParser::includeStrings() const
 
 QString OtmParser::getInitSrcCode() const
 {
-    QString code = entries.value(INIT_LABEL);
+    QString code = _entries.value(INIT_LABEL);
 
     if (!code.isEmpty()) {
         QRegularExpression rx(QLatin1String("^[") + opHash.value(TagReplacement) + opHash.value(ContentAssignment) + opHash.value(AttributeSet) + "]={0,2}");

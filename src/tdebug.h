@@ -19,7 +19,7 @@ T_CORE_EXPORT void logging(int priority, const QByteArray &msg);
 class T_CORE_EXPORT TDebug {
 public:
     TDebug(int priority) :
-        msgPriority(priority) {}
+        _msgPriority(priority) {}
     TDebug(const TDebug &other);
     ~TDebug();
     TDebug &operator=(const TDebug &other);
@@ -40,82 +40,82 @@ public:
 
     inline TDebug &operator<<(QChar t)
     {
-        ts << t;
+        _ts << t;
         return *this;
     }
     inline TDebug &operator<<(bool t)
     {
-        ts << (t ? "true" : "false");
+        _ts << (t ? "true" : "false");
         return *this;
     }
     inline TDebug &operator<<(char t)
     {
-        ts << t;
+        _ts << t;
         return *this;
     }
     inline TDebug &operator<<(short t)
     {
-        ts << t;
+        _ts << t;
         return *this;
     }
     inline TDebug &operator<<(unsigned short t)
     {
-        ts << t;
+        _ts << t;
         return *this;
     }
     inline TDebug &operator<<(int t)
     {
-        ts << t;
+        _ts << t;
         return *this;
     }
     inline TDebug &operator<<(unsigned int t)
     {
-        ts << t;
+        _ts << t;
         return *this;
     }
     inline TDebug &operator<<(long t)
     {
-        ts << t;
+        _ts << t;
         return *this;
     }
     inline TDebug &operator<<(unsigned long t)
     {
-        ts << t;
+        _ts << t;
         return *this;
     }
     inline TDebug &operator<<(qint64 t)
     {
-        ts << t;
+        _ts << t;
         return *this;
     }
     inline TDebug &operator<<(quint64 t)
     {
-        ts << t;
+        _ts << t;
         return *this;
     }
     inline TDebug &operator<<(float t)
     {
-        ts << t;
+        _ts << t;
         return *this;
     }
     inline TDebug &operator<<(double t)
     {
-        ts << t;
+        _ts << t;
         return *this;
     }
     inline TDebug &operator<<(const char *t)
     {
-        ts << t;
+        _ts << t;
         return *this;
     }
     inline TDebug &operator<<(const QString &t)
     {
-        ts << t;
+        _ts << t;
         return *this;
     }
     inline TDebug &operator<<(const QLatin1String &t)
     {
-        ts << t;
+        _ts << t;
         return *this;
     }
     inline TDebug &operator<<(const QStringList &t)
@@ -127,12 +127,12 @@ public:
             str += "\", ";
         }
         str.chop(2);
-        ts << "[" << str << "]";
+        _ts << "[" << str << "]";
         return *this;
     }
     inline TDebug &operator<<(const QByteArray &t)
     {
-        ts << t;
+        _ts << t;
         return *this;
     }
     inline TDebug &operator<<(const QByteArrayList &t)
@@ -144,27 +144,27 @@ public:
             str += "\", ";
         }
         str.chop(2);
-        ts << '[' << str << ']';
+        _ts << '[' << str << ']';
         return *this;
     }
     inline TDebug &operator<<(const QVariant &t)
     {
-        ts << t.toString();
+        _ts << t.toString();
         return *this;
     }
     inline TDebug &operator<<(const void *t)
     {
-        ts << t;
+        _ts << t;
         return *this;
     }
     inline TDebug &operator<<(std::nullptr_t)
     {
-        ts << "(nullptr)";
+        _ts << "(nullptr)";
         return *this;
     }
 
 private:
-    QString buffer;
-    QTextStream ts {&buffer, Tf::WriteOnly};
-    int msgPriority {0};
+    QString _buffer;
+    QTextStream _ts {&_buffer, Tf::WriteOnly};
+    int _msgPriority {0};
 };

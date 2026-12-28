@@ -19,26 +19,26 @@ TAccessLogStream::TAccessLogStream(const QString &fileName)
     TFileLogger *fileLogger = new TFileLogger;
     fileLogger->setFileName(fileName);
     fileLogger->open();
-    logger = fileLogger;
+    _logger = fileLogger;
 }
 
 
 TAccessLogStream::~TAccessLogStream()
 {
-    logger->flush();
-    delete logger;
+    _logger->flush();
+    delete _logger;
 }
 
 
 void TAccessLogStream::writeLog(const QByteArray &log)
 {
-    if (logger->isOpen()) {
-        logger->log(log);
+    if (_logger->isOpen()) {
+        _logger->log(log);
     }
 }
 
 
 void TAccessLogStream::flush()
 {
-    logger->flush();
+    _logger->flush();
 }

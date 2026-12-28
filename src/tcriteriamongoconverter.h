@@ -13,7 +13,7 @@ template <class T>
 class TCriteriaMongoConverter {
 public:
     TCriteriaMongoConverter(const TCriteria &cri) :
-        criteria(cri) { }
+        _criteria(cri) { }
     QVariantMap toVariantMap() const;
     static QString propertyName(int property);
 
@@ -22,14 +22,14 @@ protected:
     static QVariantMap join(const QVariantMap &v1, TCriteria::LogicalOperator op, const QVariantMap &v2);
 
 private:
-    TCriteria criteria;
+    TCriteria _criteria;
 };
 
 
 template <class T>
 inline QVariantMap TCriteriaMongoConverter<T>::toVariantMap() const
 {
-    return criteriaToVariantMap(QVariant::fromValue(criteria));
+    return criteriaToVariantMap(QVariant::fromValue(_criteria));
 }
 
 
@@ -174,14 +174,32 @@ inline QString TCriteriaMongoConverter<T>::propertyName(int property)
 template <class T>
 inline QVariantMap TCriteriaMongoConverter<T>::join(const QVariantMap &v1, TCriteria::LogicalOperator op, const QVariantMap &v2)
 {
+    QVariantMap ret;
+
+    if (op == TCriteria::Not) {
+        if (!v1.isEmpty()) {
+            ret.insert("$nor", QVariantList({v1}));
+        }
+        return ret;
+    }
+
     if (op == TCriteria::None || v2.isEmpty()) {
         return v1;
     }
 
-    QVariantMap ret;
     if (op == TCriteria::And) {
-        ret = v2;
-        ret.insert(v1);
+        bool conflict = false;
+        for (auto it = v1.begin(); it != v1.end() && !conflict; ++it) {
+            conflict = v2.contains(it.key());
+        }
+
+        if (conflict) {
+            // Conditions for the same property, or multiple '$or' or '$nor'
+            ret.insert("$and", QVariantList({v1, v2}));
+        } else {
+            ret = v2;
+            ret.insert(v1);
+        }
     } else if (op == TCriteria::Or) {
         QVariantList lst;
         lst << v1 << v2;

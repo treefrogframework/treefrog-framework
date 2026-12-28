@@ -58,3 +58,43 @@ server {
 
 Then all you should need to do is to save the setting.<br>
 Start the AP server and then the Web server, then try to visit it from the browser to be sure if it is working correctly. If it doesn't work properly, try looking for the reason and checking the access log.
+
+## Getting the IP address of the client
+
+Behind a reverse proxy, the peer of the connection is the proxy. The information about the original client is obtained from the HTTP header that the proxy adds. For example, it's useful for the following:
+
+- IP address of the client: limiting failed logins, restricting access to administration pages, and recording operations
+- Scheme, such as `https`: redirecting from HTTP to HTTPS
+- Host name: creating absolute URLs for emails
+
+Set the name of the header and the IP addresses of the proxies in the application.ini file.
+
+```
+ ForwardedHeader=X-Forwarded-For
+ TrustedProxyServers=192.168.0.10, 192.168.0.11
+```
+
+Specify either `Forwarded` (RFC 7239) or `X-Forwarded-For` for `ForwardedHeader`. The other header is ignored. Neither header is used for a request sent from an address that isn't in `TrustedProxyServers`.
+
+- Be sure to specify the header that the proxy really adds. Some proxies, such as nginx with its default settings, pass on the `Forwarded` header sent by the client as it is. If you specify `Forwarded` in this case, clients can spoof their IP address.
+
+The following is an example of adding the X-Forwarded-For header in nginx.
+
+```
+    location / {
+        proxy_set_header  X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_pass        http://backend;
+    }
+```
+
+Get the values in a controller as follows. The access log also shows this IP address.
+
+```c++
+QHostAddress address = httpRequest().originatingClientAddress();
+QByteArray scheme = httpRequest().originatingScheme();  // such as "https"
+QByteArray host = httpRequest().originatingHost();
+```
+
+`originatingScheme()` returns the `proto` value of the `Forwarded` header, or an empty value if there is none. `originatingHost()` returns the `host` value, or the value of the Host header if there is none. `X-Forwarded-Proto` and `X-Forwarded-Host` aren't supported, so the scheme is available only if `ForwardedHeader=Forwarded` is set.
+
+- The host name is a value that the client can specify freely. Before using it, for example to create a URL, make sure that it's one of the host names you allow.

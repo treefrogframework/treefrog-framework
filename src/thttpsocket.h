@@ -42,13 +42,17 @@ signals:
     void requestWrite(const QByteArray &data);  // internal use
 
 private:
+    int64_t sendData(const char *data, int64_t size, int flags = 0);
+    int64_t sendFile(int fd, int64_t offset, int64_t size);
+    bool waitForSending();
+
     qintptr _socket {0};
     QAbstractSocket::SocketState _state {QAbstractSocket::UnconnectedState};
     QHostAddress _peerAddr;
     ushort _peerPort {0};
     int64_t _lengthToRead {-1};
     QByteArray &_readBuffer;
-    QByteArray _headerBuffer;
+    THttpRequestHeader _header;
     TTemporaryFile _fileBuffer;
     uint64_t _idleElapsed {0};
     TActionContext *_context {nullptr};

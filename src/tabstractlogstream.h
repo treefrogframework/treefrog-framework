@@ -26,7 +26,7 @@ protected:
     void loggerFlush();
 
 private:
-    QList<TLogger *> loggerList;
+    QList<TLogger *> _loggerList;
 
     T_DISABLE_COPY(TAbstractLogStream)
     T_DISABLE_MOVE(TAbstractLogStream)

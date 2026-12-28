@@ -5,7 +5,7 @@
 #---------------------------------------------------------------------------
 DOXYFILE_ENCODING      = UTF-8
 PROJECT_NAME           = TreeFrogFramework
-PROJECT_NUMBER         = 2.10
+PROJECT_NUMBER         = 2.13
 PROJECT_BRIEF          =
 PROJECT_LOGO           =
 OUTPUT_DIRECTORY       = doc
@@ -134,9 +134,7 @@ EXCLUDE                = src/test \
                          src/thtmlparser.h \
                          src/tfilelogger.h \
                          src/tdirectview.h \
-                         src/tmailmessage.h \
                          src/tsessionmanager.h \
-                         src/tsmtpmailer.h \
                          src/tsessionobject.h \
                          src/thttpsocket.h \
                          src/tsessioncookiestore.h \
@@ -156,8 +154,6 @@ EXCLUDE                = src/test \
                          src/tkvsdatabasepool2.h \
                          src/tmongodriver.h \
                          src/tmongocursor.h \
-                         src/tmongomapper.h \
-                         src/tmongoobject.h \
                          src/tredisdriver.h \
                          src/tcriteriamongoconverter.h \
                          src/thttpbuffer.h \
@@ -249,7 +245,7 @@ GENERATE_HTML          = YES
 HTML_OUTPUT            = html
 HTML_FILE_EXTENSION    = .html
 HTML_HEADER            =
-HTML_FOOTER            = _google_analytics_footer.html
+HTML_FOOTER            =
 HTML_STYLESHEET        =
 HTML_EXTRA_STYLESHEET  =
 HTML_EXTRA_FILES       =

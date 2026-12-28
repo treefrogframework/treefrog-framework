@@ -26,17 +26,17 @@ private:
         Node &operator=(Node &&) = delete;
     };
 
-    TAtomicPtr<Node> queHead {nullptr};
-    TAtomicPtr<Node> queTail {nullptr};
-    TAtomic<int> counter {0};
+    TAtomicPtr<Node> _queHead {nullptr};
+    TAtomicPtr<Node> _queTail {nullptr};
+    TAtomic<int> _counter {0};
 
 public:
     TQueue();
     void enqueue(T val);
     std::optional<T> dequeue();
-    int count() const { return counter.load(); }
-    int size() const { return counter.load(); }
-    bool empty() const { return counter.load() == 0; }
+    int count() const { return _counter.load(); }
+    int size() const { return _counter.load(); }
+    bool empty() const { return _counter.load() == 0; }
 
     T_DISABLE_COPY(TQueue)
     T_DISABLE_MOVE(TQueue)
@@ -47,8 +47,8 @@ template <class T>
 inline TQueue<T>::TQueue()
 {
     auto dummy = new Node(T());  // dummy node
-    queHead.store(dummy);
-    queTail.store(dummy);
+    _queHead.store(dummy);
+    _queTail.store(dummy);
 }
 
 
@@ -57,21 +57,21 @@ inline void TQueue<T>::enqueue(T val)
 {
     auto *newnode = new Node(std::move(val));
     for (;;) {
-        Node *tail = queTail.load();
+        Node *tail = _queTail.load();
         Node *next = tail->next.load();
 
-        if (Q_UNLIKELY(tail != queTail.load())) {
+        if (Q_UNLIKELY(tail != _queTail.load())) {
             continue;
         }
 
         if (next) {
-            queTail.compareExchange(tail, next);  // update queTail
+            _queTail.compareExchange(tail, next);  // update _queTail
             continue;
         }
 
         if (tail->next.compareExchange(next, newnode)) {
-            counter++;
-            queTail.compareExchangeStrong(tail, newnode);
+            _counter++;
+            _queTail.compareExchangeStrong(tail, newnode);
             break;
         }
     }
@@ -85,17 +85,17 @@ inline std::optional<T> TQueue<T>::dequeue()
     Node *next;
 
     for (;;) {
-        Node *head = queHead.load();
-        Node *tail = queTail.load();
+        Node *head = _queHead.load();
+        Node *tail = _queTail.load();
         next = Tf::hazardPtrForQueue().guard<Node>(&head->next);
 
-        if (Q_UNLIKELY(head != queHead.load())) {
+        if (Q_UNLIKELY(head != _queHead.load())) {
             continue;
         }
 
         if (head == tail) {
             if (next) {
-                queTail.compareExchange(tail, next);  // update queTail
+                _queTail.compareExchange(tail, next);  // update _queTail
             } else {
                 // no item
                 break;
@@ -105,10 +105,10 @@ inline std::optional<T> TQueue<T>::dequeue()
                 continue;
             }
 
-            if (queHead.compareExchange(head, next)) {
+            if (_queHead.compareExchange(head, next)) {
                 val = std::move(next->value);
                 head->deleteLater();  // gc
-                counter--;
+                _counter--;
                 break;
             }
         }

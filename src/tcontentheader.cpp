@@ -30,7 +30,7 @@ TContentHeader::TContentHeader(const TContentHeader &other) :
 }
 
 /*!
-  Constructor.
+  Constructs a content header by parsing \a str.
 */
 TContentHeader::TContentHeader(const QByteArray &str) :
     TInternetMessageHeader(str)

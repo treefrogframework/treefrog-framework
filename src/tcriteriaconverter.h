@@ -82,7 +82,7 @@ template <class T>
 class TCriteriaConverter {
 public:
     TCriteriaConverter(const TCriteria &cri, const QSqlDatabase &db, const QString &aliasTableName = QString()) :
-        criteria(cri), database(db), tableAlias(aliasTableName) { }
+        _criteria(cri), _database(db), _tableAlias(aliasTableName) { }
     QString toString() const;
     QMetaType variantType(int property) const;
     QString propertyName(int property, const QSqlDriver *driver, const QString &aliasTableName = QString()) const;
@@ -96,17 +96,17 @@ protected:
     static QString concat(const QString &s1, TCriteria::LogicalOperator op, const QString &s2);
 
 private:
-    T obj;
-    TCriteria criteria;
-    QSqlDatabase database;
-    QString tableAlias;
+    T _obj;
+    TCriteria _criteria;
+    QSqlDatabase _database;
+    QString _tableAlias;
 };
 
 
 template <class T>
 inline QString TCriteriaConverter<T>::toString() const
 {
-    return criteriaToString(QVariant::fromValue(criteria));
+    return criteriaToString(QVariant::fromValue(_criteria));
 }
 
 
@@ -135,16 +135,16 @@ inline QString TCriteriaConverter<T>::criteriaToString(const QVariant &var) cons
         }
         cri.varType = variantType(cri.property);
 
-        QString name = propertyName(cri.property, database.driver(), tableAlias);
+        QString name = propertyName(cri.property, _database.driver(), _tableAlias);
         if (name.isEmpty()) {
             return QString();
         }
 
         if (cri.op1 != TSql::Invalid && cri.op2 != TSql::Invalid && !cri.val1.isNull()) {
-            sqlString += criteriaToString(name, cri.varType, (TSql::ComparisonOperator)cri.op1, (TSql::ComparisonOperator)cri.op2, cri.val1, database);
+            sqlString += criteriaToString(name, cri.varType, (TSql::ComparisonOperator)cri.op1, (TSql::ComparisonOperator)cri.op2, cri.val1, _database);
 
         } else if (cri.op1 != TSql::Invalid && !cri.val1.isNull() && !cri.val2.isNull()) {
-            sqlString += criteriaToString(name, cri.varType, (TSql::ComparisonOperator)cri.op1, cri.val1, cri.val2, database);
+            sqlString += criteriaToString(name, cri.varType, (TSql::ComparisonOperator)cri.op1, cri.val1, cri.val2, _database);
 
         } else if (cri.op1 != TSql::Invalid) {
             switch (cri.op1) {
@@ -158,7 +158,7 @@ inline QString TCriteriaConverter<T>::criteriaToString(const QVariant &var) cons
             case TSql::NotLike:
             case TSql::ILike:
             case TSql::NotILike:
-                sqlString += name + TSql::formatArg(cri.op1, TSqlQuery::formatValue(cri.val1, cri.varType, database));
+                sqlString += name + TSql::formatArg(cri.op1, TSqlQuery::formatValue(cri.val1, cri.varType, _database));
                 break;
 
             case TSql::In:
@@ -168,7 +168,7 @@ inline QString TCriteriaConverter<T>::criteriaToString(const QVariant &var) cons
                     length = std::min(length, (int)lst.count() - pos);
                     for (int i = 0; i < length; i++) {
                         auto &v = lst[pos + i];
-                        QString s = TSqlQuery::formatValue(v, cri.varType, database);
+                        QString s = TSqlQuery::formatValue(v, cri.varType, _database);
                         if (!s.isEmpty()) {
                             str.append(s).append(',');
                         }
@@ -185,19 +185,22 @@ inline QString TCriteriaConverter<T>::criteriaToString(const QVariant &var) cons
                     break;
                 }
 
-                if (lst.count() <= LIMIT_WORDS_IN_CLAUSE || database.driver()->dbmsType() == QSqlDriver::MySqlServer) {
+                if (lst.count() <= LIMIT_WORDS_IN_CLAUSE || _database.driver()->dbmsType() == QSqlDriver::MySqlServer) {
                     QString str = inclause(lst, 0, lst.count());
                     sqlString += name;
                     sqlString += TSql::formatArg(cri.op1, str);
                 } else {
+                    // x IN (..) OR x IN (..),  x NOT IN (..) AND x NOT IN (..)
+                    const QString separator = (cri.op1 == TSql::In) ? QStringLiteral(" OR ") : QStringLiteral(" AND ");
                     QString clause;
-                    for (int i = 0; i < (lst.count() / LIMIT_WORDS_IN_CLAUSE) + 1; i++) {
-                        QString str = inclause(lst, LIMIT_WORDS_IN_CLAUSE * i, LIMIT_WORDS_IN_CLAUSE);
+                    for (int pos = 0; pos < lst.count(); pos += LIMIT_WORDS_IN_CLAUSE) {
+                        QString str = inclause(lst, pos, LIMIT_WORDS_IN_CLAUSE);
+                        if (pos > 0) {
+                            clause += separator;
+                        }
                         clause += name;
                         clause += TSql::formatArg(cri.op1, str);
-                        clause += QLatin1String(" OR ");
                     }
-                    clause.chop(4);
 
                     sqlString += QLatin1Char('(');
                     sqlString += clause;
@@ -214,7 +217,7 @@ inline QString TCriteriaConverter<T>::criteriaToString(const QVariant &var) cons
             case TSql::NotBetween: {
                 QList<QVariant> lst = cri.val1.toList();
                 if (lst.count() == 2) {
-                    sqlString += criteriaToString(name, cri.varType, (TSql::ComparisonOperator)cri.op1, lst[0], lst[1], database);
+                    sqlString += criteriaToString(name, cri.varType, (TSql::ComparisonOperator)cri.op1, lst[0], lst[1], _database);
                 }
                 break;
             }
@@ -269,7 +272,7 @@ inline QString TCriteriaConverter<T>::getPropertyName(const QMetaObject *metaObj
 template <class T>
 inline QString TCriteriaConverter<T>::propertyName(int property, const QSqlDriver *driver, const QString &aliasTableName) const
 {
-    return getPropertyName(obj.metaObject(), property, driver, aliasTableName);
+    return getPropertyName(_obj.metaObject(), property, driver, aliasTableName);
 }
 
 
@@ -282,7 +285,7 @@ inline QString TCriteriaConverter<T>::getPropertyName(int property, const QSqlDr
 template <class T>
 inline QMetaType TCriteriaConverter<T>::variantType(int property) const
 {
-    const QMetaObject *metaObject = obj.metaObject();
+    const QMetaObject *metaObject = _obj.metaObject();
     return (metaObject) ? metaObject->property(metaObject->propertyOffset() + property).metaType() : QMetaType(QMetaType::UnknownType);
 }
 
@@ -370,7 +373,9 @@ inline QString TCriteriaConverter<T>::concat(const QString &s1, TCriteria::Logic
         break;
 
     case TCriteria::Not:
-        string = QLatin1String("(NOT ") + s1 + QLatin1Char(')');
+        if (!s1.isEmpty()) {
+            string = QLatin1String("(NOT (") + s1 + QLatin1String("))");
+        }
         break;
 
     default:

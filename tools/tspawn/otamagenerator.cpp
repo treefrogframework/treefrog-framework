@@ -201,14 +201,14 @@ static const QStringList excludedDirName = {
 
 
 OtamaGenerator::OtamaGenerator(const QString &view, const QList<QPair<QString, QMetaType::Type>> &fields, int pkIdx, int autoValIdx) :
-    viewName(view), fieldList(fields), primaryKeyIndex(pkIdx), autoValueIndex(autoValIdx)
+    _viewName(view), _fieldList(fields), _primaryKeyIndex(pkIdx), _autoValueIndex(autoValIdx)
 {
 }
 
 
 bool OtamaGenerator::generate(const QString &dstDir) const
 {
-    QDir dir(dstDir + viewName.toLower());
+    QDir dir(dstDir + _viewName.toLower());
 
     // Reserved word check
     if (excludedDirName.contains(dir.dirName())) {
@@ -229,22 +229,22 @@ QStringList OtamaGenerator::generateViews(const QString &dstDir) const
 {
     QStringList files;
 
-    if (primaryKeyIndex < 0) {
-        qWarning("Primary key not found. [view name: %s]", qUtf8Printable(viewName));
+    if (_primaryKeyIndex < 0) {
+        qWarning("Primary key not found. [view name: %s]", qUtf8Printable(_viewName));
         return files;
     }
 
     QDir dir(dstDir);
     FileWriter fw;
     QString output;
-    QString caption = enumNameToCaption(viewName);
-    QString varName = enumNameToVariableName(viewName);
-    const QPair<QString, QMetaType::Type> &pkFld = fieldList[primaryKeyIndex];
+    QString caption = enumNameToCaption(_viewName);
+    QString varName = enumNameToVariableName(_viewName);
+    const QPair<QString, QMetaType::Type> &pkFld = _fieldList[_primaryKeyIndex];
 
     // Generates index.html
     QString th, td, indexOtm, showColumn, showOtm, entryColumn, editColumn, entryOtm, editOtm;
-    for (int i = 0; i < fieldList.count(); ++i) {
-        const QPair<QString, QMetaType::Type> &p = fieldList[i];
+    for (int i = 0; i < _fieldList.count(); ++i) {
+        const QPair<QString, QMetaType::Type> &p = _fieldList[i];
         QString cap = fieldNameToCaption(p.first);
         QString var = fieldNameToVariableName(p.first);
         QString mrk = p.first.toLower();
@@ -261,7 +261,7 @@ QStringList OtamaGenerator::generateViews(const QString &dstDir) const
 
             indexOtm += QString("@%1 ~= i.%2()\n\n").arg(mrk, var);
 
-            if (i != autoValueIndex) {  // case of not auto-value field
+            if (i != _autoValueIndex) {  // case of not auto-value field
                 entryColumn += QString("  <p>\n    <label>%1<br /><input data-tf=\"@%2\" /></label>\n  </p>\n").arg(cap, mrk);
                 entryOtm += QString("@%1 |== inputTextTag(\"%2[%3]\", %2[\"%3\"].toString())\n\n").arg(mrk, varName, var);
             }
@@ -284,7 +284,7 @@ QStringList OtamaGenerator::generateViews(const QString &dstDir) const
 
     // Generates index.otm
     QString pkVarName = fieldNameToVariableName(pkFld.first);
-    output = QString(INDEX_OTM_TEMPLATE).arg(varName.toLower(), viewName, varName, indexOtm, pkVarName, caption);
+    output = QString(INDEX_OTM_TEMPLATE).arg(varName.toLower(), _viewName, varName, indexOtm, pkVarName, caption);
     fw.setFilePath(dir.filePath("index.otm"));
     if (fw.write(output, false)) {
         files << fw.fileName();
@@ -298,7 +298,7 @@ QStringList OtamaGenerator::generateViews(const QString &dstDir) const
     }
 
     // Generates show.otm
-    output = QString(SHOW_OTM_TEMPLATE).arg(varName.toLower(), viewName, varName, showOtm, pkVarName);
+    output = QString(SHOW_OTM_TEMPLATE).arg(varName.toLower(), _viewName, varName, showOtm, pkVarName);
     fw.setFilePath(dir.filePath("show.otm"));
     if (fw.write(output, false)) {
         files << fw.fileName();

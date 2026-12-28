@@ -14,8 +14,8 @@ public:
     class Bucket {
     public:
         QByteArray key;
-        QByteArray value;
         qint64 expires {0};  // msecs since epoch
+        QByteArray value;
 
         bool isExpired() const
         {
@@ -31,13 +31,13 @@ public:
 
         friend QDataStream &operator<<(QDataStream &ds, const Bucket &bucket)
         {
-            ds << bucket.key << bucket.value << bucket.expires;
+            ds << bucket.key << bucket.expires << bucket.value;
             return ds;
         }
 
         friend QDataStream &operator>>(QDataStream &ds, Bucket &bucket)
         {
-            ds >> bucket.key >> bucket.value >> bucket.expires;
+            ds >> bucket.key >> bucket.expires >> bucket.value;
             return ds;
         }
     };
@@ -76,8 +76,7 @@ public:
     void gc();
     float loadFactor() const;
     void rehash();
-    bool lockForRead();
-    bool lockForWrite();
+    bool lock();
     bool unlock();
 
     WriteLockingIterator begin();
@@ -87,18 +86,24 @@ public:
     void cleanup();
 
 protected:
-    uint find(const QByteArray &key, Bucket &bucket) const;
+    uint find(const QByteArray &key) const;
+    bool read(const QByteArray &key, int64_t now, QByteArray &value) const;
+    uint64_t readSeq() const;
+    bool verifySeq(uint64_t seq) const;
     bool find(uint index, Bucket &bucket) const;
     int searchIndex(int first);
     uint index(const QByteArray &key) const;
     uint next(uint index) const;
     void remove(uint index);
+    uint removeExpired(uint skip);
 
 
 private:
     TSharedMemoryKvs(Tf::KvsEngine engine);
     TSharedMemoryKvsDriver *driver();
     const TSharedMemoryKvsDriver *driver() const;
+    static hash_header_t *createHeader(TSharedMemoryKvsDriver *driver);
+    static hash_header_t *findHeader(TSharedMemoryKvsDriver *driver);
 
     TKvsDatabase::Handle &_database;
     hash_header_t *_h {nullptr};

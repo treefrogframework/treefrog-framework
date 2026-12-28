@@ -5,11 +5,11 @@
   <!-- *** 基本的に 9行目,10行目,42行目,54行目も修正する (guidgen使用) *** -->
 
   <!-- プロダクト情報 -->
-  <Product Name='TreeFrog Framework 2.12.0'
-           Id="9F1DD57C-11E7-4EC3-BA81-D89371A8BAFA"
-           UpgradeCode="3B4A07B9-61C5-4AFB-B923-B671D8A98EB2"
+  <Product Name='TreeFrog Framework 2.13.0'
+           Id="DD5AFBD3-C6F3-4910-A5F8-5850783A9035"
+           UpgradeCode="FE5D64DD-A9AF-4848-8588-AE25CF51898E"
            Language='1041' Codepage='932'
-           Version='2.12.0' Manufacturer='TreeFrog Framework Project'>
+           Version='2.13.0' Manufacturer='TreeFrog Framework Project'>
 
     <!-- パッケージ情報 -->
     <Package Id='*' Keywords='Installer'
@@ -27,21 +27,21 @@
     <Directory Id='TARGETDIR' Name='SourceDir'>
       <Directory Id='WINDOWSVOLUME'>
         <Directory Id='INSTALLDIR' Name='TreeFrog'>
-          <Directory Id='VERSIONDIR' Name='2.12.0'>
+          <Directory Id='VERSIONDIR' Name='2.13.0'>
           </Directory>
         </Directory>
       </Directory>
       <Directory Id="DesktopFolder"  SourceName="Desktop"/>
       <Directory Id="ProgramMenuFolder">
-        <Directory Id="ApplicationProgramsFolder" Name="TreeFrog Framework 2.12.0"/>
+        <Directory Id="ApplicationProgramsFolder" Name="TreeFrog Framework 2.13.0"/>
       </Directory>
     </Directory>
 
     <!-- デスクトップショートカット -->
     <DirectoryRef Id="DesktopFolder">
-      <Component Id="DesktopShortcut" Guid="40EB68CB-485F-418F-B03F-3CAC0AE79ED3">
+      <Component Id="DesktopShortcut" Guid="0ADE0DAA-AC24-4067-A2F9-6412F85B68E0">
         <Shortcut Id="PromptDesktopShortcut"
-                  Name="TreeFrog Prompt 2.12.0"
+                  Name="TreeFrog Prompt 2.13.0"
                   Description="TreeFrog Framework Prompt"
                   Target="[SystemFolder]cmd.exe" Arguments="/K [VERSIONDIR]bin\\tfenv.bat"
                   WorkingDirectory="PersonalFolder"/>
@@ -51,12 +51,12 @@
 
     <!-- プログラムメニューショートカット -->
     <DirectoryRef Id="ApplicationProgramsFolder">
-      <Component Id="ApplicationShortcut" Guid="65DD917E-5878-446F-B0F7-16C89A63311F">
+      <Component Id="ApplicationShortcut" Guid="722FD96C-D1DB-4D9C-9F16-5A3709CFEC44">
         <CreateFolder Directory="ApplicationProgramsFolder"/>
 
         <!-- Shortcut to TF prompt-->
         <Shortcut Id="PromptProgramMenuShortcut"
-                  Name="TreeFrog Prompt 2.12.0"
+                  Name="TreeFrog Prompt 2.13.0"
                   Description="TreeFrog Framework Prompt"
                   Target="[SystemFolder]cmd.exe" Arguments="/K [VERSIONDIR]bin\\tfenv.bat"
                   WorkingDirectory="PersonalFolder"/>

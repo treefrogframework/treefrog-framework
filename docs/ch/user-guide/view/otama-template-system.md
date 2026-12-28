@@ -354,8 +354,8 @@ a()方法创建一个表示HTML属性的THtmlAttribute对象, 使用\|(竖线)�
 举例, 如果你希望包含*user.h*和*blog.h*文件, 你应该在界面逻辑的顶部这样写:
 
 ```
-#include "blog.h"
-#include "user.h"
+#include "objects/blog.h"
+#include "objects/user.h"
 ```
 
 所有的都和C++代码一样!<br>

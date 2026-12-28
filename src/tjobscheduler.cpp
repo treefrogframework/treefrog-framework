@@ -12,11 +12,43 @@
 
 /*!
   \class TJobScheduler
-  \brief The TJobScheduler class provides functionality for job scheduler.
-  Jobs scheduled by this class will be executed in each application server
-  process.
+  \brief The TJobScheduler class executes a job periodically in the application
+  server.
+
+  Create a subclass that implements job(), and start it in
+  ApplicationController::staticInitialize(), which is called when each
+  application server process starts.
+
+  \code
+  class CleanupJob : public TJobScheduler {
+  protected:
+      void job() override
+      {
+          TSqlORMapper<TokenObject> mapper;
+          mapper.removeAll(TCriteria(TokenObject::ExpiresAt, TSql::LessThan, QDateTime::currentDateTime()));
+      }
+  };
+
+  void ApplicationController::staticInitialize()
+  {
+      static auto *cleanup = new CleanupJob;
+      cleanup->start(60 * 1000);  // every minute
+  }
+  \endcode
+
+  Even if two or more application server processes run, the job is executed only
+  in the process whose ID is 0. start() does nothing in the others.
+
+  The job is executed in its own thread, where the databases are available. The
+  transactions are committed after job() returned, or rolled back if an exception
+  is thrown or rollbackTransaction() is called. If the previous job is still
+  running when the interval elapses, the job isn't executed at that time.
+  \sa TActionController::publish()
 */
 
+/*!
+  Constructor.
+*/
 TJobScheduler::TJobScheduler() :
     TDatabaseContextThread(),
     _timer(new QTimer)
@@ -32,12 +64,21 @@ TJobScheduler::TJobScheduler() :
 }
 
 
+/*!
+  Destructor.
+*/
 TJobScheduler::~TJobScheduler()
 {
     delete _timer;
 }
 
 
+/*!
+  Starts the scheduler with an interval of \a msec milliseconds. The first job is
+  executed after the interval elapsed. This function does nothing unless the ID
+  of the application server is 0.
+  \sa stop(), setSingleShot()
+*/
 void TJobScheduler::start(int msec)
 {
     if (Tf::app()->applicationServerId() == 0) {
@@ -48,6 +89,9 @@ void TJobScheduler::start(int msec)
 }
 
 
+/*!
+  Restarts the scheduler with the same interval.
+*/
 void TJobScheduler::restart()
 {
     if (Tf::app()->applicationServerId() == 0) {
@@ -57,6 +101,9 @@ void TJobScheduler::restart()
 }
 
 
+/*!
+  Stops the scheduler. A running job isn't interrupted.
+*/
 void TJobScheduler::stop()
 {
     if (Tf::app()->applicationServerId() == 0) {
@@ -66,42 +113,68 @@ void TJobScheduler::stop()
 }
 
 
+/*!
+  Returns the interval in milliseconds.
+*/
 int TJobScheduler::interval() const
 {
     return _timer->interval();
 }
 
 
+/*!
+  Returns true if the job is executed only once; otherwise returns false.
+*/
 bool TJobScheduler::isSingleShot() const
 {
     return _timer->isSingleShot();
 }
 
 
+/*!
+  Executes the job only once if \a singleShot is true; otherwise executes it
+  at every interval. Default is false. Set this before calling start().
+*/
 void TJobScheduler::setSingleShot(bool singleShot)
 {
     _timer->setSingleShot(singleShot);
 }
 
 
+/*!
+  Requests to roll back the transactions after job() returned, instead of
+  committing them.
+*/
 void TJobScheduler::rollbackTransaction()
 {
     _rollback = true;
 }
 
 
+/*!
+  Sends the \a text message to all the WebSocket clients that subscribe to the
+  \a topic.
+  \sa TWebSocketEndpoint::subscribe()
+*/
 void TJobScheduler::publish(const QString &topic, const QString &text)
 {
     TPublisher::instance()->publish(topic, text, nullptr);
 }
 
 
+/*!
+  Sends the \a binary message to all the WebSocket clients that subscribe to the
+  \a topic.
+*/
 void TJobScheduler::publish(const QString &topic, const QByteArray &binary)
 {
     TPublisher::instance()->publish(topic, binary, nullptr);
 }
 
 
+/*!
+  Executes the job. Internal use only.
+*/
 void TJobScheduler::run()
 {
     _rollback = false;
@@ -147,3 +220,21 @@ void TJobScheduler::run()
         connect(this, &TJobScheduler::finished, this, &QObject::deleteLater);
     }
 }
+
+/*!
+  \fn void TJobScheduler::job()
+  Implement the process of the job in this function.
+*/
+
+/*!
+  \fn bool TJobScheduler::autoDelete() const
+  Returns true if this object is deleted automatically after the job. Default is
+  false.
+*/
+
+/*!
+  \fn void TJobScheduler::setAutoDelete(bool autoDelete)
+  If \a autoDelete is true, this object is deleted automatically after the job
+  finished and the scheduler is no longer active, e.g.\ for a single-shot job.
+  The object must have been created with \a new.
+*/

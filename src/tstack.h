@@ -27,9 +27,9 @@ private:
         Node(Node &&) = delete;
         Node &operator=(Node &&) = delete;
     };
-    TAtomicPtr<Node> stkHead {nullptr};
+    TAtomicPtr<Node> _stkHead {nullptr};
 
-    TAtomic<int> counter {0};
+    TAtomic<int> _counter {0};
 
 public:
     TStack() = default;
@@ -40,17 +40,17 @@ public:
 
     void push(T val);
     std::optional<T> pop();
-    int count() const { return counter.load(); }
-    int size() const { return counter.load(); }
-    bool empty() const { return counter.load() == 0; }
+    int count() const { return _counter.load(); }
+    int size() const { return _counter.load(); }
+    bool empty() const { return _counter.load() == 0; }
 };
 
 
 template <class T>
 inline TStack<T>::TStack(TStack &&other) noexcept
 {
-    stkHead = other.stkHead;
-    counter.store(other.counter.load());
+    _stkHead = other._stkHead;
+    _counter.store(other._counter.load());
 }
 
 
@@ -59,9 +59,9 @@ inline void TStack<T>::push(T val)
 {
     auto *pnode = new Node(std::move(val));
     do {
-        pnode->next = stkHead.load();
-    } while (!stkHead.compareExchange(pnode->next, pnode));
-    counter++;
+        pnode->next = _stkHead.load();
+    } while (!_stkHead.compareExchange(pnode->next, pnode));
+    _counter++;
 }
 
 
@@ -71,14 +71,14 @@ inline std::optional<T> TStack<T>::pop()
     std::optional<T> val;
     Node *pnode;
 
-    while ((pnode = Tf::hazardPtrForStack().guard<Node>(&stkHead))) {
-        if (stkHead.compareExchange(pnode, pnode->next)) {
+    while ((pnode = Tf::hazardPtrForStack().guard<Node>(&_stkHead))) {
+        if (_stkHead.compareExchange(pnode, pnode->next)) {
             break;
         }
     }
 
     if (pnode) {
-        counter--;
+        _counter--;
         val = std::move(pnode->value);
         pnode->next = nullptr;
         pnode->deleteLater();

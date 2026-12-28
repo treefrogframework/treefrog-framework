@@ -5,6 +5,7 @@
  * the New BSD License, which is incorporated herein by reference.
  */
 
+#include "tpublisher.h"
 #include "tsystemglobal.h"
 #include <TActionThread>
 #include <TAppSettings>
@@ -16,18 +17,13 @@
 TThreadApplicationServer::TThreadApplicationServer(int listeningSocket, QObject *parent) :
     QTcpServer(parent),
     TApplicationServerBase(),
-    listenSocket(listeningSocket),
-    reloadTimer()
+    _listenSocket(listeningSocket),
+    _reloadTimer()
 {
-    QString mpm = Tf::appSettings()->value(Tf::MultiProcessingModule).toString().toLower();
-    maxThreads = Tf::appSettings()->readValue(QLatin1String("MPM.") + mpm + ".MaxThreadsPerAppServer").toInt();
-    if (maxThreads == 0) {
-        maxThreads = Tf::appSettings()->readValue(QLatin1String("MPM.") + mpm + ".MaxServers", "128").toInt();
-    }
-    tSystemDebug("MaxThreads: {}", maxThreads);
+    _maxThreads = std::max(Tf::app()->maxNumberOfThreadsPerAppServer(), 1);
 
     // Thread pooling
-    for (int i = 0; i < maxThreads; i++) {
+    for (int i = 0; i < _maxThreads; i++) {
         TActionThread *thread = new TActionThread(0);
         connect(thread, &TActionThread::finished, [=]() {
             threadPool().push(thread);
@@ -55,9 +51,14 @@ bool TThreadApplicationServer::start(bool debugMode)
         }
     }
 
-    if (listenSocket <= 0 || !setSocketDescriptor(listenSocket)) {
-        tSystemError("Failed to set socket descriptor: {}", listenSocket);
+    if (_listenSocket <= 0 || !setSocketDescriptor(_listenSocket)) {
+        tSystemError("Failed to set socket descriptor: {}", _listenSocket);
         return false;
+    }
+
+    if (Tf::app()->maxNumberOfAppServers() > 1) {
+        // The system bus needs the event loop of the main thread to publish to other processes
+        TPublisher::instance();
     }
 
     TStaticInitializeThread::exec();
@@ -72,7 +73,7 @@ void TThreadApplicationServer::stop()
     }
 
     QTcpServer::close();
-    listenSocket = 0;
+    _listenSocket = 0;
 
     if (!isAutoReloadingEnabled()) {
         TActionThread::waitForAllDone(10000);
@@ -83,7 +84,7 @@ void TThreadApplicationServer::stop()
 
 void TThreadApplicationServer::incomingConnection(qintptr socketDescriptor)
 {
-    tSystemDebug("incomingConnection  sd:{}  thread count:{}  max:{}", (qint64)socketDescriptor, TActionThread::threadCount(), maxThreads);
+    tSystemDebug("incomingConnection  sd:{}  thread count:{}  max:{}", (qint64)socketDescriptor, TActionThread::threadCount(), _maxThreads);
     std::optional<TActionThread *> thread;
 
     while (!((thread = threadPool().pop()) && thread)) {

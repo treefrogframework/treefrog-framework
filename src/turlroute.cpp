@@ -14,6 +14,28 @@
 #include <TSystemGlobal>
 #include <TWebApplication>
 
+/*!
+  \class TUrlRoute
+  \brief The TUrlRoute class represents the routes defined in the
+  config/routes.cfg.
+
+  Each line of the file consists of a method, a path and a destination:
+
+  \verbatim
+  match  /                      blog.index
+  get    "/blog/show/:param"    "blog.show"
+  post   /upload/:params        file.upload
+  \endverbatim
+
+  The method \a match means any method. ":param" is one argument of the action
+  and ":params" is zero or more arguments. The destination is "controller.action"
+  or a path of a static file that starts with "/".
+
+  If no route matches a request, the URL is interpreted as
+  /controller/action/arg1/arg2/...
+  \sa TActionController
+*/
+
 
 const QMap<QString, TRoute::RouteDirective> directiveHash = {
     {"match", TRoute::RouteDirective::Match},
@@ -28,6 +50,9 @@ const QMap<QString, TRoute::RouteDirective> directiveHash = {
 };
 
 
+/*!
+  Returns the unique object, which reads the routes.cfg at the first time.
+*/
 const TUrlRoute &TUrlRoute::instance()
 {
     static TUrlRoute urlRoute = []() {
@@ -39,6 +64,9 @@ const TUrlRoute &TUrlRoute::instance()
 }
 
 
+/*!
+  Reads the routes.cfg. Internal use only.
+*/
 bool TUrlRoute::parseConfigFile()
 {
     QFile routesFile(Tf::app()->routesConfigFilePath());
@@ -68,6 +96,9 @@ bool TUrlRoute::parseConfigFile()
 }
 
 
+/*!
+  Adds the route written in the \a line. Internal use only.
+*/
 bool TUrlRoute::addRouteFromString(const QString &line)
 {
     QStringList items = line.simplified().split(' ');
@@ -134,6 +165,10 @@ bool TUrlRoute::addRouteFromString(const QString &line)
 }
 
 
+/*!
+  Returns the destination for the request of the \a method and the path
+  \a components.
+*/
 TRouting TUrlRoute::findRouting(Tf::HttpMethod method, const QStringList &components) const
 {
     if (_routes.isEmpty()) {
@@ -209,6 +244,10 @@ static QString generatePath(const QStringList &components, const QStringList &pa
 }
 
 
+/*!
+  Returns the path of the route to the \a action of the \a controller with the
+  arguments \a params. If there is no such route, returns an empty string.
+*/
 QString TUrlRoute::findUrl(const QString &controller, const QString &action, const QStringList &params) const
 {
     if (_routes.isEmpty()) {
@@ -231,12 +270,18 @@ QString TUrlRoute::findUrl(const QString &controller, const QString &action, con
 }
 
 
+/*!
+  Removes all the routes.
+*/
 void TUrlRoute::clear()
 {
     _routes.clear();
 }
 
 
+/*!
+  Splits the \a path by slashes and returns the components.
+*/
 QStringList TUrlRoute::splitPath(const QString &path)
 {
     const QLatin1Char Slash('/');
@@ -249,3 +294,8 @@ QStringList TUrlRoute::splitPath(const QString &path)
     }
     return path.mid(s, len - s).split(Slash);
 }
+
+/*!
+  \fn QList<TRoute> TUrlRoute::allRoutes() const
+  Returns all the routes.
+*/

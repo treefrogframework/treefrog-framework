@@ -3,12 +3,13 @@
 #include <TApplicationServerBase>
 #include <TDatabaseContextThread>
 #include <TLockQueue>
-#include <TLockStack>
 #include <TSystemGlobal>
 #include <TGlobal>
+#include <atomic>
 #include <coroutine>
 #include <exception>
 #include <liburing.h>
+#include <unordered_set>
 
 class QIODevice;
 class THttpHeader;
@@ -17,6 +18,7 @@ class TEpollSocket;
 class TActionWorker;
 class TActionController;
 class TUringCoroutine;
+class TUringWebSocket;
 
 
 class TUringTask {
@@ -47,16 +49,18 @@ public:
     void clear()
     {
         _cqeres = 0;
-        _cqeflags = 0;
+        _timedout = false;
         _sqecounter = 1;
     }
-    virtual void iterate() { }
-    virtual bool completed() const { return true; }
+    // Advances the operation after its CQEs arrived. Returns true if the operation
+    // has finished and the coroutine should be resumed, false if a next request was added.
+    virtual bool advance() { return true; }
 
     std::coroutine_handle<TUringTask::promise_type> _handle {};
-    int _cqeres {0};
-    int _cqeflags {0};
+    int _cqeres {0};  // Result of the operation, -ETIME if it timed out
+    bool _timedout {false};
     int _sqecounter {1};
+    __kernel_timespec _timeout {};  // Must be alive until the request is submitted
 };
 
 
@@ -71,30 +75,46 @@ public:
     void stop() override;
     void setAutoReloadingEnabled(bool enable) override;
     bool isAutoReloadingEnabled() override;
-    void registerForGC(TUringCoroutine *);
+    bool isStopping() const { return _stopped; }
     static TUringServer *instance(int listeningSocket = 0);
 
+    // The following functions only add a request, which the event loop submits later.
+    // Must be called in the event loop thread. They return a negative value only if the
+    // request was not added. Otherwise its CQE always arrives, so 'await' and the data
+    // must be alive until then.
     int addAccept(int sd, TAwaitBase *await = nullptr) const;
     int addRecv(int sd, void *buf, size_t len, int msecs = 0, TAwaitBase *await = nullptr) const;
-    int addSend(int sd, const void* buf, size_t len, TAwaitBase *await = nullptr) const;
+    int addSend(int sd, const void* buf, size_t len, int flags = 0, TAwaitBase *await = nullptr) const;
     int addSendZc(int sd, const void* buf, size_t len, TAwaitBase *await = nullptr) const;
-    int addSendFile(int sd, int fd, int offset, size_t len, int pipefd[2], TAwaitBase* await) const;
-    int addPoll(int sd, unsigned int poll_mask, TAwaitBase *await = nullptr) const;
+    int addSplice(int fdIn, int64_t offIn, int fdOut, size_t len, uint flags, TAwaitBase *await = nullptr) const;
+    int addPoll(int sd, uint poll_mask, int msecs = 0, TAwaitBase *await = nullptr) const;
+    int addWrite(int fd, const void* buf, size_t len, TAwaitBase* await = nullptr) const;
     void addResumeHandle(std::coroutine_handle<TUringTask::promise_type> handle);
 
 protected:
     void run() override;
     void addNotifyEvent();
+    void addAcceptRetryTimer();
+    void cancelAccept(TAwaitBase *await);
 
 private:
+    io_uring_sqe *getSqe(uint count = 1) const;
+    int addLinkTimeout(io_uring_sqe *sqe, int msecs, TAwaitBase *await) const;
+    void submit() const;
+    void handleCqe(const io_uring_cqe *cqe, TAwaitBase *accepter);
+
     mutable io_uring _ring {};
-    bool _stopped {false};
+    bool _ringInitialized {false};
+    std::atomic<bool> _stopped {false};
     int _listenSocket {0};
-    int _notifyFd {0};
+    int _notifyFd {-1};
     bool _autoReload {false};
     TLockQueue<std::coroutine_handle<TUringTask::promise_type>> _resumeHandlers;
-    TLockStack<TUringCoroutine*> _garbage;
+    std::unordered_set<TUringCoroutine*> _coroutines;  // Accessed only in the event loop
+    std::unordered_set<TUringWebSocket*> _webSockets;  // Accessed only in the event loop
     friend class TEpollSocket;
+    friend class TUringCoroutine;
+    friend class TUringWebSocket;
 
     T_DISABLE_COPY(TUringServer)
     T_DISABLE_MOVE(TUringServer)

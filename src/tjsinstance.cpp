@@ -11,34 +11,55 @@
 
 /*!
   \class TJSInstance
-  \brief The TJSInstance class acts as a instance for JavaScript data types.
-  \see https://doc.qt.io/qt-6/qjsvalue.html
+  \brief The TJSInstance class represents an instance of a JavaScript object.
+
+  \code
+  TJSInstance obj = TJSLoader("Calculator").loadAsConstructor();
+  int sum = obj.call("add", QJSValue(3)).toInt();
+  \endcode
+  \sa TJSLoader::loadAsConstructor(), https://doc.qt.io/qt-6/qjsvalue.html
 */
 
 
+/*!
+  Constructs an undefined value.
+*/
 TJSInstance::TJSInstance() :
     QJSValue()
 {
 }
 
 
+/*!
+  Copy constructor.
+*/
 TJSInstance::TJSInstance(const TJSInstance &other) :
     QJSValue(other)
 {
 }
 
 
+/*!
+  Constructs an instance from the value \a other.
+*/
 TJSInstance::TJSInstance(const QJSValue &other) :
     QJSValue(other)
 {
 }
 
 
+/*!
+  Destructor.
+*/
 TJSInstance::~TJSInstance()
 {
 }
 
 
+/*!
+  Calls the \a method of the instance with the argument \a arg and returns the
+  result.
+*/
 QJSValue TJSInstance::call(const QString &method, const QJSValue &arg)
 {
     QJSValueList args = {arg};
@@ -46,6 +67,10 @@ QJSValue TJSInstance::call(const QString &method, const QJSValue &arg)
 }
 
 
+/*!
+  Calls the \a method of the instance with the arguments \a args and returns the
+  result.
+*/
 QJSValue TJSInstance::call(const QString &method, const QJSValueList &args)
 {
     if (isError()) {

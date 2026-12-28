@@ -10,7 +10,9 @@ using namespace Tf;
 
 /*!
   \class THttpHeader
-  \brief The THttpHeader class is the abstract base class of request or response header information for HTTP.
+  \brief The THttpHeader class is the base class of THttpRequestHeader and
+  THttpResponseHeader.
+  \sa THttpRequestHeader, THttpResponseHeader, TInternetMessageHeader
 */
 
 /*!
@@ -22,16 +24,6 @@ THttpHeader::THttpHeader() :
 }
 
 /*!
-  Copy constructor.
-*/
-// THttpHeader::THttpHeader(const THttpHeader &other) :
-//     TInternetMessageHeader(*static_cast<const TInternetMessageHeader *>(&other)),
-//     _majorVersion(other._majorVersion),
-//     _minorVersion(other._minorVersion)
-// {
-// }
-
-/*!
   Constructs an HTTP header by parsing \a str.
 */
 THttpHeader::THttpHeader(const QByteArray &str) :
@@ -41,18 +33,6 @@ THttpHeader::THttpHeader(const QByteArray &str) :
 }
 
 /*!
-  Assigns \a other to this HTTP header and returns a reference
-  to this HTTP header.
-*/
-// THttpHeader &THttpHeader::operator=(const THttpHeader &other)
-// {
-//     TInternetMessageHeader::operator=(*static_cast<const TInternetMessageHeader *>(&other));
-//     _majorVersion = other._majorVersion;
-//     _minorVersion = other._minorVersion;
-//     return *this;
-// }
-
-/*!
   Returns a byte array representation of the HTTP header.
 */
 QByteArray THttpHeader::toByteArray() const
@@ -60,10 +40,6 @@ QByteArray THttpHeader::toByteArray() const
     return TInternetMessageHeader::toByteArray();
 }
 
-/*!
-  \fn THttpHeader::THttpHeader()
-  Constructor.
-*/
 
 /*!
   \fn int THttpHeader::majorVersion() const
@@ -78,37 +54,28 @@ QByteArray THttpHeader::toByteArray() const
 
 /*!
   \class THttpRequestHeader
-  \brief The THttpRequestHeader class contains request header information
-         for HTTP.
-*/
+  \brief The THttpRequestHeader class contains the header of an HTTP request.
 
-/*!
-  Constructor.
-*/
-// THttpRequestHeader::THttpRequestHeader() :
-//     THttpHeader()
-// {
-// }
+  Header fields are read by rawHeader(), whose names are case-insensitive.
 
-/*!
-  Copy constructor.
+  \code
+  QByteArray agent = request().header().rawHeader("User-Agent");
+  \endcode
+  \sa THttpRequest::header()
 */
-// THttpRequestHeader::THttpRequestHeader(const THttpRequestHeader &other) :
-//     THttpHeader(*static_cast<const THttpHeader *>(&other)),
-//     _reqMethod(other._reqMethod),
-//     _reqUri(other._reqUri)
-// {
-// }
 
 /*!
   Constructs an HTTP request header by parsing \a str.
 */
 THttpRequestHeader::THttpRequestHeader(const QByteArray &str)
 {
+    const int headerlen = str.indexOf(Tf::CRLFCRLF);
     int i = str.indexOf('\n');
+
     if (i > 0) {
         // Parses the string
-        parse(str.mid(i + 1));
+        int len = (headerlen > 0) ? headerlen - i - 1 : -1;
+        parse(str.mid(i + 1, len));
 
         QByteArray line = str.left(i).trimmed();
         i = line.indexOf(' ');
@@ -142,8 +109,9 @@ void THttpRequestHeader::setRequest(const QByteArray &method, const QByteArray &
 }
 
 /*!
-  Returns the cookie associated with the name.
- */
+  Returns the value of the cookie \a name, or an empty array if there is no such
+  cookie.
+*/
 QByteArray THttpRequestHeader::cookie(const QString &name) const
 {
     const QList<TCookie> lst = cookies();
@@ -156,8 +124,8 @@ QByteArray THttpRequestHeader::cookie(const QString &name) const
 }
 
 /*!
-  Returns the all cookies.
- */
+  Returns all cookies in the header field Cookie.
+*/
 QList<TCookie> THttpRequestHeader::cookies() const
 {
     QList<TCookie> result;
@@ -194,32 +162,30 @@ QByteArray THttpRequestHeader::toByteArray() const
 }
 
 /*!
-  Assigns \a other to this HTTP request header and returns a reference
-  to this header.
-*/
-// THttpRequestHeader &THttpRequestHeader::operator=(const THttpRequestHeader &other)
-// {
-//     THttpHeader::operator=(*static_cast<const THttpHeader *>(&other));
-//     _reqMethod = other._reqMethod;
-//     _reqUri = other._reqUri;
-//     return *this;
-// }
+    Clears this header data.
+ */
+void THttpRequestHeader::clear()
+{
+    THttpHeader::clear();
+    _reqMethod.resize(0);
+    _reqUri.resize(0);
+}
 
 /*!
   \fn const QByteArray &THttpRequestHeader::method() const
-  Returns the method of the HTTP request header.
+  Returns the method, such as "GET", written in the request line.
 */
 
 /*!
   \fn const QByteArray &THttpRequestHeader::path() const
-  Returns the request-URI of the HTTP request header.
+  Returns the request-URI, which includes the query string and isn't decoded.
 */
 
 
 /*!
   \class THttpResponseHeader
-  \brief The THttpResponseHeader class contains response header information
-         for HTTP.
+  \brief The THttpResponseHeader class contains the header of an HTTP response.
+  \sa THttpResponse::header(), TActionController::setStatusCode()
 */
 
 /*!
@@ -314,6 +280,9 @@ QByteArray THttpResponseHeader::toByteArray() const
 // }
 
 
+/*!
+  Clears the header fields and the status code.
+*/
 void THttpResponseHeader::clear()
 {
     THttpHeader::clear();
@@ -322,6 +291,11 @@ void THttpResponseHeader::clear()
 }
 
 /*!
-  \fn int THttpResponseHeader::statusCode() const
-  Returns the status code of the HTTP response header.
+  \fn Tf::StatusCode THttpResponseHeader::statusCode() const
+  Returns the status code, or 0 if it hasn't been set.
+*/
+
+/*!
+  \fn bool THttpRequestHeader::isEmpty() const
+  Returns true if the header has no fields and no request-URI.
 */

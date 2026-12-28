@@ -27,22 +27,22 @@ TLockStack<TActionThread *> &TThreadApplicationServer::threadPool()
 void TThreadApplicationServer::setAutoReloadingEnabled(bool enable)
 {
     if (enable) {
-        reloadTimer.start(500, this);
+        _reloadTimer.start(500, this);
     } else {
-        reloadTimer.stop();
+        _reloadTimer.stop();
     }
 }
 
 
 bool TThreadApplicationServer::isAutoReloadingEnabled()
 {
-    return reloadTimer.isActive();
+    return _reloadTimer.isActive();
 }
 
 
 void TThreadApplicationServer::timerEvent(QTimerEvent *event)
 {
-    if (event->timerId() != reloadTimer.timerId()) {
+    if (event->timerId() != _reloadTimer.timerId()) {
         QObject::timerEvent(event);
     } else {
         if (newerLibraryExists()) {

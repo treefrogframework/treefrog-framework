@@ -25,20 +25,20 @@ const QByteArray saltToken = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
 
 TAbstractWebSocket::TAbstractWebSocket(const THttpRequestHeader &header) :
-    reqHeader(header),
-    mutexData(),
-    sessionStore()
+    _reqHeader(header),
+    _mutexData(),
+    _sessionStore()
 {
 }
 
 
 TAbstractWebSocket::~TAbstractWebSocket()
 {
-    if (!closing.load()) {
+    if (!_closing.load()) {
         tSystemWarn("Logic warning  [{}:{}]", __FILE__, __LINE__);
     }
 
-    delete keepAliveTimer;
+    delete _keepAliveTimer;
 }
 
 
@@ -84,7 +84,7 @@ void TAbstractWebSocket::sendPong(const QByteArray &data)
 
 void TAbstractWebSocket::sendClose(int code)
 {
-    if (!closeSent.exchange(true)) {
+    if (!_closeSent.exchange(true)) {
         TWebSocketFrame frame;
         frame.setOpCode(TWebSocketFrame::Close);
         QDataStream ds(&frame.payload(), QIODevice::WriteOnly);
@@ -100,26 +100,27 @@ void TAbstractWebSocket::sendClose(int code)
 void TAbstractWebSocket::startKeepAlive(int interval)
 {
     tSystemDebug("startKeepAlive");
-    QMutexLocker locker(&mutexData);
+    QMutexLocker locker(&_mutexData);
 
-    if (!keepAliveTimer) {
-        keepAliveTimer = new TBasicTimer();
-        keepAliveTimer->moveToThread(Tf::app()->thread());
-        keepAliveTimer->setReceiver(thisObject());
+    if (!_keepAliveTimer) {
+        _keepAliveTimer = new TBasicTimer();
+        _keepAliveTimer->moveToThread(Tf::app()->thread());
+        _keepAliveTimer->setReceiver(thisObject());
     }
 
-    keepAliveTimer->setInterval(interval * 1000);
-    QMetaObject::invokeMethod(keepAliveTimer, "start", Qt::QueuedConnection);
+    _keepAliveTimer->setInterval(interval * 1000);
+    QMetaObject::invokeMethod(_keepAliveTimer, "start", Qt::QueuedConnection);
 }
 
 
 void TAbstractWebSocket::stopKeepAlive()
 {
     tSystemDebug("stopKeepAlive");
-    QMutexLocker locker(&mutexData);
+    QMutexLocker locker(&_mutexData);
 
-    if (keepAliveTimer) {
-        QMetaObject::invokeMethod(keepAliveTimer, "stop", Qt::QueuedConnection);
+    if (_keepAliveTimer) {
+        _keepAliveTimer->setInterval(0);  // Not restarted by renewKeepAlive()
+        QMetaObject::invokeMethod(_keepAliveTimer, "stop", Qt::QueuedConnection);
     }
 }
 
@@ -127,26 +128,26 @@ void TAbstractWebSocket::stopKeepAlive()
 void TAbstractWebSocket::renewKeepAlive()
 {
     tSystemDebug("renewKeepAlive");
-    QMutexLocker locker(&mutexData);
+    QMutexLocker locker(&_mutexData);
 
-    if (keepAliveTimer) {
-        QMetaObject::invokeMethod(keepAliveTimer, "start", Qt::QueuedConnection);
+    if (_keepAliveTimer) {
+        QMetaObject::invokeMethod(_keepAliveTimer, "start", Qt::QueuedConnection);
     }
 }
 
 
 TWebSocketSession TAbstractWebSocket::session() const
 {
-    QMutexLocker locker(&mutexData);
-    TWebSocketSession ret = sessionStore;
+    QMutexLocker locker(&_mutexData);
+    TWebSocketSession ret = _sessionStore;
     return ret;
 }
 
 
 void TAbstractWebSocket::setSession(const TWebSocketSession &session)
 {
-    QMutexLocker locker(&mutexData);
-    sessionStore = session;
+    QMutexLocker locker(&_mutexData);
+    _sessionStore = session;
 }
 
 
@@ -329,20 +330,14 @@ int TAbstractWebSocket::parse(QByteArray &recvData)
                 }
             }
 
-            // In case of control frame, moves forward after previous control frames
+            // In case of control frame, moves forward before the fragmented frames of an incomplete message
             if (pfrm->isControlFrame()) {
-                if (websocketFrames().count() >= 2) {
-                    TWebSocketFrame frm = websocketFrames().takeLast();
-                    QMutableListIterator<TWebSocketFrame> it(websocketFrames());
-                    while (it.hasNext()) {
-                        TWebSocketFrame &f = it.next();
-                        if (!f.isControlFrame()) {
-                            break;
-                        }
-                    }
-
-                    it.insert(frm);
+                TWebSocketFrame frm = websocketFrames().takeLast();
+                qsizetype idx = websocketFrames().count();
+                while (idx > 0 && !websocketFrames()[idx - 1].isControlFrame() && !websocketFrames()[idx - 1].isFinalFrame()) {
+                    idx--;
                 }
+                websocketFrames().insert(idx, frm);
             }
 
             if (!ds.atEnd()) {
@@ -369,7 +364,7 @@ void TAbstractWebSocket::sendHandshakeResponse()
     response.setRawHeader("Upgrade", "websocket");
     response.setRawHeader("Connection", "Upgrade");
 
-    QByteArray data = reqHeader.rawHeader("Sec-WebSocket-Key").trimmed() + saltToken;
+    QByteArray data = _reqHeader.rawHeader("Sec-WebSocket-Key").trimmed() + saltToken;
     QByteArray secAccept = QCryptographicHash::hash(data, QCryptographicHash::Sha1).toBase64();
     response.setRawHeader("Sec-WebSocket-Accept", secAccept);
 
@@ -396,8 +391,7 @@ TAbstractWebSocket *TAbstractWebSocket::searchWebSocket(int sid)
 
     case TWebApplication::MultiProcessingModule::Uring:
 #ifdef Q_OS_LINUX
-        tFatal("Todo implementation");
-        // TODO TODO
+        tSystemWarn("Sending to other WebSocket is not supported by MPM uring yet");
 #else
         tFatal("Unsupported MPM: uring");
 #endif

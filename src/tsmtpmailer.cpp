@@ -19,8 +19,29 @@ using namespace Tf;
   \class TSmtpMailer
   \brief The TSmtpMailer class provides a simple functionality to send
   emails by SMTP.
+
+  \code
+  TSmtpMailer mailer("smtp.example.com", 587);
+  mailer.setTlsRequired(true);
+  mailer.setAuthenticationEnabled(true);
+  mailer.setUserName("user");
+  mailer.setPassword("password");
+  if (!mailer.send(mail)) {
+      tError() << "SMTP error: " << mailer.lastServerResponse();
+  }
+  \endcode
+
+  The connection is encrypted by STARTTLS if the server supports it. SMTP over
+  implicit TLS (SMTPS, port 465) is not supported.
+
+  To send emails from a template, use TActionMailer.
+  \sa TMailMessage, TActionMailer
 */
 
+/*!
+  Constructor. The host name and the port must be set before sending.
+  \sa setHostName(), setPort()
+*/
 TSmtpMailer::TSmtpMailer(QObject *parent) :
     QObject(parent),
     _socket(new QSslSocket)
@@ -28,6 +49,9 @@ TSmtpMailer::TSmtpMailer(QObject *parent) :
 }
 
 
+/*!
+  Constructs a mailer for the SMTP server \a hostName with the \a port.
+*/
 TSmtpMailer::TSmtpMailer(const QString &hostName, uint16_t port, QObject *parent) :
     QObject(parent),
     _socket(new QSslSocket),
@@ -37,6 +61,9 @@ TSmtpMailer::TSmtpMailer(const QString &hostName, uint16_t port, QObject *parent
 }
 
 
+/*!
+  Destructor.
+*/
 TSmtpMailer::~TSmtpMailer()
 {
     if (!_mailMessage.isEmpty()) {
@@ -48,6 +75,9 @@ TSmtpMailer::~TSmtpMailer()
 }
 
 
+/*!
+  Moves this mailer to the thread \a targetThread, including its socket.
+*/
 void TSmtpMailer::moveToThread(QThread *targetThread)
 {
     QObject::moveToThread(targetThread);
@@ -58,6 +88,11 @@ void TSmtpMailer::moveToThread(QThread *targetThread)
 }
 
 
+/*!
+  Enables POP before SMTP if \a enable is true; otherwise disables it. Before
+  sending, logs in to the POP server \a popServer with the \a port by the user
+  name and the password of this mailer. APOP is used if \a apop is true.
+*/
 void TSmtpMailer::setPopBeforeSmtpAuthEnabled(const QString &popServer, uint16_t port, bool apop, bool enable)
 {
     if (enable) {
@@ -76,12 +111,22 @@ void TSmtpMailer::setPopBeforeSmtpAuthEnabled(const QString &popServer, uint16_t
 }
 
 
+/*!
+  Returns the last response from the server, for error messages.
+*/
 QString TSmtpMailer::lastServerResponse() const
 {
     return QString(_lastResponse);
 }
 
 
+/*!
+  Sends the \a message and returns true if the server accepted it; otherwise
+  returns false. This function blocks until it is completed. The message must
+  have a From address and one or more recipients. Details of an error are output
+  to the system log.
+  \sa lastServerResponse(), sendLater()
+*/
 bool TSmtpMailer::send(const TMailMessage &message)
 {
     _mailMessage = message;
@@ -91,6 +136,18 @@ bool TSmtpMailer::send(const TMailMessage &message)
 }
 
 
+/*!
+  Queues the \a message and returns immediately. It is sent by the event loop of
+  the thread to which this mailer belongs, and then this mailer is deleted.
+  Therefore the mailer must be created with \a new. The result can't be known
+  except from the system log.
+
+  \code
+  auto *mailer = new TSmtpMailer("smtp.example.com", 587);
+  mailer->moveToThread(Tf::app()->databaseContextMainThread());
+  mailer->sendLater(mail);
+  \endcode
+*/
 void TSmtpMailer::sendLater(const TMailMessage &message)
 {
     _mailMessage = message;
@@ -98,6 +155,9 @@ void TSmtpMailer::sendLater(const TMailMessage &message)
 }
 
 
+/*!
+  Sends the queued message and deletes this object. Internal use only.
+*/
 void TSmtpMailer::sendAndDeleteLater()
 {
     send();
@@ -106,6 +166,9 @@ void TSmtpMailer::sendAndDeleteLater()
 }
 
 
+/*!
+  Sends the message that has been set. Internal use only.
+*/
 bool TSmtpMailer::send()
 {
     QMutexLocker locker(&_sendMutex);  // Lock for load reduction of mail server
@@ -202,6 +265,10 @@ bool TSmtpMailer::send()
 }
 
 
+/*!
+  Returns the response of CRAM-MD5 authentication to the challenge \a in.
+  Internal use only.
+*/
 QByteArray TSmtpMailer::authCramMd5(const QByteArray &in, const QByteArray &username, const QByteArray &password)
 {
     QByteArray out = username;
@@ -489,4 +556,53 @@ int TSmtpMailer::read(QByteArrayList *reply)
           (e.g., mailbox syntax incorrect)
       554 Transaction failed  (Or, in the case of a connection-opening
           response, "No SMTP service here")
+*/
+
+/*!
+  \fn QString TSmtpMailer::key() const
+  Returns "smtp".
+*/
+
+/*!
+  \fn QString TSmtpMailer::hostName() const
+  Returns the host name of the SMTP server.
+*/
+
+/*!
+  \fn void TSmtpMailer::setHostName(const QString &hostName)
+  Sets the host name of the SMTP server to \a hostName.
+*/
+
+/*!
+  \fn uint16_t TSmtpMailer::port() const
+  Returns the port number of the SMTP server.
+*/
+
+/*!
+  \fn void TSmtpMailer::setPort(uint16_t port)
+  Sets the port number of the SMTP server to \a port.
+*/
+
+/*!
+  \fn void TSmtpMailer::setAuthenticationEnabled(bool enable)
+  Enables SMTP authentication if \a enable is true; otherwise disables it.
+  CRAM-MD5, LOGIN and PLAIN are supported. Default is false.
+  \sa setUserName(), setPassword()
+*/
+
+/*!
+  \fn void TSmtpMailer::setTlsRequired(bool require)
+  If \a require is true, sending fails when the server doesn't support STARTTLS.
+  If false, which is the default, the message is sent without encryption to such
+  a server.
+*/
+
+/*!
+  \fn void TSmtpMailer::setUserName(const QByteArray &username)
+  Sets the user name for authentication to \a username.
+*/
+
+/*!
+  \fn void TSmtpMailer::setPassword(const QByteArray &password)
+  Sets the password for authentication to \a password.
 */

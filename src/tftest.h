@@ -64,7 +64,10 @@
 
 
 #ifdef Q_OS_LINUX
-#define INIT_MULTIPLEXING_SERVER() TMultiplexingServer::instantiate(0)
+#define INIT_MULTIPLEXING_SERVER()                                                                      \
+    if (Tf::app()->multiProcessingModule() == TWebApplication::MultiProcessingModule::Epoll) { \
+        TMultiplexingServer::instantiate(0);                                                            \
+    }
 #else
 #define INIT_MULTIPLEXING_SERVER()
 #endif

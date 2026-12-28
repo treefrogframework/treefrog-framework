@@ -16,7 +16,7 @@ QSettings *dbSettings = nullptr;
 
 
 TableSchema::TableSchema(const QString &table, const QString &env) :
-    tablename(table)
+    _tablename(table)
 {
     if (!dbSettings) {
         QString path = QLatin1String("config/database.ini");
@@ -27,18 +27,18 @@ TableSchema::TableSchema(const QString &table, const QString &env) :
     }
 
     if (openDatabase(env)) {
-        if (!tablename.isEmpty()) {
+        if (!_tablename.isEmpty()) {
             QSqlTableModel model;
-            model.setTable(tablename);
-            tableFields = model.record();
+            model.setTable(_tablename);
+            _tableFields = model.record();
 
             if (model.database().driverName().toUpper() == "QPSQL") {
                 // QPSQLResult doesn't call QSqlField::setAutoValue(), fix it
-                for (int i = 0; i < tableFields.count(); ++i) {
-                    QSqlField f = tableFields.field(i);
+                for (int i = 0; i < _tableFields.count(); ++i) {
+                    QSqlField f = _tableFields.field(i);
                     if (f.defaultValue().toString().startsWith(QLatin1String("nextval"))) {
                         f.setAutoValue(true);
-                        tableFields.replace(i, f);
+                        _tableFields.replace(i, f);
                     }
                 }
             }
@@ -51,15 +51,15 @@ TableSchema::TableSchema(const QString &table, const QString &env) :
 
 bool TableSchema::exists() const
 {
-    return (tableFields.count() > 0);
+    return (_tableFields.count() > 0);
 }
 
 
 QList<QPair<QString, QString>> TableSchema::getFieldList() const
 {
     QList<QPair<QString, QString>> fieldList;
-    for (int i = 0; i < tableFields.count(); ++i) {
-        QSqlField f = tableFields.field(i);
+    for (int i = 0; i < _tableFields.count(); ++i) {
+        QSqlField f = _tableFields.field(i);
         fieldList << QPair<QString, QString>(f.name(), QString::fromLatin1(f.metaType().name()));
     }
     return fieldList;
@@ -69,8 +69,8 @@ QList<QPair<QString, QString>> TableSchema::getFieldList() const
 QList<QPair<QString, QMetaType::Type>> TableSchema::getFieldTypeList() const
 {
     QList<QPair<QString, QMetaType::Type>> fieldList;
-    for (int i = 0; i < tableFields.count(); ++i) {
-        QSqlField f = tableFields.field(i);
+    for (int i = 0; i < _tableFields.count(); ++i) {
+        QSqlField f = _tableFields.field(i);
         fieldList << QPair<QString, QMetaType::Type>(f.name(), (QMetaType::Type)f.metaType().id());
     }
     return fieldList;
@@ -80,7 +80,7 @@ QList<QPair<QString, QMetaType::Type>> TableSchema::getFieldTypeList() const
 int TableSchema::primaryKeyIndex() const
 {
     QSqlTableModel model;
-    model.setTable(tablename);
+    model.setTable(_tablename);
     QSqlIndex index = model.primaryKey();
     if (index.isEmpty()) {
         return -1;
@@ -94,7 +94,7 @@ int TableSchema::primaryKeyIndex() const
 QString TableSchema::primaryKeyFieldName() const
 {
     QSqlTableModel model;
-    model.setTable(tablename);
+    model.setTable(_tablename);
     QSqlIndex index = model.primaryKey();
     if (index.isEmpty()) {
         return QString();
@@ -107,8 +107,8 @@ QString TableSchema::primaryKeyFieldName() const
 
 int TableSchema::autoValueIndex() const
 {
-    for (int i = 0; i < tableFields.count(); ++i) {
-        QSqlField f = tableFields.field(i);
+    for (int i = 0; i < _tableFields.count(); ++i) {
+        QSqlField f = _tableFields.field(i);
         if (f.isAutoValue()) {
             return i;
         }
@@ -119,8 +119,8 @@ int TableSchema::autoValueIndex() const
 
 QString TableSchema::autoValueFieldName() const
 {
-    for (int i = 0; i < tableFields.count(); ++i) {
-        QSqlField f = tableFields.field(i);
+    for (int i = 0; i < _tableFields.count(); ++i) {
+        QSqlField f = _tableFields.field(i);
         if (f.isAutoValue()) {
             return f.name();
         }
@@ -134,7 +134,7 @@ QPair<QString, QString> TableSchema::getPrimaryKeyField() const
     QPair<QString, QString> pair;
     int index = primaryKeyIndex();
     if (index >= 0) {
-        QSqlField f = tableFields.field(index);
+        QSqlField f = _tableFields.field(index);
         pair = QPair<QString, QString>(f.name(), QString::fromLatin1(f.metaType().name()));
     }
     return pair;
@@ -146,7 +146,7 @@ QPair<QString, QMetaType::Type> TableSchema::getPrimaryKeyFieldType() const
     QPair<QString, QMetaType::Type> pair;
     int index = primaryKeyIndex();
     if (index >= 0) {
-        QSqlField f = tableFields.field(index);
+        QSqlField f = _tableFields.field(index);
         pair = QPair<QString, QMetaType::Type>(f.name(), (QMetaType::Type)f.metaType().id());
     }
     return pair;
@@ -155,8 +155,8 @@ QPair<QString, QMetaType::Type> TableSchema::getPrimaryKeyFieldType() const
 
 int TableSchema::lockRevisionIndex() const
 {
-    for (int i = 0; i < tableFields.count(); ++i) {
-        QSqlField f = tableFields.field(i);
+    for (int i = 0; i < _tableFields.count(); ++i) {
+        QSqlField f = _tableFields.field(i);
         if (fieldNameToVariableName(f.name()) == "lockRevision") {
             return i;
         }

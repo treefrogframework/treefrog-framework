@@ -15,7 +15,7 @@ namespace TreeFrog {
 
 bool ProcessInfo::exists() const
 {
-    return QFileInfo(QLatin1String("/proc/") + QString::number(processId) + "/status").exists();
+    return QFileInfo(QLatin1String("/proc/") + QString::number(_processId) + "/status").exists();
 }
 
 
@@ -24,9 +24,9 @@ int64_t ProcessInfo::ppid() const
     const char DIRECTIVE[] = "PPid:";
     QString ppid;
 
-    if (processId > 0) {
+    if (_processId > 0) {
         // Read proc
-        QFile procfile(QLatin1String("/proc/") + QString::number(processId) + "/status");
+        QFile procfile(QLatin1String("/proc/") + QString::number(_processId) + "/status");
         if (procfile.open(QIODevice::ReadOnly)) {
             ppid = QString(procfile.readAll()).split("\n").filter(DIRECTIVE, Qt::CaseInsensitive).value(0).mid(sizeof(DIRECTIVE)).trimmed();
         }
@@ -40,9 +40,9 @@ QString ProcessInfo::processName() const
     const char DIRECTIVE[] = "Name:";
     QString ret;
 
-    if (processId > 0) {
+    if (_processId > 0) {
         // Read proc
-        QFile procfile(QLatin1String("/proc/") + QString::number(processId) + "/status");
+        QFile procfile(QLatin1String("/proc/") + QString::number(_processId) + "/status");
         if (procfile.open(QIODevice::ReadOnly)) {
             ret = QString(procfile.readAll()).split("\n").filter(DIRECTIVE, Qt::CaseInsensitive).value(0).mid(sizeof(DIRECTIVE)).trimmed();
         }
@@ -72,25 +72,25 @@ QList<int64_t> ProcessInfo::allConcurrentPids()
 
 void ProcessInfo::terminate()
 {
-    if (processId > 0) {
-        ::kill(processId, SIGTERM);
+    if (_processId > 0) {
+        ::kill(_processId, SIGTERM);
     }
 }
 
 
 void ProcessInfo::kill()
 {
-    if (processId > 0) {
-        ::kill(processId, SIGKILL);
+    if (_processId > 0) {
+        ::kill(_processId, SIGKILL);
     }
-    processId = -1;
+    _processId = -1;
 }
 
 
 void ProcessInfo::restart()
 {
-    if (processId > 0) {
-        ::kill(processId, SIGHUP);
+    if (_processId > 0) {
+        ::kill(_processId, SIGHUP);
     }
 }
 

@@ -15,6 +15,8 @@
 #include <QBuffer>
 #include <QByteArray>
 #include <QFileInfo>
+#include <QMutexLocker>
+#include <QThread>
 #include <TApplicationServerBase>
 #include <THttpRequestHeader>
 #include <TSession>
@@ -259,7 +261,7 @@ void TEpoll::releaseAllPollingSockets()
     auto set = TEpollSocket::allSockets();
     for (auto *socket : set) {
         if (socket->autoDelete()) {
-            delete socket;
+            socket->release();
         }
     }
 }
@@ -290,10 +292,15 @@ void TEpoll::setSendData(TEpollSocket *socket, const QByteArray &header, QIODevi
 
 void TEpoll::setSendData(TEpollSocket *socket, const QByteArray &data)
 {
-    TSendBuffer *sendbuf = TEpollSocket::createSendBuffer(data);
-    socket->enqueueSendData(sendbuf);
-    bool res = modifyPoll(socket, (EPOLLIN | EPOLLOUT | EPOLLET));  // reset
-    if (!res) {
+    bool res;
+    {
+        // The server may close the socket while the main thread is publishing to WebSocket
+        QMutexLocker locker(&socket->_sendMutex);
+        socket->_sendBuffer.enqueue(TEpollSocket::createSendBuffer(data));
+        res = modifyPoll(socket, (EPOLLIN | EPOLLOUT | EPOLLET));  // reset
+    }
+
+    if (!res && QThread::currentThread() != Tf::app()->thread()) {
         socket->dispose();
     }
 }

@@ -10,13 +10,25 @@
 
 /*!
   \class TWebSocketSession
-  \brief The TWebSocketSession class holds information associated with
-         individual visitors for WebSocket connection.
-         This class inherits QVariantMap class.
-  \sa http://doc.qt.io/qt-5/qvariant.html#QVariantMap-typedef
+  \brief The TWebSocketSession class holds values associated with one WebSocket
+  connection.
+
+  It is accessed by TWebSocketEndpoint::session() and exists until the connection
+  is closed. This class inherits QVariantMap class.
+
+  \code
+  session().insert("room", "lobby");
+  QString room = session().value("room").toString();
+  \endcode
+  \sa TWebSocketEndpoint::session(), https://doc.qt.io/qt-6/qvariant.html#QVariantMap-typedef
 */
 
 
+/*!
+  Inserts all the items of the HTTP session \a session into this session. If a
+  key is common to both sessions, its value will be replaced with the value
+  stored in \a session.
+*/
 TWebSocketSession &TWebSocketSession::unite(const TSession &session)
 {
     QVariantMap::insert(session);
@@ -35,20 +47,21 @@ TWebSocketSession &TWebSocketSession::unite(const TSession &session)
 */
 
 /*!
-  \fn TWebSocketSession::TWebSocketSession &operator=(const TWebSocketSession &);
+  \fn TWebSocketSession &TWebSocketSession::operator=(const TWebSocketSession &)
   Assignment operator.
 */
 
 /*!
-   \fn iterator TWebSocketSession::insert(const QString &key, const QVariant &value);
-   Inserts a new item with the \a key and a value of \a value.
-   If there is already an item with the \a key, that item's value is
-   replaced with \a value.
+  \fn TWebSocketSession::iterator TWebSocketSession::insert(const QString &key, const QVariant &value)
+  Inserts a new item with the \a key and a value of \a value.
+  If there is already an item with the \a key, that item's value is
+  replaced with \a value.
 */
 
 /*!
-  \fn const QVariant TWebSocketSession::value(const QString &key) const;
-  Returns the value associated with the \a key.
+  \fn const QVariant TWebSocketSession::value(const QString &key) const
+  Returns the value associated with the \a key. If there is no item with the
+  \a key, returns an invalid QVariant.
 */
 
 /*!
@@ -58,14 +71,8 @@ TWebSocketSession &TWebSocketSession::unite(const TSession &session)
   returns \a defaultValue.
 */
 
-/*!
-  \fn TWebSocketSession &TWebSocketSession::unite(const TSession &session);
-  Inserts all the items in the other session into this session. If a key is
-  common to both sessions, its value will be replaced with the value stored
-  in \a session.
-*/
 
 /*!
-  \fn void \fn TWebSocketSession::reset();
-  Resets the session.
+  \fn void TWebSocketSession::reset()
+  Removes all the items.
 */

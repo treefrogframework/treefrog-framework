@@ -61,8 +61,40 @@ TFormValidator::RuleEntry::RuleEntry(const QString &k, int r, const QRegularExpr
 
 /*!
   \class TFormValidator
-  \brief The TFormValidator class provides form validation for
-  a map-table-based dictionary.
+  \brief The TFormValidator class validates the data of forms.
+
+  Create a subclass that sets the rules in the constructor; it can be generated
+  by the command "tspawn validator". The rule can be set for each of the keys.
+  All of the keys in the data are required by default. To make an item optional,
+  disable the rule Tf::ValidationRule::Required.
+
+  \code
+  BlogValidator::BlogValidator() : TFormValidator()
+  {
+      setRule("title", Tf::ValidationRule::Required);
+      setRule("title", Tf::ValidationRule::MaxLength, 20);
+      setRule("mail", Tf::ValidationRule::EmailAddress, "Bad address.");
+      setRule("memo", Tf::ValidationRule::Required, false);   // optional
+      setPatternRule("code", QRegularExpression("^[A-Z]{3}$"));
+  }
+
+  void BlogController::create()
+  {
+      auto blog = request().formItems("blog");
+      BlogValidator validator;
+      if (!validator.validate(blog)) {
+          exportValidationErrors(validator);
+          texport(blog);
+          render("entry");
+          return;
+      }
+      // ...
+  }
+  \endcode
+
+  The default formats of the date and time, and the default error messages are
+  defined in config/validation.ini.
+  \sa TActionController::exportValidationErrors(), Tf::ValidationRule
 */
 
 /*!
@@ -71,10 +103,10 @@ TFormValidator::RuleEntry::RuleEntry(const QString &k, int r, const QRegularExpr
 TFormValidator::TFormValidator(const TFormValidator &other) :
     rules(other.rules),
     errors(other.errors),
-    dateFmt(other.dateFmt),
-    timeFmt(other.timeFmt),
-    dateTimeFmt(other.dateTimeFmt),
-    values(other.values)
+    _dateFmt(other._dateFmt),
+    _timeFmt(other._timeFmt),
+    _dateTimeFmt(other._dateTimeFmt),
+    _values(other._values)
 {
 }
 
@@ -85,44 +117,48 @@ TFormValidator &TFormValidator::operator=(const TFormValidator &other)
 {
     rules = other.rules;
     errors = other.errors;
-    dateFmt = other.dateFmt;
-    timeFmt = other.timeFmt;
-    dateTimeFmt = other.dateTimeFmt;
-    values = other.values;
+    _dateFmt = other._dateFmt;
+    _timeFmt = other._timeFmt;
+    _dateTimeFmt = other._dateTimeFmt;
+    _values = other._values;
     return *this;
 }
 
 /*!
-  Returns the date format specified by the validation settings file.
+  Returns the date format for validation, which is set by setDateFormat() or
+  specified in config/validation.ini.
 */
 QString TFormValidator::dateFormat() const
 {
-    return (dateFmt.isEmpty()) ? Tf::app()->validationSettings().value("DateFormat").toString() : dateFmt;
+    return (_dateFmt.isEmpty()) ? Tf::app()->validationSettings().value("DateFormat").toString() : _dateFmt;
 }
 
 /*!
-  Returns the time format specified by the validation settings file.
+  Returns the time format for validation, which is set by setTimeFormat() or
+  specified in config/validation.ini.
 */
 QString TFormValidator::timeFormat() const
 {
-    return (timeFmt.isEmpty()) ? Tf::app()->validationSettings().value("TimeFormat").toString() : timeFmt;
+    return (_timeFmt.isEmpty()) ? Tf::app()->validationSettings().value("TimeFormat").toString() : _timeFmt;
 }
 
 /*!
-  Returns the format of the date and time specified by the
-  validation settings file.
+  Returns the date and time format for validation, which is set by
+  setDateTimeFormat() or specified in config/validation.ini.
 */
 QString TFormValidator::dateTimeFormat() const
 {
-    return (dateTimeFmt.isEmpty()) ? Tf::app()->validationSettings().value("DateTimeFormat").toString() : dateTimeFmt;
+    return (_dateTimeFmt.isEmpty()) ? Tf::app()->validationSettings().value("DateTimeFormat").toString() : _dateTimeFmt;
 }
 
 /*!
-  Sets the validation rule for the key \a key and sets the error
-  message of it to \a errorMessage.
+  Sets the \a rule for the \a key and its error message to \a errorMessage. If
+  \a errorMessage is empty, the default message of config/validation.ini is used.
+  If \a enable is false, the rule is disabled.
 
-  If \a enable is true (by default), the rule is enabled.
- */
+  This function is for the rules without a value: Required, EmailAddress, Url,
+  Date, Time and DateTime.
+*/
 void TFormValidator::setRule(const QString &key, Tf::ValidationRule rule, bool enable, const QString &errorMessage)
 {
     // arg check
@@ -148,18 +184,22 @@ void TFormValidator::setRule(const QString &key, Tf::ValidationRule rule, bool e
 }
 
 /*!
-  Sets the validation rule for the key \a key and sets the error
-  message of it to \a errorMessage.
- */
+  Sets the \a rule for the \a key with the value \a val and its error message to
+  \a errorMessage. This function is for the rules MaxLength, MinLength, IntMax,
+  IntMin, DoubleMax and DoubleMin.
+
+  \code
+  setRule("age", Tf::ValidationRule::IntMin, 20, "Too young.");
+  \endcode
+*/
 void TFormValidator::setRule(const QString &key, Tf::ValidationRule rule, int val, const QString &errorMessage)
 {
     setRule(key, rule, (int64_t)val, errorMessage);
 }
 
 /*!
-  Sets the validation rule for the key \a key and sets the error
-  message of it to \a errorMessage.
- */
+  This is an overloaded function.
+*/
 void TFormValidator::setRule(const QString &key, Tf::ValidationRule rule, int64_t val, const QString &errorMessage)
 {
     // arg check
@@ -185,18 +225,16 @@ void TFormValidator::setRule(const QString &key, Tf::ValidationRule rule, int64_
 }
 
 /*!
-  Sets the validation rule for the key \a key and set the error
-  message of it to \a errorMessage.
- */
+  This is an overloaded function for the rules DoubleMax and DoubleMin.
+*/
 void TFormValidator::setRule(const QString &key, Tf::ValidationRule rule, float val, const QString &errorMessage)
 {
     setRule(key, rule, (double)val, errorMessage);
 }
 
 /*!
-  Sets the validation rule for the key \a key and sets the error
-  message of it to \a errorMessage.
- */
+  This is an overloaded function for the rules DoubleMax and DoubleMin.
+*/
 void TFormValidator::setRule(const QString &key, Tf::ValidationRule rule, double val, const QString &errorMessage)
 {
     // arg check
@@ -226,27 +264,29 @@ void TFormValidator::setRule(const QString &key, Tf::ValidationRule rule, double
 }
 
 /*!
-  Sets the validation rule for the key \a key and sets the error
-  message of it to \a errorMessage.
- */
+  This is an overloaded function. Enables the \a rule, which must be one without
+  a value, for the \a key and sets its error message to \a errorMessage.
+*/
 void TFormValidator::setRule(const QString &key, Tf::ValidationRule rule, const QString &errorMessage)
 {
     setRule(key, rule, true, errorMessage);
 }
 
 /*!
-  Sets the validation rule for the key \a key and sets the error
-  message of it to \a errorMessage.
- */
+  This is an overloaded function. The \a errorMessage is translated by
+  QObject::tr().
+*/
 void TFormValidator::setRule(const QString &key, Tf::ValidationRule rule, const char *errorMessage)
 {
     setRule(key, rule, true, QObject::tr(errorMessage));
 }
 
 /*!
-  Sets the user-defined validaton rule for the key \a key and sets
-  the error message of it to \a errorMessage.
- */
+  Sets the rule that the value of the \a key must match the regular expression
+  \a rx, and sets its error message to \a errorMessage. If a part of the value
+  matches, it is regarded as valid; to match the entire value, use the anchors
+  ^ and $.
+*/
 void TFormValidator::setPatternRule(const QString &key, const QRegularExpression &rx, const QString &errorMessage)
 {
     removeRule(key, Tf::ValidationRule::Pattern);
@@ -254,15 +294,20 @@ void TFormValidator::setPatternRule(const QString &key, const QRegularExpression
 }
 
 /*!
-  Validates the specified parameter \a map by the set rules.
+  Validates the \a map by the rules. Returns true if there is no validation error;
+  otherwise returns false.
 
-  As default, TF::Required is set for all parameters. If not required,
-  set the rule to \a false like this:
-    setRule("xxx", Tf::Required, false);
- */
+  All of the keys in \a map are required by default, i.e. an empty value is an
+  error, unless the rule is disabled:
+  \code
+  setRule("xxx", Tf::ValidationRule::Required, false);
+  \endcode
+  The other rules are applied only to the values that are not empty.
+  \sa errorMessages(), validationErrorKeys()
+*/
 bool TFormValidator::validate(const QVariantMap &map)
 {
-    values = map;
+    _values = map;
     errors.clear();
 
     // Add default rules, Tf::Required.
@@ -414,17 +459,18 @@ bool TFormValidator::validate(const QVariantMap &map)
 }
 
 /*!
-  Returns false if validation error is not set, otherwise true.
- */
+  Returns true if there is a validation error; otherwise returns false. Call this
+  after validate().
+*/
 bool TFormValidator::hasValidationError() const
 {
     return !errors.isEmpty();
 }
 
 /*!
-  Returns true if an validation error is set for the key \a key,
-  otherwise false.
- */
+  Returns true if there is a validation error for the \a key; otherwise returns
+  false.
+*/
 bool TFormValidator::isValidationError(const QString &key) const
 {
     for (auto &err : errors) {
@@ -436,9 +482,9 @@ bool TFormValidator::isValidationError(const QString &key) const
 }
 
 /*!
-  Returns a list of all keys of validation errors.
-  This function must be call after calling \a validate() function.
- */
+  Returns the list of the keys that have a validation error. Call this after
+  validate().
+*/
 QStringList TFormValidator::validationErrorKeys() const
 {
     QStringList ret;
@@ -449,8 +495,9 @@ QStringList TFormValidator::validationErrorKeys() const
 }
 
 /*!
-  Returns a rule of validation errors with \a key.
-  This function must be call after calling \a validate() function.
+  Returns the rule that the value of the \a key violated. If there is no error for
+  the \a key, Tf::ValidationRule::Required is returned; check it by
+  isValidationError() before.
 */
 Tf::ValidationRule TFormValidator::errorRule(const QString &key) const
 {
@@ -463,7 +510,7 @@ Tf::ValidationRule TFormValidator::errorRule(const QString &key) const
 }
 
 /*!
-  Returns a message with \a key and \a rule in the validation rules.
+  Returns the error message set for the \a key and the \a rule.
 */
 QString TFormValidator::message(const QString &key, Tf::ValidationRule rule) const
 {
@@ -476,18 +523,17 @@ QString TFormValidator::message(const QString &key, Tf::ValidationRule rule) con
 }
 
 /*!
-  Return a message of validation error with \a key.
-  This function must be call after calling \a validate() function.
- */
+  Returns the error message for the \a key. Call this after validate().
+*/
 QString TFormValidator::errorMessage(const QString &key) const
 {
     return message(key, errorRule(key));
 }
 
 /*!
-  Return messages of validation error. This function must be call after
-  calling \a validate() function.
- */
+  Returns the error messages of all validation errors. Call this after
+  validate().
+*/
 QStringList TFormValidator::errorMessages() const
 {
     QStringList msgs;
@@ -500,17 +546,17 @@ QStringList TFormValidator::errorMessages() const
 }
 
 /*!
-  Returns the value associated with the key \a key.
- */
+  Returns the value of the \a key in the data passed to validate(), or
+  \a defaultValue if there is no such key.
+*/
 QString TFormValidator::value(const QString &key, const QString &defaultValue) const
 {
-    return values.value(key, defaultValue).toString();
+    return _values.value(key, defaultValue).toString();
 }
 
 /*!
-  Returns true if the rules contains an item with the key;
-  otherwise returns false.
- */
+  Returns true if the \a rule is set for the \a key; otherwise returns false.
+*/
 bool TFormValidator::containsRule(const QString &key, Tf::ValidationRule rule) const
 {
     for (auto &r : rules) {
@@ -522,8 +568,7 @@ bool TFormValidator::containsRule(const QString &key, Tf::ValidationRule rule) c
 }
 
 /*!
-  Removes the specified item with the given \a key and \a rule from
-  the validation rules.
+  Removes the \a rule for the \a key.
 */
 void TFormValidator::removeRule(const QString &key, Tf::ValidationRule rule)
 {
@@ -536,8 +581,14 @@ void TFormValidator::removeRule(const QString &key, Tf::ValidationRule rule)
 }
 
 /*!
-  Sets the message of custom validation error to \a errorMessage for the
-  key \a key.
+  Sets a custom validation error of the \a key with the message \a errorMessage.
+  Call this after validate(), because it clears the errors.
+
+  \code
+  if (validator.validate(user) && User::exists(user["name"].toString())) {
+      validator.setValidationError("name", "This name is already used.");
+  }
+  \endcode
 */
 void TFormValidator::setValidationError(const QString &key, const QString &errorMessage)
 {
@@ -557,15 +608,16 @@ void TFormValidator::setValidationError(const QString &key, const QString &error
 
 /*!
   \fn void TFormValidator::setDateFormat(const QString &format)
-  Sets the date format to \a format for validation.
+  Sets the date format for the rule Date to \a format. See QLocale::toDate().
 */
 
 /*!
   \fn void TFormValidator::setTimeFormat(const QString &format)
-  Sets the time format to \a format for validation.
+  Sets the time format for the rule Time to \a format. See QLocale::toTime().
 */
 
 /*!
   \fn void TFormValidator::setDateTimeFormat(const QString &format)
-  Sets the date and time format to \a format for validation.
+  Sets the date and time format for the rule DateTime to \a format. See
+  QLocale::toDateTime().
 */

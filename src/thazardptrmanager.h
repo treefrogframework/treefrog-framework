@@ -24,12 +24,12 @@ private:
 
     THazardPtrManager();  // constructor
 
-    TAtomicPtr<THazardPtrRecord> hprHead {nullptr};
-    TAtomic<int> hprCount {0};
-    TAtomicPtr<THazardObject> objHead {nullptr};
-    TAtomic<int> objCount {0};
-    int gcBufferSize {100};
-    THazardRemoverThread *removerThread {nullptr};
+    TAtomicPtr<THazardPtrRecord> _hprHead {nullptr};
+    TAtomic<int> _hprCount {0};
+    TAtomicPtr<THazardObject> _objHead {nullptr};
+    TAtomic<int> _objCount {0};
+    int _gcBufferSize {100};
+    THazardRemoverThread *_removerThread {nullptr};
 
     friend class THazardPtr;
     friend class THazardObject;

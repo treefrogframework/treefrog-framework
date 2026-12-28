@@ -13,7 +13,8 @@
 
 /*!
   \class THttpResponse
-  \brief The THttpResponse class contains response information for HTTP.
+  \brief The THttpResponse class contains the information of an HTTP response.
+  \sa TActionController::httpResponse(), THttpClient
 */
 
 /*!
@@ -25,10 +26,10 @@
   Constructor with the header \a header and the body \a body.
 */
 THttpResponse::THttpResponse(const THttpResponseHeader &header, const QByteArray &body) :
-    resHeader(header), tmpByteArray(body)
+    _resHeader(header), _tmpByteArray(body)
 {
-    if (!tmpByteArray.isNull()) {
-        bodyDevice = new QBuffer(&tmpByteArray);
+    if (!_tmpByteArray.isNull()) {
+        _bodyDevice = new QBuffer(&_tmpByteArray);
     }
 }
 
@@ -37,7 +38,7 @@ THttpResponse::THttpResponse(const THttpResponseHeader &header, const QByteArray
 */
 THttpResponse::~THttpResponse()
 {
-    delete bodyDevice;
+    delete _bodyDevice;
 }
 
 /*!
@@ -45,26 +46,27 @@ THttpResponse::~THttpResponse()
 */
 bool THttpResponse::isBodyNull() const
 {
-    return !bodyDevice;
+    return !_bodyDevice;
 }
 
 /*!
-  Sets the body to \a body.
- */
+  Sets the body to \a body. If \a body is null, the response has no body.
+*/
 void THttpResponse::setBody(const QByteArray &body)
 {
-    delete bodyDevice;
-    tmpByteArray = body;
-    bodyDevice = (tmpByteArray.isNull()) ? nullptr : new QBuffer(&tmpByteArray);
+    delete _bodyDevice;
+    _tmpByteArray = body;
+    _bodyDevice = (_tmpByteArray.isNull()) ? nullptr : new QBuffer(&_tmpByteArray);
 }
 
 /*!
-  Returns the body.
- */
+  Returns the body. If the body is a file set by setBodyFile(), an empty array
+  is returned; use bodyIODevice() for it.
+*/
 QByteArray THttpResponse::body() const
 {
-    if (bodyDevice) {
-        QBuffer *buf = dynamic_cast<QBuffer *>(bodyDevice);
+    if (_bodyDevice) {
+        QBuffer *buf = dynamic_cast<QBuffer *>(_bodyDevice);
         if (buf) {
             return buf->buffer();
         }
@@ -73,18 +75,19 @@ QByteArray THttpResponse::body() const
 }
 
 /*!
-  Sets the file to read the content from the given \a filePath.
+  Sets the content of the file \a filePath as the body. If the file can't be
+  opened, the response has no body.
 */
 void THttpResponse::setBodyFile(const QString &filePath)
 {
-    delete bodyDevice;
-    bodyDevice = nullptr;
+    delete _bodyDevice;
+    _bodyDevice = nullptr;
 
     QFile *fp = new QFile(filePath);
     if (fp->exists()) {
         if (fp->open(QIODevice::ReadOnly)) {
             // Success!
-            bodyDevice = fp;
+            _bodyDevice = fp;
             return;
         } else {
             tSystemError("faild to open file: {}", filePath);
@@ -98,28 +101,31 @@ void THttpResponse::setBodyFile(const QString &filePath)
 }
 
 
+/*!
+  Clears the header and the body.
+*/
 void THttpResponse::clear()
 {
-    resHeader.clear();
-    tmpByteArray.clear();
-    delete bodyDevice;
-    bodyDevice = nullptr;
+    _resHeader.clear();
+    _tmpByteArray.clear();
+    delete _bodyDevice;
+    _bodyDevice = nullptr;
 }
 
 
 /*!
   \fn THttpResponseHeader &THttpResponse::header()
-  Return the HTTP header.
+  Returns the header of the response.
 */
 
 /*!
   \fn const THttpResponseHeader &THttpResponse::header() const
-  Return the HTTP header.
+  Returns the header of the response.
 */
 
 /*!
   \fn QIODevice *THttpResponse::bodyIODevice()
-  Returns the IO device of the body currently set.
+  Returns the device to read the body, or null if there is no body.
 */
 
 /*!

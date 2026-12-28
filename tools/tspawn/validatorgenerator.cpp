@@ -36,8 +36,8 @@ constexpr auto VALIDATOR_IMPL_TEMPLATE =
 
 ValidatorGenerator::ValidatorGenerator(const QString &validator)
 {
-    name = fieldNameToEnumName(validator);
-    name.remove(QRegularExpression("validator$", QRegularExpression::CaseInsensitiveOption));
+    _name = fieldNameToEnumName(validator);
+    _name.remove(QRegularExpression("validator$", QRegularExpression::CaseInsensitiveOption));
 }
 
 
@@ -45,15 +45,15 @@ bool ValidatorGenerator::generate(const QString &dst) const
 {
     // Writes each files
     QDir dstDir(dst);
-    QString output = QString(VALIDATOR_HEADER_TEMPLATE).arg(name);
-    FileWriter(dstDir.filePath(name.toLower() + "validator.h")).write(output, false);
+    QString output = QString(VALIDATOR_HEADER_TEMPLATE).arg(_name);
+    FileWriter(dstDir.filePath(_name.toLower() + "validator.h")).write(output, false);
 
-    output = QString(VALIDATOR_IMPL_TEMPLATE).arg(name.toLower()).arg(name);
-    FileWriter(dstDir.filePath(name.toLower() + "validator.cpp")).write(output, false);
+    output = QString(VALIDATOR_IMPL_TEMPLATE).arg(_name.toLower()).arg(_name);
+    FileWriter(dstDir.filePath(_name.toLower() + "validator.cpp")).write(output, false);
 
     // Updates the project file
     ProjectFileGenerator progen(dstDir.filePath("helpers.pro"));
     QStringList files;
-    files << name.toLower() + "validator.h" << name.toLower() + "validator.cpp";
+    files << _name.toLower() + "validator.h" << _name.toLower() + "validator.cpp";
     return progen.add(files);
 }

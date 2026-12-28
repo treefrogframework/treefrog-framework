@@ -7,114 +7,151 @@
 
 #include "tsharedmemory.h"
 #include <TSystemGlobal>
-#include <semaphore.h>
-#include <fcntl.h>      // O_CREAT, O_EXCL
-#include <sys/stat.h>
-#include <time.h>
+#include <algorithm>
+#include <chrono>
+#include <thread>
 #include <errno.h>
+#include <libproc.h>
+#include <pthread.h>
+#include <unistd.h>
+
+// Robust mutexes are not supported on macOS, so the lock is a word in the
+// shared memory that holds the ID of the owner thread, 0 if unlocked. Taking
+// the lock and recording its owner is a single atomic operation, therefore a
+// dead owner can always be detected.
+
+constexpr auto LOCK_WARNING_INTERVAL = std::chrono::seconds(5);
+constexpr auto OWNER_CHECK_INTERVAL = std::chrono::milliseconds(100);
+constexpr auto MAX_SLEEP = std::chrono::microseconds(1000);
+constexpr int LOCK_SPIN_COUNT = 100;
+constexpr int PID_BITS = 20;  // PID_MAX is 99999
+
+static_assert(std::atomic<uint64_t>::is_always_lock_free);
 
 
-static inline QByteArray semaphoreName(const QString &name)
+static inline void cpuRelax()
 {
-    return (name.startsWith("/") ? "" : "/") + name.toLatin1() + "_global_lock";
+#if defined(__x86_64__)
+    __builtin_ia32_pause();
+#elif defined(__aarch64__)
+    asm volatile("yield");
+#endif
 }
 
 
-bool TSharedMemory::initRwlock(header_t *) const
+// Returns the ID of the current thread; the upper bits are the thread ID,
+// which is unique in the system and not reused, and the lower bits the PID.
+static inline uint64_t currentOwner()
 {
-    sem_t *sem = sem_open(semaphoreName(_name).data(), O_CREAT | O_EXCL, 0644, 1);
-    if (sem == SEM_FAILED) {
-        if (errno == EEXIST) {
-            tSystemError("sem_open semaphore already exists: {}", semaphoreName(_name));
-            return true;
-        } else {
-            tSystemError("sem_open (init) failed: {}", (const char*)strerror(errno));
-            return false;
-        }
+    uint64_t tid = 0;
+    pthread_threadid_np(nullptr, &tid);
+    return (tid << PID_BITS) | (uint64_t)getpid();
+}
+
+
+static bool isOwnerAlive(uint64_t owner)
+{
+    const pid_t pid = owner & ((1ULL << PID_BITS) - 1);
+    const uint64_t tid = owner >> PID_BITS;
+
+    struct proc_threadinfo info;
+    errno = 0;
+    int len = proc_pidinfo(pid, PROC_PIDTHREADID64INFO, tid, &info, sizeof(info));
+    // Regards it as alive on other errors, such as EPERM
+    return len > 0 || errno != ESRCH;
+}
+
+
+bool TSharedMemory::initLock(header_t *header) const
+{
+    if (!header) {
+        return false;
     }
 
-    tSystemDebug("Semaphore initialized");
-    sem_close(sem);
+    header->owner.store(0, std::memory_order_release);
     return true;
 }
 
 
-void TSharedMemory::releaseRwlock(header_t *) const
+void TSharedMemory::releaseLock(header_t *) const
 {
-    sem_unlink(semaphoreName(_name).data());
+    // do nothing
 }
 
 
-bool TSharedMemory::lockForRead()
+bool TSharedMemory::lock()
 {
-    // Use semaphore as a lock mechanism between processes.
-    // PTHREAD_PROCESS_SHARED attribute is not supported on macos.
-
-    sem_t *sem = SEM_FAILED;
     header_t *header = (header_t *)_ptr;
-    uint cnt = header->lockcounter;
+    _ownerDied = false;
 
-    auto sem_timedwait = [&](int msecs) {
-        sem = sem_open(semaphoreName(_name).data(), 0);
-        if (sem == SEM_FAILED) {
-            tSystemError("sem_open (lock) failed: {}", (const char*)strerror(errno));
-            return -1;
-        }
+    if (!header) {
+        return false;
+    }
 
-        auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(msecs);
-        while (std::chrono::steady_clock::now() < deadline) {
-            if (sem_trywait(sem) < 0) {
-                if (errno == EAGAIN) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(20));
-                    continue;
-                } else {
-                    return -1;  // error
-                }
-            } else {
-                header->lockcounter++;
-                return 0;  // lock success
-            }
-        }
-        tSystemError("sem_wait (lock) timed out: {}", semaphoreName(_name));
-        return 1;  // timeout
+    const uint64_t self = currentOwner();
+    uint64_t owner = 0;
+
+    auto tryLock = [&]() {
+        owner = 0;
+        return header->owner.compare_exchange_strong(owner, self, std::memory_order_acquire, std::memory_order_relaxed);
     };
 
-    int res;
-    while ((res = sem_timedwait(1000)) == 1) {
-        if (header->lockcounter == cnt) {  // timeout and same counter
-            releaseRwlock(header);
-            initRwlock(header);
+    // Spins for a while before sleeping, since the lock is held only for a short time
+    for (int i = 0; i < LOCK_SPIN_COUNT; i++) {
+        if (tryLock()) {
+            return true;
         }
+        if (owner == self) {
+            tSystemError("Lock already held by the current thread.  name:{}", _name);
+            return false;
+        }
+        cpuRelax();
     }
 
-    if (sem != SEM_FAILED) {
-        sem_close(sem);
+    auto now = std::chrono::steady_clock::now();
+    auto nextCheck = now + OWNER_CHECK_INTERVAL;
+    auto nextWarning = now + LOCK_WARNING_INTERVAL;
+    auto sleep = std::chrono::microseconds(50);
+
+    while (!tryLock()) {
+        now = std::chrono::steady_clock::now();
+
+        if (now >= nextCheck) {
+            nextCheck = now + OWNER_CHECK_INTERVAL;
+            // Only one of the waiting threads can take over the lock
+            if (!isOwnerAlive(owner) && header->owner.compare_exchange_strong(owner, self, std::memory_order_acquire, std::memory_order_relaxed)) {
+                // The owner died while holding the lock, so the data may be
+                // inconsistent. The caller must check ownerDied().
+                tSystemWarn("Lock owner died.  name:{}", _name);
+                _ownerDied = true;
+                return true;
+            }
+        }
+
+        if (now >= nextWarning) {
+            // Keeps waiting; the owner is alive
+            nextWarning = now + LOCK_WARNING_INTERVAL;
+            tSystemWarn("Waiting for the lock over {} secs.  name:{}", (int)LOCK_WARNING_INTERVAL.count(), _name);
+        }
+
+        std::this_thread::sleep_for(sleep);
+        sleep = std::min(sleep * 2, MAX_SLEEP);
     }
-    return !res;
-}
-
-
-bool TSharedMemory::lockForWrite()
-{
-    // Same as lockForRead()
-    return lockForRead();
+    return true;
 }
 
 
 bool TSharedMemory::unlock()
 {
-    sem_t *sem = sem_open(semaphoreName(_name).data(), 0);
-    if (sem == SEM_FAILED) {
-        tSystemError("sem_open (unlock) failed: {}", (const char*)strerror(errno));
+    header_t *header = (header_t *)_ptr;
+    if (!header) {
         return false;
     }
 
-    if (sem_post(sem) < 0) {
-        tSystemError("sem_post failed: {}", (const char*)strerror(errno));
-        sem_close(sem);
+    uint64_t owner = currentOwner();
+    if (!header->owner.compare_exchange_strong(owner, 0, std::memory_order_release, std::memory_order_relaxed)) {
+        tSystemError("Lock not held by the current thread.  name:{}", _name);
         return false;
     }
-
-    sem_close(sem);
     return true;
 }

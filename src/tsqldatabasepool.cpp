@@ -26,7 +26,7 @@ TSqlDatabasePool *TSqlDatabasePool::instance()
 {
     static std::unique_ptr<TSqlDatabasePool> databasePool = []() {
         std::unique_ptr<TSqlDatabasePool> pool{new TSqlDatabasePool};
-        pool->maxConnects = Tf::app()->maxNumberOfThreadsPerAppServer();
+        pool->_maxConnects = Tf::app()->maxNumberOfThreadsPerAppServer();
         pool->init();
         return pool;
     }();
@@ -42,11 +42,11 @@ TSqlDatabasePool::TSqlDatabasePool() :
 
 TSqlDatabasePool::~TSqlDatabasePool()
 {
-    timer.stop();
+    _timer.stop();
 
     if (Tf::app()) {
         for (int j = 0; j < Tf::app()->sqlDatabaseSettingsCount(); ++j) {
-            auto &cache = cachedDatabases[j];
+            auto &cache = _cachedDatabases[j];
             QString name;
             while (!cache.empty()) {
                 std::optional<SqlDbPtr> db = cache.pop();
@@ -57,7 +57,7 @@ TSqlDatabasePool::~TSqlDatabasePool()
                 }
             }
 
-            auto &stack = availableDatabases[j];
+            auto &stack = _availableDatabases[j];
             while (!stack.empty()) {
                 std::optional<SqlDbPtr> db = stack.pop();
                 if (db) {
@@ -67,7 +67,7 @@ TSqlDatabasePool::~TSqlDatabasePool()
         }
     }
 
-    delete[] lastCachedTime;
+    delete[] _lastCachedTime;
 }
 
 
@@ -91,17 +91,15 @@ void TSqlDatabasePool::init()
         return;
     }
 
-    //QMutexLocker locker(&_mutex);
-
-    if (lastCachedTime) {
+    if (_lastCachedTime) {
         return;
     }
 
     const int dbcount = Tf::app()->sqlDatabaseSettingsCount();
-    cachedDatabases.resize(dbcount);
-    availableDatabases.resize(dbcount);
-    lastCachedTime = new TAtomic<uint>[dbcount];
-    tSystemDebug("SQL database available. maxConnects:{}", maxConnects);
+    _cachedDatabases.resize(dbcount);
+    _availableDatabases.resize(dbcount);
+    _lastCachedTime = new TAtomic<uint>[dbcount];
+    tSystemDebug("SQL database available. maxConnects:{}", _maxConnects);
     bool aval = false;
 
     // Adds databases previously
@@ -112,8 +110,8 @@ void TSqlDatabasePool::init()
         }
         aval = true;
 
-        auto &stack = availableDatabases[j];
-        for (int i = 0; i < maxConnects; ++i) {
+        auto &stack = _availableDatabases[j];
+        for (int i = 0; i < _maxConnects; ++i) {
             QString name = QString::asprintf(CONN_NAME_FORMAT, j, i);
             bool res = TSqlDatabase::addDatabase(type, name);
             if (!res) {
@@ -134,7 +132,7 @@ void TSqlDatabasePool::init()
 
     if (aval) {
         // Starts the timer to close extra-connection
-        timer.start(10000, this);
+        _timer.start(10000, this);
     }
 }
 
@@ -145,8 +143,8 @@ TSqlDatabase::Handle TSqlDatabasePool::database(int databaseId)
         throw RuntimeException("No pooled connection", __FILE__, __LINE__);
     }
 
-    auto &cache = cachedDatabases[databaseId];
-    auto &stack = availableDatabases[databaseId];
+    auto &cache = _cachedDatabases[databaseId];
+    auto &stack = _availableDatabases[databaseId];
 
     while (true) {
         std::optional<SqlDbPtr> sqlptr = cache.pop();
@@ -260,8 +258,6 @@ bool TSqlDatabasePool::setDatabaseSettings(TSqlDatabase &database, int databaseI
 
 void TSqlDatabasePool::pool(SqlDbPtr dbptr, bool forceClose)
 {
-    //QMutexLocker locker(&_mutex);
-
     if (dbptr->isValid()) {
         int databaseId = getDatabaseId(dbptr->sqlDatabase());
 
@@ -269,16 +265,16 @@ void TSqlDatabasePool::pool(SqlDbPtr dbptr, bool forceClose)
             if (forceClose) {
                 tSystemWarn("Force close database: {}", dbptr->connectionName());
                 closeDatabase(*dbptr);
-                availableDatabases[databaseId].push(std::move(dbptr));
+                _availableDatabases[databaseId].push(std::move(dbptr));
             } else {
                 if (dbptr->sqlDatabase().isOpen()) {
                     // pool
                     tSystemDebug("Pooled cached connection, name: {}", dbptr->connectionName());
-                    cachedDatabases[databaseId].push(std::move(dbptr));
-                    lastCachedTime[databaseId].store((uint)std::time(nullptr));
+                    _cachedDatabases[databaseId].push(std::move(dbptr));
+                    _lastCachedTime[databaseId].store((uint)std::time(nullptr));
                 } else {
                     tSystemWarn("Pooled database, name: {}", dbptr->connectionName());
-                    availableDatabases[databaseId].push(std::move(dbptr));
+                    _availableDatabases[databaseId].push(std::move(dbptr));
                 }
             }
         } else {
@@ -290,7 +286,7 @@ void TSqlDatabasePool::pool(SqlDbPtr dbptr, bool forceClose)
 
 void TSqlDatabasePool::timerEvent(QTimerEvent *event)
 {
-    if (event->timerId() == timer.timerId()) {
+    if (event->timerId() == _timer.timerId()) {
         //QMutexLocker locker(&_mutex);
         QString name;
 
@@ -312,17 +308,17 @@ void TSqlDatabasePool::timerEvent(QTimerEvent *event)
 #else
         // Closes extra-connection
         for (int i = 0; i < Tf::app()->sqlDatabaseSettingsCount(); ++i) {
-            auto &cache = cachedDatabases[i];
+            auto &cache = _cachedDatabases[i];
             if (cache.size() == 0) {
                 continue;
             }
 
-            while (lastCachedTime[i].load() < (uint)std::time(nullptr) - 30
+            while (_lastCachedTime[i].load() < (uint)std::time(nullptr) - 30
                 && !cache.empty()) {
                 auto db = cache.pop();
                 if (db) {
                     closeDatabase(*(*db));
-                    availableDatabases[i].push(std::move(*db));
+                    _availableDatabases[i].push(std::move(*db));
                 }
             }
         }
@@ -338,12 +334,7 @@ bool TSqlDatabasePool::openDatabase(TSqlDatabase &database)
     bool ret = database.sqlDatabase().open();
 
     if (ret) {
-        TSqlDriverExtension *extension = database.driverExtension();
-        if (extension) {
-            TSqlDriverExtensionFactory::destroy(database.sqlDatabase().driverName(), extension);
-        }
-
-        extension = TSqlDriverExtensionFactory::create(database.sqlDatabase().driverName(), database.sqlDatabase().driver());
+        auto *extension = TSqlDriverExtensionFactory::create(database.sqlDatabase().driverName(), database.sqlDatabase().driver());
         database.setDriverExtension(std::unique_ptr<TSqlDriverExtension>{extension});
     }
 
@@ -359,10 +350,7 @@ void TSqlDatabasePool::closeDatabase(TSqlDatabase &database)
     QString name = db.connectionName();
     db.close();
 
-    TSqlDriverExtension *extension = database.driverExtension();
-    if (extension) {
-        TSqlDriverExtensionFactory::destroy(database.sqlDatabase().driverName(), extension);
-    }
+    // The driver extension is deleted by the unique_ptr
     database.setDriverExtension(std::unique_ptr<TSqlDriverExtension>{nullptr});
 
     tSystemDebug("Closed database connection, name: {}", name);

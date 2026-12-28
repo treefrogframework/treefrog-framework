@@ -16,31 +16,31 @@ static QSettings *mongoSettings = nullptr;
 
 
 MongoCommand::MongoCommand(const QString &path) :
-    driver(new TMongoDriver),
-    settingsPath(path)
+    _driver(new TMongoDriver),
+    _settingsPath(path)
 {
     if (!mongoSettings) {
-        if (!QFile::exists(settingsPath)) {
+        if (!QFile::exists(_settingsPath)) {
             qCritical("not found, %s", qUtf8Printable(path));
         }
-        mongoSettings = new QSettings(settingsPath, QSettings::IniFormat);
+        mongoSettings = new QSettings(_settingsPath, QSettings::IniFormat);
     }
 }
 
 
 MongoCommand::~MongoCommand()
 {
-    if (driver->isOpen()) {
+    if (_driver->isOpen()) {
         close();
     }
-    delete driver;
+    delete _driver;
 }
 
 
 bool MongoCommand::open(const QString &env)
 {
-    databaseName = mongoSettings->value(env + "/DatabaseName").toString().trimmed();
-    std::printf("DatabaseName: %s\n", qUtf8Printable(databaseName));
+    _databaseName = mongoSettings->value(env + "/DatabaseName").toString().trimmed();
+    std::printf("DatabaseName: %s\n", qUtf8Printable(_databaseName));
 
     QString host = mongoSettings->value(env + "/HostName").toString().trimmed();
     std::printf("HostName:     %s\n", qUtf8Printable(host));
@@ -50,7 +50,7 @@ bool MongoCommand::open(const QString &env)
     QString pass = mongoSettings->value(env + "/Password").toString().trimmed();
     QString opts = mongoSettings->value(env + "/ConnectOptions").toString().trimmed();
 
-    bool status = driver->open(databaseName, user, pass, host, port, opts);
+    bool status = _driver->open(_databaseName, user, pass, host, port, opts);
     if (!status) {
         std::fprintf(stderr, "MongoDB open error\n");
     } else {
@@ -62,11 +62,11 @@ bool MongoCommand::open(const QString &env)
 
 void MongoCommand::close()
 {
-    driver->close();
+    _driver->close();
 }
 
 
 QStringList MongoCommand::getCollectionNames() const
 {
-    return (driver->isOpen()) ? driver->getCollectionNames() : QStringList();
+    return (_driver->isOpen()) ? _driver->getCollectionNames() : QStringList();
 }

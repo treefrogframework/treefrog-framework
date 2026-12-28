@@ -8,6 +8,6 @@ public:
     bool generate(const QString &dst) const;
 
 private:
-    QString name;
+    QString _name;
 };
 

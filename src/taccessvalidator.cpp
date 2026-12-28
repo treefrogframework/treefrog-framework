@@ -14,8 +14,29 @@
 
 /*!
   \class TAccessValidator
-  The TAccessValidator class provides validation of user access.
-  \sa TAbstractUser class
+  \brief The TAccessValidator class validates the access of users to actions.
+
+  TActionController inherits this class. Set the rules in
+  TActionController::setAccessRules(), and call
+  TActionController::validateAccess() in preFilter() to validate them.
+  The rules are evaluated in the order in which they were added, and the first
+  rule that matches both the user and the active action is applied. If no rule
+  matches, the default rule is applied, which allows the access unless
+  setDenyDefault() is called.
+
+  A user is identified by TAbstractUser::identityKey() and
+  TAbstractUser::groupKey().
+
+  \code
+  void BlogController::setAccessRules()
+  {
+      setDenyDefault();
+      setAllowUnauthenticatedUser(QStringList {"index", "show"});
+      setAllowGroup("admin", QStringList {"index", "show", "create", "remove"});
+      setAllowUser("user1", "index");
+  }
+  \endcode
+  \sa TAbstractUser, TActionController::setAccessRules(), TActionController::validateAccess()
 */
 
 /*!
@@ -26,7 +47,7 @@ TAccessValidator::TAccessValidator()
 }
 
 /*!
-  Sets to allow a group with \a groupKey to access to the action \a action.
+  Allows the users of the group \a groupKey to access the \a action.
 */
 void TAccessValidator::setAllowGroup(const QString &groupKey, const QString &action)
 {
@@ -34,7 +55,7 @@ void TAccessValidator::setAllowGroup(const QString &groupKey, const QString &act
 }
 
 /*!
-  Sets to allow a group with \a groupKey to access to the actions \a actions.
+  Allows the users of the group \a groupKey to access the \a actions.
 */
 void TAccessValidator::setAllowGroup(const QString &groupKey, const QStringList &actions)
 {
@@ -42,7 +63,7 @@ void TAccessValidator::setAllowGroup(const QString &groupKey, const QStringList 
 }
 
 /*!
-  Sets to deny a group with \a groupKey to access to the action \a action.
+  Denies the users of the group \a groupKey access to the \a action.
 */
 void TAccessValidator::setDenyGroup(const QString &groupKey, const QString &action)
 {
@@ -50,7 +71,7 @@ void TAccessValidator::setDenyGroup(const QString &groupKey, const QString &acti
 }
 
 /*!
-  Sets to deny a group with \a groupKey to access to the actions \a actions.
+  Denies the users of the group \a groupKey access to the \a actions.
 */
 void TAccessValidator::setDenyGroup(const QString &groupKey, const QStringList &actions)
 {
@@ -58,8 +79,7 @@ void TAccessValidator::setDenyGroup(const QString &groupKey, const QStringList &
 }
 
 /*!
-  Sets to allow a user with the identity \a identityKey to access to
-  the action \a action.
+  Allows the user with the identity \a identityKey to access the \a action.
 */
 void TAccessValidator::setAllowUser(const QString &identityKey, const QString &action)
 {
@@ -67,8 +87,7 @@ void TAccessValidator::setAllowUser(const QString &identityKey, const QString &a
 }
 
 /*!
-  Sets to allow a user with the identity \a identityKey to access to
-  the actions \a actions.
+  Allows the user with the identity \a identityKey to access the \a actions.
 */
 void TAccessValidator::setAllowUser(const QString &identityKey, const QStringList &actions)
 {
@@ -76,8 +95,7 @@ void TAccessValidator::setAllowUser(const QString &identityKey, const QStringLis
 }
 
 /*!
-  Sets to deny a user with the identity \a identityKey to access to
-  the action \a action.
+  Denies the user with the identity \a identityKey access to the \a action.
 */
 void TAccessValidator::setDenyUser(const QString &identityKey, const QString &action)
 {
@@ -85,8 +103,7 @@ void TAccessValidator::setDenyUser(const QString &identityKey, const QString &ac
 }
 
 /*!
-  Sets to deny a user with the identity \a identityKey to access to
-  the actions \a actions.
+  Denies the user with the identity \a identityKey access to the \a actions.
 */
 void TAccessValidator::setDenyUser(const QString &identityKey, const QStringList &actions)
 {
@@ -94,8 +111,8 @@ void TAccessValidator::setDenyUser(const QString &identityKey, const QStringList
 }
 
 /*!
-  Sets to allow an unauthenticated user with the identity \a identityKey
-  to access to the action \a action.
+  Allows unauthenticated users, i.e. users who are not logged in, to access the
+  \a action.
 */
 void TAccessValidator::setAllowUnauthenticatedUser(const QString &action)
 {
@@ -103,8 +120,8 @@ void TAccessValidator::setAllowUnauthenticatedUser(const QString &action)
 }
 
 /*!
-  Sets to allow an unauthenticated with the identity \a identityKey to
-  access to the actions \a actions.
+  Allows unauthenticated users, i.e. users who are not logged in, to access the
+  \a actions.
 */
 void TAccessValidator::setAllowUnauthenticatedUser(const QStringList &actions)
 {
@@ -112,8 +129,8 @@ void TAccessValidator::setAllowUnauthenticatedUser(const QStringList &actions)
 }
 
 /*!
-  Sets to deny an unauthenticated with the identity \a identityKey to
-  access to the action \a action.
+  Denies unauthenticated users, i.e. users who are not logged in, access to the
+  \a action.
 */
 void TAccessValidator::setDenyUnauthenticatedUser(const QString &action)
 {
@@ -121,8 +138,8 @@ void TAccessValidator::setDenyUnauthenticatedUser(const QString &action)
 }
 
 /*!
-  Sets to deny an unauthenticated with the identity \a identityKey to
-  access to the actions \a actions.
+  Denies unauthenticated users, i.e. users who are not logged in, access to the
+  \a actions.
 */
 void TAccessValidator::setDenyUnauthenticatedUser(const QStringList &actions)
 {
@@ -130,7 +147,7 @@ void TAccessValidator::setDenyUnauthenticatedUser(const QStringList &actions)
 }
 
 /*!
-  Added a access rule to the list.
+  Adds an access rule to the list for each of the \a actions.
 */
 void TAccessValidator::addRules(int type, const QString &key, const QStringList &actions, bool allow)
 {
@@ -140,8 +157,11 @@ void TAccessValidator::addRules(int type, const QString &key, const QStringList 
 }
 
 /*!
-  Returns true if the user \a user is allowed to access to the requested
-  action; otherwise returns false.
+  Returns true if the \a user is allowed to access the active action of the
+  \a controller; otherwise returns false. If \a user is null or its
+  identityKey() is empty, only the rules for unauthenticated users are
+  evaluated; otherwise only the rules for users and groups are evaluated.
+  If no rule has been set, the default is returned with a warning message.
 */
 bool TAccessValidator::validate(const TAbstractUser *user, const TActionController *controller) const
 {
@@ -188,7 +208,8 @@ bool TAccessValidator::validate(const TAbstractUser *user, const TActionControll
 }
 
 /*!
-  Removes all access rules from the list.
+  Removes all access rules and resets the default rule, which allows all
+  accesses.
 */
 void TAccessValidator::clear()
 {
@@ -199,16 +220,15 @@ void TAccessValidator::clear()
 
 /*!
   \fn void TAccessValidator::setAllowDefault(bool allow)
-  Sets the default rule to allow all users to access to all actions
-  if \a allow is true; otherwise sets to deny any user to access
-  to any action. The default rule is true.
+  Sets the default rule, which is applied if no other rule matches. If \a allow
+  is true, the access is allowed; otherwise it is denied. By default the access
+  is allowed.
 */
 
 /*!
   \fn void TAccessValidator::setDenyDefault(bool deny)
-  Sets the default rule to deny any user to access to any action
-  if \a deny is true; otherwise sets to allow all users to access
-  to all actions.
+  Sets the default rule, which is applied if no other rule matches. If \a deny
+  is true, the access is denied; otherwise it is allowed.
 */
 
 /*!

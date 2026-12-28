@@ -21,12 +21,12 @@ void THazardRemoverThread::run()
     //printf("I'm in.  obj-cnt:%d  hzp cnt:%d\n", hpm.objCount.load(), hpm.hprCount.load());
 
     for (;;) {
-        int startObjCnt = hpm.objCount;
-        int startHprCnt = hpm.hprCount;
+        int startObjCnt = hpm._objCount;
+        int startHprCnt = hpm._hprCount;
 
         THazardObject *prevObj = nullptr;
-        THazardObject *crtObj = hpm.objHead.load();
-        THazardPtrRecord *hprhead = hpm.hprHead.load();
+        THazardObject *crtObj = hpm._objHead.load();
+        THazardPtrRecord *hprhead = hpm._hprHead.load();
 
         while (crtObj) {
             THazardPtrRecord *hpr = hprhead;
@@ -52,14 +52,14 @@ void THazardRemoverThread::run()
 
             if (crtObj != guardp && hpm.pop(crtObj, prevObj)) {
                 delete crtObj;
-                crtObj = prevObj->next;
+                crtObj = prevObj->_next;
             } else {
                 prevObj = crtObj;
-                crtObj = crtObj->next;
+                crtObj = crtObj->_next;
             }
         }
 
-        if ((int)hpm.objCount <= startObjCnt || (int)hpm.hprCount <= startHprCnt) {
+        if ((int)hpm._objCount <= startObjCnt || (int)hpm._hprCount <= startHprCnt) {
             break;
         }
     }
@@ -68,30 +68,30 @@ void THazardRemoverThread::run()
 
 
 THazardPtrManager::THazardPtrManager() :
-    removerThread(new THazardRemoverThread{})
+    _removerThread(new THazardRemoverThread{})
 {
 }
 
 
 THazardPtrManager::~THazardPtrManager()
 {
-    removerThread->wait();
-    delete removerThread;
+    _removerThread->wait();
+    delete _removerThread;
 }
 
 
 void THazardPtrManager::setGarbageCollectionBufferSize(int size)
 {
-    gcBufferSize = std::max(size, 100);
+    _gcBufferSize = std::max(size, 100);
 }
 
 
 void THazardPtrManager::push(THazardPtrRecord *ptr)
 {
     do {
-        ptr->next = hprHead.load();
-    } while (!hprHead.compareExchange(ptr->next, ptr));
-    hprCount++;
+        ptr->next = _hprHead.load();
+    } while (!_hprHead.compareExchange(ptr->next, ptr));
+    _hprCount++;
 }
 
 
@@ -99,7 +99,7 @@ bool THazardPtrManager::pop(THazardPtrRecord *ptr, THazardPtrRecord *prev)
 {
     if (Q_LIKELY(ptr && prev)) {
         prev->next = ptr->next;
-        hprCount--;
+        _hprCount--;
         return true;
     }
     return false;
@@ -109,14 +109,14 @@ bool THazardPtrManager::pop(THazardPtrRecord *ptr, THazardPtrRecord *prev)
 void THazardPtrManager::push(THazardObject *obj)
 {
     do {
-        obj->next = objHead.load();
-    } while (!objHead.compareExchange(obj->next, obj));
-    objCount++;
+        obj->_next = _objHead.load();
+    } while (!_objHead.compareExchange(obj->_next, obj));
+    _objCount++;
 
     // Limits objects
     for (;;) {
-        int limit = std::max(gcBufferSize, (int)hprCount * 2);
-        if ((int)objCount < limit) {
+        int limit = std::max(_gcBufferSize, (int)_hprCount * 2);
+        if ((int)_objCount < limit) {
             break;
         }
         gc();
@@ -127,8 +127,8 @@ void THazardPtrManager::push(THazardObject *obj)
 bool THazardPtrManager::pop(THazardObject *obj, THazardObject *prev)
 {
     if (Q_LIKELY(obj && prev)) {
-        prev->next = obj->next;
-        objCount--;
+        prev->_next = obj->_next;
+        _objCount--;
         return true;
     }
     return false;
@@ -140,8 +140,8 @@ void THazardPtrManager::gc()
     static QMutex mutex;
 
     if (mutex.tryLock()) {
-        if (!removerThread->isRunning()) {
-            removerThread->start();
+        if (!_removerThread->isRunning()) {
+            _removerThread->start();
         }
         mutex.unlock();
     }

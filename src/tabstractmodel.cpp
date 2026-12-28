@@ -10,72 +10,104 @@
 
 /*!
   \class TAbstractModel
-  \brief The TAbstractModel class is the abstract base class of models,
-  providing functionality common to models.
+  \brief The TAbstractModel class is the abstract base class of models.
+
+  The classes of models are generated from the tables of the database by the
+  command tspawn. A model has the getters and the setters of the properties, and
+  the static functions to create or get models. Add business logic to them.
+
+  \code
+  // $ tspawn model blog
+  Blog blog = Blog::create("Title", "Body");   // INSERT
+  Blog blog2 = Blog::get(10);                  // SELECT by the primary key
+  if (!blog2.isNull()) {
+      blog2.setTitle("New title");
+      blog2.save();                            // UPDATE
+  }
+  QList<Blog> list = Blog::getAll();
+  \endcode
+
+  The names of the properties are lowerCamelCase, e.g. createdAt for the column
+  created_at. To retrieve models with conditions, use tfGetModelListByCriteria().
+  \sa TSqlObject, TMongoObject, TSqlORMapper
 */
 
 /*!
-  Returns true if this model is null; otherwise returns false.
- */
+  Returns true if this model isn't associated with data in the data storage, e.g.
+  if the data to get wasn't found; otherwise returns false.
+*/
 bool TAbstractModel::isNull() const
 {
     return modelData()->isNull();
 }
 
 /*!
-  Returns true if this model is new, not created; otherwise returns false.
- */
+  Returns true if this model hasn't been created in the data storage; otherwise
+  returns false. Equivalent to isNull().
+*/
 bool TAbstractModel::isNew() const
 {
     return modelData()->isNull();
 }
 
 /*!
-  Returns true if this model is not saved; otherwise returns false.
- */
+  Returns true if this model has been created in the data storage; otherwise
+  returns false.
+*/
 bool TAbstractModel::isSaved() const
 {
     return !modelData()->isNull();
 }
 
 /*!
-  Creates the model as a new data to the data storage.
- */
+  Creates this model in the data storage as new data. Returns true if successful;
+  otherwise returns false.
+*/
 bool TAbstractModel::create()
 {
     return modelData()->create();
 }
 
 /*!
-  Saves the model to the data storage.
-
-  If the model exists in the data storage, calls update();
-  otherwise calls create().
- */
+  Saves this model to the data storage. If it exists there, it is updated;
+  otherwise it is created. Returns true if successful; otherwise returns false.
+  \sa create(), update()
+*/
 bool TAbstractModel::save()
 {
     return modelData()->save();
 }
 
 /*!
-  Updates the model to the data storage.
- */
+  Updates the data in the data storage with this model. Returns true if successful;
+  otherwise returns false. If the table has the column lock_revision and the data
+  has been updated by another transaction, SqlException is thrown.
+  \sa TSqlObject::update()
+*/
 bool TAbstractModel::update()
 {
     return modelData()->update();
 }
 
 /*!
-  Removes the model from the data storage.
- */
+  Removes the data of this model from the data storage. Returns true if successful;
+  otherwise returns false.
+  \sa TSqlObject::remove()
+*/
 bool TAbstractModel::remove()
 {
     return modelData()->remove();
 }
 
 /*!
-  Returns a map with all properties of this text format.
- */
+  Returns the map of the properties. The keys are the names in lowerCamelCase. If
+  \a properties is specified, only these properties are contained.
+
+  \code
+  QVariantMap map = blog.toVariantMap({"id", "title"});
+  \endcode
+  \sa toJsonObject(), setProperties()
+*/
 QVariantMap TAbstractModel::toVariantMap(const QStringList &properties) const
 {
     QVariantMap ret;
@@ -91,8 +123,17 @@ QVariantMap TAbstractModel::toVariantMap(const QStringList &properties) const
 }
 
 /*!
-  Sets the \a properties.
- */
+  Sets the \a properties to this model. The keys must be the names in
+  lowerCamelCase; unknown keys are ignored. This doesn't save the model.
+
+  \code
+  blog.setProperties(request().formItems("blog"));
+  blog.save();
+  \endcode
+
+  If the map is given by users, all of the contained properties are overwritten;
+  remove the ones that they must not change in advance.
+*/
 void TAbstractModel::setProperties(const QVariantMap &properties)
 {
     // Creates a map of the original property name and the converted name
@@ -114,6 +155,11 @@ void TAbstractModel::setProperties(const QVariantMap &properties)
 }
 
 
+/*!
+  Returns the name of the field of the data storage for the property \a name, e.g.
+  "created_at" for "createdAt". If there is no such property, an empty string is
+  returned.
+*/
 QString TAbstractModel::variableNameToFieldName(const QString &name) const
 {
     for (auto &prop : modelData()->propertyNames()) {
@@ -125,6 +171,10 @@ QString TAbstractModel::variableNameToFieldName(const QString &name) const
 }
 
 
+/*!
+  Returns the name of the property for the field \a name of the data storage, e.g.
+  "createdAt" for "created_at".
+*/
 QString TAbstractModel::fieldNameToVariableName(const QString &name)
 {
     QString ret;
@@ -151,24 +201,26 @@ QString TAbstractModel::fieldNameToVariableName(const QString &name)
 }
 
 /*!
-  Converts the model to a QJsonObject.
- */
+  Returns the JSON object of the properties. If \a properties is specified, only
+  these properties are contained.
+  \sa toVariantMap(), tfConvertToJsonArray()
+*/
 QJsonObject TAbstractModel::toJsonObject(const QStringList &properties) const
 {
     return QJsonObject::fromVariantMap(toVariantMap(properties));
 }
 
 /*!
-  Sets the \a properties.
- */
+  This is an overloaded function.
+*/
 void TAbstractModel::setProperties(const QJsonObject &properties)
 {
     setProperties(properties.toVariantMap());
 }
 
 /*!
-  Sets the \a properties.
- */
+  This is an overloaded function. The document must contain a JSON object.
+*/
 void TAbstractModel::setProperties(const QJsonDocument &properties)
 {
     setProperties(properties.object().toVariantMap());
@@ -176,9 +228,10 @@ void TAbstractModel::setProperties(const QJsonDocument &properties)
 
 
 /*!
-  Converts all the properies to CBOR using QCborValue::fromVariant() and
-  returns the map composed of those elements.
- */
+  Returns the CBOR map of the properties. If \a properties is specified, only these
+  properties are contained.
+  \sa toVariantMap(), tfConvertToCborArray()
+*/
 QCborMap TAbstractModel::toCborMap(const QStringList &properties) const
 {
     return QCborMap::fromVariantMap(toVariantMap(properties));

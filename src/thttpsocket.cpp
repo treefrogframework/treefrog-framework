@@ -21,10 +21,23 @@
 #include <ctime>
 #include <thread>
 #include <algorithm>
+#include <cerrno>
+#ifdef Q_OS_LINUX
+#include <csignal>
+#include <sys/sendfile.h>
+#include <sys/socket.h>
+#endif
 
 constexpr uint READ_THRESHOLD_LENGTH = 4 * 1024 * 1024;  // bytes
-constexpr int64_t WRITE_LENGTH = 1408;
-constexpr int WRITE_BUFFER_LENGTH = WRITE_LENGTH * 512;
+constexpr int64_t WRITE_LENGTH = 1024 * 1024;
+constexpr int WRITE_BUFFER_LENGTH = 256 * 1024;
+constexpr int64_t JOIN_LENGTH = 64 * 1024;  // Sends the header and the body together up to this size
+constexpr int SEND_TIMEOUT = 5000;  // msecs
+#ifdef Q_OS_LINUX
+constexpr int SEND_MORE = MSG_MORE;  // Not send a partial packet yet
+#else
+constexpr int SEND_MORE = 0;
+#endif
 
 /*!
   \class THttpSocket
@@ -55,13 +68,19 @@ THttpRequest THttpSocket::read()
     if (canReadRequest()) {
         if (_fileBuffer.isOpen()) {
             _fileBuffer.close();
-            request = THttpRequest(_headerBuffer, _fileBuffer.fileName(), peerAddress(), _context);
-            _headerBuffer.resize(0);
+            request = THttpRequest(_header, _fileBuffer.fileName(), peerAddress(), _context);
         } else {
-            request = THttpRequest::generate(_readBuffer, peerAddress(), _context);
+            QByteArray body;
+            int headidx = _readBuffer.indexOf(Tf::CRLFCRLF);
+            if (headidx > 0) {
+                body = _readBuffer.mid(headidx + 4);
+            }
+            request = THttpRequest(_header, body, peerAddress(), _context);
         }
 
         _lengthToRead = -1;
+        _header.clear();
+        _readBuffer.resize(0);
     }
     return request;
 }
@@ -76,33 +95,158 @@ int64_t THttpSocket::write(const THttpHeader *header, QIODevice *body)
         }
     }
 
+    QByteArray data = header->toByteArray();
+    if (!body) {
+        return sendData(data.data(), data.size());
+    }
+
+    QBuffer *buffer = dynamic_cast<QBuffer *>(body);
+    if (buffer && buffer->size() <= JOIN_LENGTH) {
+        data += buffer->data();
+        return sendData(data.data(), data.size());
+    }
+
     // Writes HTTP header
-    QByteArray hdata = header->toByteArray();
-    int64_t total = writeRawData(hdata.data(), hdata.size());
+    int64_t total = sendData(data.data(), data.size(), (body->size() > 0) ? SEND_MORE : 0);
     if (total < 0) {
         return -1;
     }
 
-    if (body) {
-        QBuffer *buffer = dynamic_cast<QBuffer *>(body);
-        if (buffer) {
-            if (writeRawData(buffer->data().data(), buffer->size()) != buffer->size()) {
-                return -1;
-            }
-            total += buffer->size();
-        } else {
-            QByteArray buf(WRITE_BUFFER_LENGTH, 0);
-            int64_t readLen = 0;
-            while ((readLen = body->read(buf.data(), buf.size())) > 0) {
-                if (writeRawData(buf.data(), readLen) != readLen) {
-                    return -1;
-                }
-                total += readLen;
-            }
+    // Writes body
+    if (buffer) {
+        int64_t len = sendData(buffer->data().data(), buffer->size());
+        return (len < 0) ? -1 : total + len;
+    }
+
+#ifdef Q_OS_LINUX
+    QFile *file = qobject_cast<QFile *>(body);
+    if (file && file->handle() >= 0 && !file->isSequential()) {
+        int64_t len = sendFile(file->handle(), file->pos(), file->size() - file->pos());
+        return (len < 0) ? -1 : total + len;
+    }
+#endif
+
+    QByteArray buf(WRITE_BUFFER_LENGTH, 0);
+    int64_t readLen = 0;
+    while ((readLen = body->read(buf.data(), buf.size())) > 0) {
+        if (sendData(buf.data(), readLen) < 0) {
+            return -1;
         }
+        total += readLen;
     }
     return total;
 }
+
+// Waits until the socket buffer has space. Closes the socket if timed out.
+bool THttpSocket::waitForSending()
+{
+    if (tf_poll_send(_socket, SEND_TIMEOUT) > 0) {
+        return true;
+    }
+    tSystemWarn("Timed out sending data  [socket:{}]", _socket);
+    abort();
+    return false;
+}
+
+// Sends all the data. Returns -1 and closes the socket if failed.
+int64_t THttpSocket::sendData(const char *data, int64_t size, int flags)
+{
+    if (Q_UNLIKELY(_socket <= 0)) {
+        throw StandardException("Logic error", __FILE__, __LINE__);
+    }
+
+    int64_t total = 0;
+    while (total < size) {
+#ifdef Q_OS_WIN
+        if (!waitForSending()) {
+            return -1;
+        }
+#endif
+        int64_t written = tf_send(_socket, data + total, std::min(size - total, WRITE_LENGTH), flags);
+        if (Q_LIKELY(written > 0)) {
+            total += written;
+            continue;
+        }
+#ifndef Q_OS_WIN
+        if (written < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            // Socket buffer is full
+            if (!waitForSending()) {
+                return -1;
+            }
+            continue;
+        }
+#endif
+        Tf::warn("socket write error: total:{} ({})  data length:{}", total, written, size);
+        abort();
+        return -1;
+    }
+
+    _idleElapsed = Tf::getMSecsSinceEpoch();
+    return total;
+}
+
+#ifdef Q_OS_LINUX
+namespace {
+// Blocks SIGPIPE in the current thread, because sendfile() has no flag such as MSG_NOSIGNAL
+class SigPipeBlocker {
+public:
+    SigPipeBlocker()
+    {
+        sigemptyset(&_sigpipe);
+        sigaddset(&_sigpipe, SIGPIPE);
+        pthread_sigmask(SIG_BLOCK, &_sigpipe, &_original);
+    }
+
+    ~SigPipeBlocker()
+    {
+        if (!sigismember(&_original, SIGPIPE)) {
+            // Discards the pending signal, otherwise it is delivered when unblocked
+            const int err = errno;
+            const timespec ts {0, 0};
+            while (sigtimedwait(&_sigpipe, nullptr, &ts) < 0 && errno == EINTR) { }
+            errno = err;
+        }
+        pthread_sigmask(SIG_SETMASK, &_original, nullptr);
+    }
+
+private:
+    sigset_t _sigpipe;
+    sigset_t _original;
+
+    T_DISABLE_COPY(SigPipeBlocker)
+    T_DISABLE_MOVE(SigPipeBlocker)
+};
+}
+
+// Sends a file without copying it to the user space. Returns -1 and closes the socket if failed.
+int64_t THttpSocket::sendFile(int fd, int64_t offset, int64_t size)
+{
+    SigPipeBlocker blocker;
+    off_t pos = offset;
+    const int64_t end = offset + size;
+
+    while (pos < end) {
+        ssize_t len = ::sendfile(_socket, fd, &pos, std::min(end - (int64_t)pos, WRITE_LENGTH));
+        if (len > 0 || (len < 0 && errno == EINTR)) {
+            continue;
+        }
+        if (len < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            // Socket buffer is full
+            if (!waitForSending()) {
+                return -1;
+            }
+            continue;
+        }
+        // Error, or the file was truncated if 0
+        Tf::warn("sendfile error: {}  sent:{}  size:{}", (len < 0) ? strerror(errno) : "truncated", pos - offset, size);
+        abort();
+        return -1;
+    }
+
+    _idleElapsed = Tf::getMSecsSinceEpoch();
+    return size;
+}
+#endif
 
 
 int THttpSocket::readRawData(char *data, int size, int msecs)
@@ -148,37 +292,7 @@ void THttpSocket::writeRawDataFromWebSocket(const QByteArray &data)
 
 int64_t THttpSocket::writeRawData(const char *data, int64_t size)
 {
-    int64_t total = 0;
-
-    if (Q_UNLIKELY(_socket <= 0)) {
-        throw StandardException("Logic error", __FILE__, __LINE__);
-    }
-
-    if (Q_UNLIKELY(!data || size == 0)) {
-        return total;
-    }
-
-    for (;;) {
-        int res = tf_poll_send(_socket, 5000);
-        if (res <= 0) {
-            abort();
-            break;
-        } else {
-            int64_t written = tf_send(_socket, data + total, qMin(size - total, WRITE_LENGTH));
-            if (Q_UNLIKELY(written <= 0)) {
-                Tf::warn("socket write error: total:{} ({})  data length:{}", (int)total, (int)written, (int)size);
-                return -1;
-            }
-
-            total += written;
-            if (total >= size) {
-                break;
-            }
-        }
-    }
-
-    _idleElapsed = Tf::getMSecsSinceEpoch();
-    return total;
+    return sendData(data, size);
 }
 
 
@@ -218,16 +332,17 @@ bool THttpSocket::waitForReadyReadRequest(int msecs)
         } else if (_lengthToRead < 0) {
             int idx = _readBuffer.indexOf(Tf::CRLFCRLF);
             if (idx > 0) {
-                THttpRequestHeader header(_readBuffer);
+                if (_header.isEmpty()) {
+                    _header = THttpRequestHeader{_readBuffer};
+                }
 
-                if (Q_UNLIKELY(systemLimitBodyBytes > 0 && header.contentLength() > systemLimitBodyBytes)) {
+                if (Q_UNLIKELY(systemLimitBodyBytes > 0 && _header.contentLength() > systemLimitBodyBytes)) {
                     throw ClientErrorException((int)Tf::StatusCode::RequestEntityTooLarge);  // Request Entity Too Large
                 }
 
-                _lengthToRead = std::max(idx + 4 + header.contentLength() - (int64_t)_readBuffer.length(), (int64_t)0);
+                _lengthToRead = std::max(idx + 4 + _header.contentLength() - (int64_t)_readBuffer.length(), (int64_t)0);
 
-                if (header.contentLength() > READ_THRESHOLD_LENGTH || (header.contentLength() > 0 && header.contentType().trimmed().startsWith("multipart/form-data"))) {
-                    _headerBuffer = _readBuffer.mid(0, idx + 4);
+                if (_header.contentLength() > READ_THRESHOLD_LENGTH || (_header.contentLength() > 0 && _header.contentType().trimmed().startsWith("multipart/form-data"))) {
                     // Writes to file buffer
                     if (Q_UNLIKELY(!_fileBuffer.open())) {
                         throw RuntimeException(QLatin1String("temporary file open error: ") + _fileBuffer.fileTemplate(), __FILE__, __LINE__);
@@ -241,11 +356,16 @@ bool THttpSocket::waitForReadyReadRequest(int msecs)
                     }
                     _readBuffer.resize(0);
                 } else {
+                    // Memory buffer
                     if (_lengthToRead > 0) {
-                        _readBuffer.reserve((idx + 4 + header.contentLength()) * 1.1);
+                        _readBuffer.reserve((idx + 4 + _header.contentLength()) * 1.1);
                     }
                 }
             } else {
+                if (_readBuffer.size() > 16 * 1024) {  // Header size over 16KB
+                    throw ClientErrorException((int)Tf::StatusCode::RequestHeaderFieldsTooLarge);  // Request Header Fields Too Large
+                }
+
                 if (_readBuffer.size() > _readBuffer.capacity() * 0.8) {
                     _readBuffer.reserve(_readBuffer.capacity() * 2);
                 }
@@ -285,7 +405,6 @@ void THttpSocket::abort()
 
 void THttpSocket::deleteLater()
 {
-    //socketManager[_sid].compareExchange(this, nullptr);  // clear
     QObject::deleteLater();
 }
 

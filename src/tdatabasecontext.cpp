@@ -26,31 +26,46 @@ thread_local TDatabaseContext *databaseContextPtrTls = nullptr;
 
 /*!
   \class TDatabaseContext
-  \brief The TDatabaseContext class is the base class of contexts for
-  database access.
+  \brief The TDatabaseContext class holds the connections and the transactions of
+  the databases in a context, such as a request.
+
+  Usually applications don't use this class directly; the current one is returned
+  by Tf::currentDatabaseContext(). A connection is taken from the pool when it is
+  accessed first, and is returned to the pool when the context ends.
+  \sa Tf::currentDatabaseContext()
 */
 
+/*!
+  Constructor.
+*/
 TDatabaseContext::TDatabaseContext()
 {
     const int count = Tf::app()->sqlDatabaseSettingsCount();
 
-    if (sqlTransactions.size() < (size_t)count) {
-        sqlTransactions.resize(count);
+    if (_sqlTransactions.size() < (size_t)count) {
+        _sqlTransactions.resize(count);
     }
 
-    if (kvsDatabases.size() < (size_t)Tf::KvsEngine::Num) {
-        kvsDatabases.resize((size_t)Tf::KvsEngine::Num);
+    if (_kvsDatabases.size() < (size_t)Tf::KvsEngine::Num) {
+        _kvsDatabases.resize((size_t)Tf::KvsEngine::Num);
     }
 }
 
 
+/*!
+  Destructor. Rolls back the active transactions and releases the connections.
+*/
 TDatabaseContext::~TDatabaseContext()
 {
     release();
-    delete cachep;
+    delete _cachep;
 }
 
 
+/*!
+  Returns the SQL database of the \a id and begins a transaction if it hasn't begun.
+  If the \a id is invalid, RuntimeException is thrown.
+*/
 TSqlDatabase &TDatabaseContext::getSqlDatabase(int id)
 {
     if (id < 0) {
@@ -61,7 +76,7 @@ TSqlDatabase &TDatabaseContext::getSqlDatabase(int id)
         throw RuntimeException("error database id", __FILE__, __LINE__);
     }
 
-    TSqlTransaction &tx = sqlTransactions[id];
+    TSqlTransaction &tx = _sqlTransactions[id];
     TSqlDatabase::Handle &handle = tx.database();
 
     if (handle && handle->isValid()) {
@@ -81,16 +96,20 @@ TSqlDatabase &TDatabaseContext::getSqlDatabase(int id)
         handle = TSqlDatabase::Handle{};
     } while (++n < 2);  // try two times
 
-    idleElapsed = (uint)std::time(nullptr);
+    _idleElapsed = (uint)std::time(nullptr);
     return *handle;
 }
 
 
+/*!
+  Rolls back the active transactions and returns the connections of the SQL
+  databases to the pool.
+*/
 void TDatabaseContext::releaseSqlDatabases()
 {
     rollbackTransactions();
 
-    for (auto &tx : sqlTransactions) {
+    for (auto &tx : _sqlTransactions) {
         if (tx.database()) {
             tx.database() = TSqlDatabase::Handle{};
         }
@@ -98,21 +117,27 @@ void TDatabaseContext::releaseSqlDatabases()
 }
 
 
+/*!
+  Returns the handle of the KVS database of the \a engine.
+*/
 TKvsDatabase::Handle &TDatabaseContext::getKvsDatabase(Tf::KvsEngine engine)
 {
-    auto &handle = kvsDatabases[(int)engine];
+    auto &handle = _kvsDatabases[(int)engine];
     if (!handle || !handle->isValid()) {
         handle = TKvsDatabasePool::instance()->database(engine);
     }
 
-    idleElapsed = (uint)std::time(nullptr);
+    _idleElapsed = (uint)std::time(nullptr);
     return handle;
 }
 
 
+/*!
+  Returns the connections of the KVS databases to the pool.
+*/
 void TDatabaseContext::releaseKvsDatabases()
 {
-    for (auto &handle : kvsDatabases) {
+    for (auto &handle : _kvsDatabases) {
         if (handle) {
             handle = TKvsDatabase::Handle{};
         }
@@ -120,6 +145,9 @@ void TDatabaseContext::releaseKvsDatabases()
 }
 
 
+/*!
+  Rolls back the active transactions and returns all connections to the pool.
+*/
 void TDatabaseContext::release()
 {
     // Releases all SQL database sessions
@@ -128,77 +156,106 @@ void TDatabaseContext::release()
     // Releases all KVS database sessions
     releaseKvsDatabases();
 
-    idleElapsed = 0;
+    _idleElapsed = 0;
 }
 
 
+/*!
+  Enables the transaction of the SQL database \a id if \a enable is true; otherwise
+  disables it. This must be called before the database is accessed.
+*/
 void TDatabaseContext::setTransactionEnabled(bool enable, int id)
 {
-    if (id < 0 || id >= (int)sqlTransactions.size()) {
+    if (id < 0 || id >= (int)_sqlTransactions.size()) {
         Tf::error("Invalid database ID: {}", id);
         return;
     }
 
-    sqlTransactions[id].setEnabled(enable);
+    _sqlTransactions[id].setEnabled(enable);
 }
 
 
+/*!
+  Commits the transactions of all SQL databases.
+*/
 void TDatabaseContext::commitTransactions()
 {
-    for (auto it = sqlTransactions.begin(); it != sqlTransactions.end(); ++it) {
+    for (auto it = _sqlTransactions.begin(); it != _sqlTransactions.end(); ++it) {
         it->commit();
     }
 }
 
 
+/*!
+  Commits the transaction of the SQL database \a id. Returns true if successful;
+  otherwise returns false.
+*/
 bool TDatabaseContext::commitTransaction(int id)
 {
     bool res = false;
 
-    if (id < 0 || id >= (int)sqlTransactions.size()) {
+    if (id < 0 || id >= (int)_sqlTransactions.size()) {
         Tf::error("Failed to commit transaction. Invalid database ID: {}", id);
         return res;
     }
 
-    TSqlTransaction &tx = sqlTransactions[id];
+    TSqlTransaction &tx = _sqlTransactions[id];
     res = tx.commit();
     return res;
 }
 
 
+/*!
+  Rolls back the transactions of all SQL databases.
+*/
 void TDatabaseContext::rollbackTransactions()
 {
-    for (auto it = sqlTransactions.begin(); it != sqlTransactions.end(); ++it) {
+    for (auto it = _sqlTransactions.begin(); it != _sqlTransactions.end(); ++it) {
         it->rollback();
     }
 }
 
 
+/*!
+  Rolls back the transaction of the SQL database \a id. Returns true if successful;
+  otherwise returns false.
+*/
 bool TDatabaseContext::rollbackTransaction(int id)
 {
     bool res = false;
 
-    if (id < 0 || id >= (int)sqlTransactions.size()) {
+    if (id < 0 || id >= (int)_sqlTransactions.size()) {
         Tf::error("Failed to rollback transaction. Invalid database ID: {}", id);
         return res;
     }
-    res = sqlTransactions[id].rollback();
+    res = _sqlTransactions[id].rollback();
     return res;
 }
 
 
+/*!
+  Returns the seconds since a database was accessed last, or -1 if no database has
+  been accessed.
+*/
 int TDatabaseContext::idleTime() const
 {
-    return (idleElapsed > 0) ? (uint)std::time(nullptr) - idleElapsed : -1;
+    return (_idleElapsed > 0) ? (uint)std::time(nullptr) - _idleElapsed : -1;
 }
 
 
+/*!
+  Returns the context set to the current thread, or null if there is none. Use
+  Tf::currentDatabaseContext() instead in applications.
+*/
 TDatabaseContext *TDatabaseContext::currentDatabaseContext()
 {
     return databaseContextPtrTls;
 }
 
 
+/*!
+  Sets the \a context to the current thread. Internal use only.
+*/
 void TDatabaseContext::setCurrentDatabaseContext(TDatabaseContext *context)
 {
     if (context && databaseContextPtrTls) {
@@ -208,10 +265,14 @@ void TDatabaseContext::setCurrentDatabaseContext(TDatabaseContext *context)
 }
 
 
+/*!
+  Returns the cache of this context.
+  \sa Tf::cache()
+*/
 TCache *TDatabaseContext::cache()
 {
-    if (!cachep) {
-        cachep = new TCache;
+    if (!_cachep) {
+        _cachep = new TCache;
     }
-    return cachep;
+    return _cachep;
 }

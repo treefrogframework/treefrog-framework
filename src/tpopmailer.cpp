@@ -14,10 +14,23 @@ using namespace Tf;
 /*!
   \class TPopMailer
   \brief The TPopMailer class provides a simple functionality to receive
-  emails by POP.
-  \sa TActionMailer
+  emails by POP3. TLS is not supported.
+
+  \code
+  TPopMailer pop("pop.example.com", 110);
+  pop.setUserName("user");
+  pop.setPassword("password");
+  if (pop.connectToHost()) {
+      QByteArray message = pop.readMail(1);
+      pop.quit();
+  }
+  \endcode
+  \sa TSmtpMailer
 */
 
+/*!
+  Constructor. The host name and the port must be set before connecting.
+*/
 TPopMailer::TPopMailer(QObject *parent) :
     QObject(parent),
     _socket(new QTcpSocket)
@@ -25,6 +38,9 @@ TPopMailer::TPopMailer(QObject *parent) :
 }
 
 
+/*!
+  Constructs a mailer for the POP server \a hostName with the \a port.
+*/
 TPopMailer::TPopMailer(const QString &hostName, uint16_t port, QObject *parent) :
     QObject(parent),
     _socket(new QTcpSocket),
@@ -34,30 +50,47 @@ TPopMailer::TPopMailer(const QString &hostName, uint16_t port, QObject *parent) 
 }
 
 
+/*!
+  Destructor.
+*/
 TPopMailer::~TPopMailer()
 {
     delete _socket;
 }
 
 
+/*!
+  Sets the host name of the POP server to \a hostName.
+*/
 void TPopMailer::setHostName(const QString &hostName)
 {
     _popHostName = hostName;
 }
 
 
+/*!
+  Sets the port number of the POP server to \a port.
+*/
 void TPopMailer::setPort(uint16_t port)
 {
     _popPort = port;
 }
 
 
+/*!
+  Uses APOP for authentication if \a enable is true; otherwise uses USER and PASS
+  commands, which send the password as plain text. Default is false.
+*/
 void TPopMailer::setApopEnabled(bool enable)
 {
     _apopEnabled = enable;
 }
 
 
+/*!
+  Connects to the POP server and logs in to it. Returns true if successful;
+  otherwise returns false.
+*/
 bool TPopMailer::connectToHost()
 {
     bool ret = false;
@@ -101,6 +134,11 @@ bool TPopMailer::connectToHost()
 }
 
 
+/*!
+  Returns the whole message of the number \a index, including its headers. The
+  number of the first message is 1. If an error occurs, returns an empty byte
+  array. The message isn't deleted from the server.
+*/
 QByteArray TPopMailer::readMail(int index)
 {
     QByteArray msg;
@@ -109,6 +147,9 @@ QByteArray TPopMailer::readMail(int index)
 }
 
 
+/*!
+  Logs out from the server and closes the connection.
+*/
 void TPopMailer::quit()
 {
     cmdQuit();
@@ -226,3 +267,28 @@ bool TPopMailer::readResponse(QByteArray *reply)
     }
     return ret;
 }
+
+/*!
+  \fn QString TPopMailer::key() const
+  Returns "pop".
+*/
+
+/*!
+  \fn QString TPopMailer::hostName() const
+  Returns the host name of the POP server.
+*/
+
+/*!
+  \fn uint16_t TPopMailer::port() const
+  Returns the port number of the POP server.
+*/
+
+/*!
+  \fn void TPopMailer::setUserName(const QByteArray &username)
+  Sets the user name for authentication to \a username.
+*/
+
+/*!
+  \fn void TPopMailer::setPassword(const QByteArray &password)
+  Sets the password for authentication to \a password.
+*/

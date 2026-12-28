@@ -13,21 +13,36 @@
 
 /*!
   \class TSqlTransaction
-  \brief The TSqlTransaction class provides a transaction of database.
+  \brief The TSqlTransaction class represents a transaction of a SQL database.
+  Internal use only.
+
+  In an action, a transaction begins automatically when the database is accessed
+  first, and is committed after the action. To roll it back, call
+  TActionController::rollbackTransaction().
 */
 
 
+/*!
+  Constructor.
+*/
 TSqlTransaction::TSqlTransaction()
 {
 }
 
 
+/*!
+  Destructor. Rolls back the transaction if it is active.
+*/
 TSqlTransaction::~TSqlTransaction()
 {
     rollback();
 }
 
 
+/*!
+  Begins a transaction. Returns true if successful, already begun, or the
+  transaction is disabled or unsupported.
+*/
 bool TSqlTransaction::begin()
 {
     if (!_database->isValid()) {
@@ -63,6 +78,10 @@ bool TSqlTransaction::begin()
 }
 
 
+/*!
+  Commits the transaction if it is active. Returns true if successful; otherwise
+  returns false.
+*/
 bool TSqlTransaction::commit()
 {
     bool res = true;
@@ -94,6 +113,10 @@ bool TSqlTransaction::commit()
 }
 
 
+/*!
+  Rolls back the transaction if it is active. Returns true if successful; otherwise
+  returns false.
+*/
 bool TSqlTransaction::rollback()
 {
     bool res = true;
@@ -123,3 +146,23 @@ bool TSqlTransaction::rollback()
     _active = false;
     return res;
 }
+
+/*!
+  \fn TSqlDatabase::Handle &TSqlTransaction::database()
+  Returns the handle of the database of this transaction.
+*/
+
+/*!
+  \fn bool TSqlTransaction::isActive() const
+  Returns true if the transaction has begun; otherwise returns false.
+*/
+
+/*!
+  \fn void TSqlTransaction::setEnabled(bool enable)
+  Enables the transaction if \a enable is true; otherwise disables it.
+*/
+
+/*!
+  \fn void TSqlTransaction::setDisabled(bool disable)
+  Disables the transaction if \a disable is true; otherwise enables it.
+*/

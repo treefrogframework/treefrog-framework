@@ -62,15 +62,15 @@ const QRegularExpression rxstart(R"(\{\s*public\s*:)");
 
 
 MongoObjGenerator::MongoObjGenerator(const QString &model) :
-    collectionName(model)
+    _collectionName(model)
 {
-    modelName = fieldNameToEnumName(model);
+    _modelName = fieldNameToEnumName(model);
 }
 
 
 QString MongoObjGenerator::mongoObjectFilePath(const QString &dstDir) const
 {
-    return QDir(dstDir + "/mongoobjects").filePath(modelName.toLower() + "object.h");
+    return QDir(dstDir + "/mongoobjects").filePath(_modelName.toLower() + "object.h");
 }
 
 
@@ -112,13 +112,13 @@ static QStringList generateCode(const QList<QPair<QString, QMetaType::Type>> &fi
 
 bool MongoObjGenerator::createMongoObject(const QString &path)
 {
-    fields << qMakePair(QString("_id"), QMetaType::QString)
+    _fields << qMakePair(QString("_id"), QMetaType::QString)
            << qMakePair(QString("createdAt"), QMetaType::QDateTime)
            << qMakePair(QString("updatedAt"), QMetaType::QDateTime)
            << qMakePair(QString("lockRevision"), QMetaType::Int);
 
-    QStringList code = generateCode(fields);
-    QString output = QString(MONGOOBJECT_HEADER_TEMPLATE).arg(modelName, code[0], code[1], collectionName, code[2]);
+    QStringList code = generateCode(_fields);
+    QString output = QString(MONGOOBJECT_HEADER_TEMPLATE).arg(_modelName, code[0], code[1], _collectionName, code[2]);
     // Writes to a file
     return FileWriter(path).write(output, false);
 }
@@ -181,9 +181,9 @@ bool MongoObjGenerator::updateMongoObject(const QString &path)
         headerpart = src.mid(0, pos);
     }
 
-    fields = getFieldList(path);
-    QStringList prop = generateCode(fields);
-    QString output = QString(MONGOOBJECT_HEADER_UPDATE_TEMPLATE).arg(collectionName, headerpart, prop[0], prop[1], prop[2]);
+    _fields = getFieldList(path);
+    QStringList prop = generateCode(_fields);
+    QString output = QString(MONGOOBJECT_HEADER_UPDATE_TEMPLATE).arg(_collectionName, headerpart, prop[0], prop[1], prop[2]);
     // Writes to a file
     return FileWriter(path).write(output, true);
 }
@@ -191,13 +191,13 @@ bool MongoObjGenerator::updateMongoObject(const QString &path)
 
 int MongoObjGenerator::primaryKeyIndex() const
 {
-    if (fields.isEmpty()) {
+    if (_fields.isEmpty()) {
         qCritical("Mongo file not generated");
         return -1;
     }
 
-    for (int i = 0; i < fields.count(); ++i) {
-        if (fields[i].first == "_id")
+    for (int i = 0; i < _fields.count(); ++i) {
+        if (_fields[i].first == "_id")
             return i;
     }
     return -1;
@@ -212,13 +212,13 @@ int MongoObjGenerator::autoValueIndex() const
 
 int MongoObjGenerator::lockRevisionIndex() const
 {
-    if (fields.isEmpty()) {
+    if (_fields.isEmpty()) {
         qCritical("Mongo file not generated");
         return -1;
     }
 
-    for (int i = 0; i < fields.count(); ++i) {
-        QString var = fieldNameToVariableName(fields[i].first);
+    for (int i = 0; i < _fields.count(); ++i) {
+        QString var = fieldNameToVariableName(_fields[i].first);
         if (var == "lockRevision")
             return i;
     }

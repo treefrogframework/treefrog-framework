@@ -12,7 +12,7 @@ macx:QMAKE_MACOSX_DEPLOYMENT_TARGET = 14.0
 DEFINES *= QT_USE_QSTRINGBUILDER
 DEFINES += TF_MAKEDLL
 DEFINES += QT_DEPRECATED_WARNINGS
-INCLUDEPATH += ../include
+INCLUDEPATH += ../include ../3rdparty/xxHash
 DEPENDPATH  += ../include
 MOC_DIR = .obj/
 OBJECTS_DIR = .obj/
@@ -152,6 +152,8 @@ HEADERS += tcriteriaconverter.h
 SOURCES += tcriteriaconverter.cpp
 HEADERS += thttprequest.h
 SOURCES += thttprequest.cpp
+HEADERS += tforwardedheader.h
+SOURCES += tforwardedheader.cpp
 HEADERS += thttpresponse.h
 SOURCES += thttpresponse.cpp
 HEADERS += tmultipartformdata.h
@@ -250,6 +252,8 @@ HEADERS += tkvsdatabase.h
 SOURCES += tkvsdatabase.cpp
 HEADERS += tkvsdatabasepool.h
 SOURCES += tkvsdatabasepool.cpp
+HEADERS += ttcpsocket.h
+SOURCES += ttcpsocket.cpp
 HEADERS += tkvsdriver.h
 SOURCES += tkvsdriver.cpp
 HEADERS += tredisdriver.h
@@ -391,14 +395,13 @@ windows {
   SOURCES += tapplicationserverbase_win.cpp
 #  SOURCES += tfileaiowriter_win.cpp
   SOURCES += tprocessinfo_win.cpp
-  SOURCES += tredisdriver_qt.cpp
-  SOURCES += tmemcacheddriver_qt.cpp
   SOURCES += tthreadapplicationserver_qt.cpp
   SOURCES += tsharedmemory_qt.cpp
 }
 
 # For Linux
 linux-* {
+  LIBS += -luring
   HEADERS += tmultiplexingserver.h
   SOURCES += tmultiplexingserver_linux.cpp
   HEADERS += turingserver.h
@@ -407,6 +410,10 @@ linux-* {
   SOURCES += turingcoroutine_linux.cpp
   HEADERS += tactionworker.h
   SOURCES += tactionworker.cpp
+  HEADERS += turingwebsocket.h
+  SOURCES += turingwebsocket.cpp
+  HEADERS += turingawaiter.h
+  SOURCES += turingawaiter.cpp
   HEADERS += tthreadpoolawaiter.h
   SOURCES += tthreadpoolawaiter.cpp
 #  HEADERS += tactionroutine.h
@@ -419,12 +426,8 @@ linux-* {
   SOURCES += tepollhttpsocket.cpp
   HEADERS += tepollwebsocket.h
   SOURCES += tepollwebsocket.cpp
-  HEADERS += ttcpsocket.h
-  SOURCES += ttcpsocket.cpp
   SOURCES += tprocessinfo_linux.cpp
   SOURCES += tthreadapplicationserver_linux.cpp
-  SOURCES += tredisdriver_linux.cpp
-  SOURCES += tmemcacheddriver_linux.cpp
   SOURCES += tsharedmemory_linux.cpp
 }
 
@@ -432,8 +435,6 @@ linux-* {
 macx {
   SOURCES += tprocessinfo_macx.cpp
   SOURCES += tthreadapplicationserver_qt.cpp
-  SOURCES += tredisdriver_qt.cpp
-  SOURCES += tmemcacheddriver_qt.cpp
   SOURCES += tsharedmemory_macx.cpp
 }
 
@@ -460,6 +461,8 @@ windows {
   INCLUDEPATH += ../3rdparty/mongo-driver/src/libmongoc/src ../3rdparty/mongo-driver/src/libbson/src
   LIBS += ../3rdparty/mongo-driver/src/libmongoc/Release/mongoc2.lib ../3rdparty/mongo-driver/src/libbson/Release/bson2.lib
   LIBS += -lws2_32 -lpsapi -lAdvapi32
+  # TLS (Secure Channel)
+  LIBS += -lsecur32 -lcrypt32 -lbcrypt -lncrypt
 }
 
 unix {
@@ -474,6 +477,12 @@ unix {
       # Static link
       INCLUDEPATH += ../3rdparty/mongo-driver/src/libmongoc/src ../3rdparty/mongo-driver/src/libbson/src
       LIBS += ../3rdparty/mongo-driver/src/libmongoc/libmongoc2.a ../3rdparty/mongo-driver/src/libbson/libbson2.a
+      # TLS, must be after the static libraries. See ENABLE_SSL in the configure script
+      macx {
+        LIBS += -framework CoreFoundation -framework Security
+      } else {
+        LIBS += -lssl -lcrypto
+      }
     } else {
       # Shared link
       LIBS += $$system("pkg-config --libs mongoc2 2>/dev/null")
