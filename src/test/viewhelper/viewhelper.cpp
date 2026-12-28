@@ -1,10 +1,37 @@
 #include <TfTest/TfTest>
 #include "../../tviewhelper.h"
+#include <TActionView>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 
 class ViewHelper : public TViewHelper
 {
     const TActionView *actionView() const { return 0; }
+};
+
+
+class View : public TActionView
+{
+public:
+    QString toString() override { return responsebody; }
+
+    template <class T>
+    QString echoed(const T &value)
+    {
+        responsebody.clear();
+        echo(value);
+        return responsebody;
+    }
+
+    template <class T>
+    QString escaped(const T &value)
+    {
+        responsebody.clear();
+        eh(value);
+        return responsebody;
+    }
 };
 
 
@@ -25,6 +52,9 @@ private slots:
     void selectTag();
     void allEndTags();
     void linkToPopup();
+    void jsonInScript_data();
+    void jsonInScript();
+    void echoString();
 };
 
 
@@ -189,6 +219,54 @@ void TestViewHelper::linkToPopup()
     QString actual = view.linkToPopup("text", QUrl("/a"), "win", QSize(300, 200), QPoint(100, 20));
     QString result = "<a href=\"/a\" onclick=\"window.open(this.href, 'win', 'width=300,height=200,top=20,left=100'); return false;\">text</a>";
     QCOMPARE(actual, result);
+}
+
+
+void TestViewHelper::jsonInScript_data()
+{
+    QTest::addColumn<QString>("text");
+
+    QTest::newRow("script") << "</script><script>alert(1)</script>";
+    QTest::newRow("comment") << "<!--<script>";
+    QTest::newRow("backslash") << "\\</script>\\\\<";
+    QTest::newRow("escaped") << "\\u003c &lt;";
+    QTest::newRow("plain") << QString::fromUtf8("a > b & \"c\" 'd' \xe6\x97\xa5\n");
+}
+
+// JSON written in a script element must not end the element, and must keep its value
+void TestViewHelper::jsonInScript()
+{
+    QFETCH(QString, text);
+
+    View view;
+    const QJsonObject object {{"key" + text, text}, {"list", QJsonArray {text, 1}}};
+    const QJsonArray array {text, object};
+    const QVariantMap map = object.toVariantMap();
+
+    const QStringList outputs {
+        view.echoed(object),
+        view.echoed(array),
+        view.echoed(QJsonDocument(object)),
+        view.echoed(map),
+    };
+    for (auto &output : outputs) {
+        QVERIFY2(!output.contains('<'), qPrintable(output));
+    }
+
+    QCOMPARE(QJsonDocument::fromJson(outputs[0].toUtf8()).object(), object);
+    QCOMPARE(QJsonDocument::fromJson(outputs[1].toUtf8()).array(), array);
+    QCOMPARE(QJsonDocument::fromJson(outputs[2].toUtf8()).object(), object);
+    QCOMPARE(QJsonDocument::fromJson(outputs[3].toUtf8()).object(), object);
+    QVERIFY(!view.escaped(object).contains('<'));
+}
+
+// Strings are output as they are
+void TestViewHelper::echoString()
+{
+    View view;
+    QCOMPARE(view.echoed(QString("<b>")), QString("<b>"));
+    QCOMPARE(view.echoed(QVariant("<b>")), QString("<b>"));
+    QCOMPARE(view.escaped(QString("<b>")), QString("&lt;b&gt;"));
 }
 
 //TF_TEST_SQLLESS_MAIN(TestViewHelper)

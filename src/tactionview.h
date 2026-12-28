@@ -196,7 +196,7 @@ inline QString TActionView::echo(const QJsonArray &array)
 
 inline QString TActionView::echo(const QJsonDocument &doc)
 {
-    responsebody += doc.toJson(QJsonDocument::Compact);
+    responsebody += fromValue(doc);
     return QString();
 }
 

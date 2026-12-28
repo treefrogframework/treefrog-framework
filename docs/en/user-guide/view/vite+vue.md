@@ -107,7 +107,7 @@ Along with the ERB files, Vue files have also been generated. Let us take a look
 </html>
 ```
 
-In this example, the entry point is main.js, and the frontend application is injected into the `<div data-vue-component="Foo"></div>` section. The data is written in JSON format within the `<script id="Foo-props" type="application/json"> ... </script>` tag.
+In this example, the entry point is main.js, and the frontend application is injected into the `<div data-vue-component="Foo"></div>` section. The data is written in JSON format within the `<script id="Foo-props" type="application/json"> ... </script>` tag. The character `<` in the data is output as `\u003c`, so a string such as `</script>` in the data does not end the tag.
 
 To pass the JSON data and launch the frontend application, modify the src/main.js file as shown below. Please edit it manually.
 

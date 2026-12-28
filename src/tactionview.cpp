@@ -218,30 +218,42 @@ QString TActionView::fromValue(double d, char format, int precision)
 }
 
 
+// Converts to JSON that can be written in a script element. '<' appears only in the strings of
+// JSON, so it can be replaced with the escape sequence without changing the value.
+static QString toEmbeddableJson(const QJsonDocument &doc)
+{
+    return QString::fromUtf8(doc.toJson(QJsonDocument::Compact).replace("<", "\\u003c"));
+}
+
+
 /*!
   Returns the string to be output for the JSON object \a object in the compact format.
+  The character '<' is output as \c \\u003c, which is the same value in JSON, so that a string
+  containing \c \</script\> doesn't end the script element in which the JSON is written.
 */
 QString TActionView::fromValue(const QJsonObject &object)
 {
-    return QJsonDocument(object).toJson(QJsonDocument::Compact);
+    return toEmbeddableJson(QJsonDocument(object));
 }
 
 
 /*!
   Returns the string to be output for the JSON array \a array in the compact format.
+  The character '<' is escaped, as in fromValue(const QJsonObject &).
 */
 QString TActionView::fromValue(const QJsonArray &array)
 {
-    return QJsonDocument(array).toJson(QJsonDocument::Compact);
+    return toEmbeddableJson(QJsonDocument(array));
 }
 
 
 /*!
   Returns the string to be output for the JSON document \a doc in the compact format.
+  The character '<' is escaped, as in fromValue(const QJsonObject &).
 */
 QString TActionView::fromValue(const QJsonDocument &doc)
 {
-    return doc.toJson(QJsonDocument::Compact);
+    return toEmbeddableJson(doc);
 }
 
 
@@ -269,10 +281,11 @@ QString TActionView::fromValue(const QVariant &var)
 
 /*!
   Returns the string to be output for the map \a map as a JSON object.
+  The character '<' is escaped, as in fromValue(const QJsonObject &).
 */
 QString TActionView::fromValue(const QVariantMap &map)
 {
-    return QJsonDocument::fromVariant(map).toJson(QJsonDocument::Compact);
+    return toEmbeddableJson(QJsonDocument::fromVariant(map));
 }
 
 /*!

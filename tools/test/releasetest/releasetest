@@ -129,12 +129,10 @@ test_scaffold()
   [ `row_count` = "1" ] || fail "create"
   http 200 "Hello world." /blog/show/1
 
-  http 302 "" /blog/create --data-urlencode 'blog[title]=<b>Hi!</b>' --data-urlencode 'blog[body]=こんにちは'
+  http 302 "" /blog/create --data-urlencode 'blog[title]=</script><b>Hi!</b>' --data-urlencode 'blog[body]=こんにちは'
   [ `row_count` = "2" ] || fail "create"
   http 200 "こんにちは" /blog/show/2
-  if [ "${1/vue/}" = "$1" ]; then  # the vue templates output it in JSON
-    grep -F "<b>Hi!" $WORKDIR/body && fail "not escaped"
-  fi
+  grep -F "</script><b>" $WORKDIR/body && fail "not escaped"  # also in JSON in a script element
 
   # update
   http 302 "" /blog/save/1 --data-urlencode 'blog[id]=1' --data-urlencode 'blog[title]=Hi!' --data-urlencode "blog[body]=$RANDOMTXT"
@@ -363,7 +361,7 @@ test_app()
 
   # Test
   start_app
-  test_scaffold "$1"
+  test_scaffold
   stop_app
 
   if [ "$2" = "full" ]; then

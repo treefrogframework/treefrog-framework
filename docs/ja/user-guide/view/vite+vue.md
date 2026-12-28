@@ -106,7 +106,7 @@ ERBファイルとともに、Vueファイルも作成されました。index.er
 </html>
 ```
 
-この例では、エントリーポイントは main.jsであり、フロントエンドアプリケーションは `<div data-vue-component="Foo"></div>` の部分に差し込まれます。データは `<script id="Foo-props" type="application/json"> ... </script>` に JSON 形式で書き込んでいます。
+この例では、エントリーポイントは main.jsであり、フロントエンドアプリケーションは `<div data-vue-component="Foo"></div>` の部分に差し込まれます。データは `<script id="Foo-props" type="application/json"> ... </script>` に JSON 形式で書き込んでいます。データに含まれる `<` は `\u003c` として出力されるので、`</script>` のような文字列があってもタグは途中で終わりません。
 
 
 JSON データを渡してフロントエンドアプリケーションを起動するために、src/main.js ファイルを次のように書き換えます。手動で編集してください。
