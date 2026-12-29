@@ -414,21 +414,21 @@ TWebApplication::MultiProcessingModule TWebApplication::multiProcessingModule() 
             Tf::warn("MPM epoll is deprecated. Use uring or thread instead.");
             return MultiProcessingModule::Epoll;
 #else
-            tSystemWarn("Unsupported MPM: epoll  (Linux only)");
-            Tf::warn("Unsupported MPM: epoll  (Linux only)");
+            tSystemWarn("Unsupported MPM: epoll  (Linux only). Uses thread instead.");
+            Tf::warn("Unsupported MPM: epoll  (Linux only). Uses thread instead.");
             return MultiProcessingModule::Thread;
 #endif
         } else if (str == "uring") {
 #ifdef Q_OS_LINUX
             return MultiProcessingModule::Uring;
 #else
-            tSystemWarn("Unsupported MPM: uring  (Linux only)");
-            Tf::warn("Unsupported MPM: uring  (Linux only)");
+            tSystemWarn("Unsupported MPM: uring  (Linux only). Uses thread instead.");
+            Tf::warn("Unsupported MPM: uring  (Linux only). Uses thread instead.");
             return MultiProcessingModule::Thread;
 #endif
         }
-        tSystemWarn("Unsupported MPM: {}", str);
-        Tf::warn("Unsupported MPM: {}", str);
+        tSystemWarn("Unsupported MPM: {}. Uses thread instead.", str);
+        Tf::warn("Unsupported MPM: {}. Uses thread instead.", str);
         return MultiProcessingModule::Thread;
     }();
     return module;
