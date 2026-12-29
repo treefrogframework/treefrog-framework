@@ -1434,8 +1434,19 @@ void TestSharedMemoryKvs::testConcurrentReadWrite()
 }
 
 
-// Memory shared with the forked processes
 #ifdef Q_OS_UNIX
+// Returns why the child process ended, from the status of waitpid()
+static QByteArray exitReason(int status)
+{
+    if (WIFSIGNALED(status)) {
+        // SIGALRM means that the time limit set by alarm() was exceeded
+        return "killed by signal " + QByteArray::number(WTERMSIG(status)) + " (" + ::strsignal(WTERMSIG(status)) + ")";
+    }
+    return "exit code " + QByteArray::number(WEXITSTATUS(status));
+}
+
+
+// Memory shared with the forked processes
 struct SharedCounter {
     std::atomic<int> *value {nullptr};
 
@@ -1712,8 +1723,9 @@ void TestSharedMemoryKvs::testGcWhileGrowing()
     int status = 0;
     while (waitpid(pid, &status, WNOHANG) == 0) {
         smkvs.gc();
+        ::usleep(100);  // lets the other process take the lock, which gc() in a tight loop can keep taking
     }
-    QVERIFY(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    QVERIFY2(WIFEXITED(status) && WEXITSTATUS(status) == 0, exitReason(status).data());
 
     QVERIFY(gcUntil(smkvs, NUM * 3));
     for (int i = 0; i < NUM; i++) {
@@ -1780,7 +1792,7 @@ void TestSharedMemoryKvs::testGcDoesNotBlockOthers()
 
     int status = 0;
     waitpid(pid, &status, 0);
-    QVERIFY(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    QVERIFY2(WIFEXITED(status) && WEXITSTATUS(status) == 0, exitReason(status).data());
     QCOMPARE(smkvs.count(), (uint)1);
     QVERIFY2(during >= 20, qPrintable(QString("only %1 items stored during gc()").arg(during)));
     smkvs.clear();
@@ -1903,7 +1915,7 @@ void TestSharedMemoryKvs::testGcByProcesses()
     for (pid_t pid : pids) {
         int status = 0;
         waitpid(pid, &status, 0);
-        QVERIFY(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+        QVERIFY2(WIFEXITED(status) && WEXITSTATUS(status) == 0, exitReason(status).data());
     }
 
     // The items of the last second are alive, i.e. a quarter of all
