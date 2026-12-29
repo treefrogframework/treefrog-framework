@@ -93,6 +93,10 @@ QString TSessionManager::csrfProtectionKey() const
 }
 
 
+/*!
+  Generates a unique session ID, 32 hexadecimal digits in lower case.
+  TSessionFileStore accepts only this format; change both together.
+*/
 QByteArray TSessionManager::generateId()
 {
     QByteArray id;

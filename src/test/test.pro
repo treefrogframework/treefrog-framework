@@ -6,6 +6,7 @@ SUBDIRS += compression
 SUBDIRS += criteria
 SUBDIRS += dbenvironment
 SUBDIRS += fieldnametovariablename
+SUBDIRS += filesession
 SUBDIRS += forlist
 SUBDIRS += forwarded
 SUBDIRS += htmlescape

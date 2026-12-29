@@ -13,18 +13,49 @@
 #include <QFile>
 #include <QReadWriteLock>
 #include <TWebApplication>
+#include <algorithm>
 
 constexpr auto SESSION_DIR_NAME = "session";
 
+constexpr int SESSION_ID_LENGTH = 32;
+
 static QReadWriteLock rwLock(QReadWriteLock::Recursive);  // Global read-write lock
+
+
+// The ID comes from a cookie, that is, from the client, and becomes a file name.
+// Accepts only the format of TSessionManager::generateId(), so that the ID can't
+// point to a file outside the session directory.
+static bool isValidId(const QByteArray &id)
+{
+    if (id.length() != SESSION_ID_LENGTH) {
+        return false;
+    }
+    return std::all_of(id.begin(), id.end(), [](char c) {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+    });
+}
 
 /*!
   \class TSessionFileStore
   \brief The TSessionFileStore class stores HTTP sessions to files.
+
+  A session is stored in a file whose name is the session ID, in the directory
+  sessionDirPath(). Only IDs in the format of TSessionManager::generateId(), 32
+  hexadecimal digits in lower case, are accepted, because an ID sent by a client
+  could otherwise point to another file.
 */
 
+/*!
+  Stores the \a session to a file. Returns false if it fails or if the ID of the
+  session is invalid.
+*/
 bool TSessionFileStore::store(TSession &session)
 {
+    if (!isValidId(session.id())) {
+        tSystemError("Failed to store session. Invalid session ID.");
+        return false;
+    }
+
     QDir dir(sessionDirPath());
     if (!dir.exists()) {
         dir.mkpath(".");
@@ -60,8 +91,17 @@ bool TSessionFileStore::store(TSession &session)
 }
 
 
+/*!
+  Returns the session with the ID \a id. If there is no such session, it has
+  expired or the ID is invalid, returns an empty session without ID.
+*/
 TSession TSessionFileStore::find(const QByteArray &id)
 {
+    if (!isValidId(id)) {
+        tSystemWarn("Invalid session ID, ignored.  length:{}", (qint64)id.length());
+        return TSession();
+    }
+
     QFileInfo fi(sessionDirPath() + id);
     QDateTime modified = QDateTime::currentDateTime().addSecs(-lifeTimeSecs());
 
@@ -102,9 +142,13 @@ TSession TSessionFileStore::find(const QByteArray &id)
 }
 
 
+/*!
+  Removes the file of the session with the ID \a id. Returns false if it doesn't
+  exist or if the ID is invalid.
+*/
 bool TSessionFileStore::remove(const QByteArray &id)
 {
-    return QFile::remove(sessionDirPath() + id);
+    return isValidId(id) && QFile::remove(sessionDirPath() + id);
 }
 
 
