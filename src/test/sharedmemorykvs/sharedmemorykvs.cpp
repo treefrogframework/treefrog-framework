@@ -20,7 +20,7 @@
 static QMap<QByteArray, QByteArray> qmap;
 const QByteArray ckey = QUuid::createUuid().toByteArray();
 
-class TestSharedMemoryHash : public QObject
+class TestSharedMemoryKvs : public QObject
 {
     Q_OBJECT
 private slots:
@@ -118,7 +118,7 @@ static QByteArray randomBytes(std::mt19937 &gen, int length)
 }
 
 
-void TestSharedMemoryHash::initTestCase()
+void TestSharedMemoryKvs::initTestCase()
 {
     // Must not crash before the initialization, and must be available after it
     TSharedMemoryAllocator::unlink("tfcache.shm");
@@ -134,22 +134,22 @@ void TestSharedMemoryHash::initTestCase()
 
     QVERIFY(TSharedMemoryKvs::initialize("tfcache.shm", "MEMORY_SIZE=512M"));
 
-    TSharedMemoryKvs smhash;
-    smhash.clear();
-    QCOMPARE(smhash.count(), 0U);
-    smhash.set(ckey, "value", 10);
+    TSharedMemoryKvs smkvs;
+    smkvs.clear();
+    QCOMPARE(smkvs.count(), 0U);
+    smkvs.set(ckey, "value", 10);
 }
 
 
-void TestSharedMemoryHash::cleanupTestCase()
+void TestSharedMemoryKvs::cleanupTestCase()
 {
-    TSharedMemoryKvs smhash;
-    smhash.cleanup();
+    TSharedMemoryKvs smkvs;
+    smkvs.cleanup();
 }
 
 #ifdef Q_OS_UNIX
 // Some processes create the shared memory of the same name while the others attach it
-void TestSharedMemoryHash::testInitializeConcurrently()
+void TestSharedMemoryKvs::testInitializeConcurrently()
 {
     const QString name = "tfinittest.shm";
     QList<pid_t> children;
@@ -184,7 +184,7 @@ void TestSharedMemoryHash::testInitializeConcurrently()
 #endif
 
 
-void TestSharedMemoryHash::testAlloc1_data()
+void TestSharedMemoryKvs::testAlloc1_data()
 {
     QTest::addColumn<QByteArray>("key");
     QTest::addColumn<QByteArray>("value");
@@ -200,7 +200,7 @@ void TestSharedMemoryHash::testAlloc1_data()
 }
 
 
-void TestSharedMemoryHash::testAlloc1()
+void TestSharedMemoryKvs::testAlloc1()
 {
     //
     // Insert & Get
@@ -208,15 +208,15 @@ void TestSharedMemoryHash::testAlloc1()
     QFETCH(QByteArray, key);
     QFETCH(QByteArray, value);
 
-    TSharedMemoryKvs smhash;
-    QCOMPARE(smhash.get(key).isEmpty(), true);  // empty
-    smhash.set(key, value, 10);
-    auto val = smhash.get(key);
+    TSharedMemoryKvs smkvs;
+    QCOMPARE(smkvs.get(key).isEmpty(), true);  // empty
+    smkvs.set(key, value, 10);
+    auto val = smkvs.get(key);
     QCOMPARE(val, value);
 }
 
 
-void TestSharedMemoryHash::testAlloc2_data()
+void TestSharedMemoryKvs::testAlloc2_data()
 {
     QTest::addColumn<QByteArray>("key");
     QTest::addColumn<QByteArray>("value");
@@ -232,7 +232,7 @@ void TestSharedMemoryHash::testAlloc2_data()
 }
 
 
-void TestSharedMemoryHash::testAlloc2()
+void TestSharedMemoryKvs::testAlloc2()
 {
     //
     // Insert by same key and get
@@ -240,22 +240,22 @@ void TestSharedMemoryHash::testAlloc2()
     QFETCH(QByteArray, key);
     QFETCH(QByteArray, value);
 
-    TSharedMemoryKvs smhash;
-    uint num = smhash.count();
-    smhash.set(key, value, 10);
-    auto val = smhash.get(key);
+    TSharedMemoryKvs smkvs;
+    uint num = smkvs.count();
+    smkvs.set(key, value, 10);
+    auto val = smkvs.get(key);
     QCOMPARE(val, value);
-    QCOMPARE(smhash.count(), num);
+    QCOMPARE(smkvs.count(), num);
 }
 
 
-void TestSharedMemoryHash::testAlloc3_data()
+void TestSharedMemoryKvs::testAlloc3_data()
 {
     int d = 100;
-    TSharedMemoryKvs smhash;
+    TSharedMemoryKvs smkvs;
 
-    while (smhash.loadFactor() < 0.2) {
-        if (!smhash.set(QByteArray::number((uint)Tf::random(1000, 1000 + d++)), randomString(128), 10)) {
+    while (smkvs.loadFactor() < 0.2) {
+        if (!smkvs.set(QByteArray::number((uint)Tf::random(1000, 1000 + d++)), randomString(128), 10)) {
             break;
         }
     }
@@ -274,7 +274,7 @@ void TestSharedMemoryHash::testAlloc3_data()
 }
 
 
-void TestSharedMemoryHash::testAlloc3()
+void TestSharedMemoryKvs::testAlloc3()
 {
     //
     // Insert and Remove
@@ -282,28 +282,28 @@ void TestSharedMemoryHash::testAlloc3()
     QFETCH(QByteArray, key);
     QFETCH(QByteArray, value);
 
-    TSharedMemoryKvs smhash;
-    uint num = smhash.count();
-    QCOMPARE(smhash.get(key).isEmpty(), true);  // empty
-    QVERIFY(smhash.set(key, value, 10));
-    QCOMPARE(smhash.count(), num + 1);
-    QVERIFY(smhash.remove(key));
-    QCOMPARE(smhash.get(key), QByteArray());
-    QCOMPARE(smhash.count(), num);
+    TSharedMemoryKvs smkvs;
+    uint num = smkvs.count();
+    QCOMPARE(smkvs.get(key).isEmpty(), true);  // empty
+    QVERIFY(smkvs.set(key, value, 10));
+    QCOMPARE(smkvs.count(), num + 1);
+    QVERIFY(smkvs.remove(key));
+    QCOMPARE(smkvs.get(key), QByteArray());
+    QCOMPARE(smkvs.count(), num);
 }
 
 
-void TestSharedMemoryHash::testAlloc4()
+void TestSharedMemoryKvs::testAlloc4()
 {
     //
     // Checks timeout
     //
 
     int d = 100;
-    TSharedMemoryKvs smhash;
+    TSharedMemoryKvs smkvs;
 
-    while (smhash.loadFactor() < 0.2) {
-        if (!smhash.set(QByteArray::number((uint)Tf::random(1000, 1000 + d++)), randomString(128), 100)) {
+    while (smkvs.loadFactor() < 0.2) {
+        if (!smkvs.set(QByteArray::number((uint)Tf::random(1000, 1000 + d++)), randomString(128), 100)) {
             break;
         }
     }
@@ -312,66 +312,66 @@ void TestSharedMemoryHash::testAlloc4()
         auto key = QUuid::createUuid().toByteArray();
         int seconds = Tf::random(1, 2);
 
-        QCOMPARE(smhash.get(key), QByteArray());  // empty
-        smhash.set(key, "hoge", seconds);
-        QVERIFY(!smhash.get(key).isEmpty());  // not empty
+        QCOMPARE(smkvs.get(key), QByteArray());  // empty
+        smkvs.set(key, "hoge", seconds);
+        QVERIFY(!smkvs.get(key).isEmpty());  // not empty
         Tf::msleep(seconds * 1000 + 20);
-        auto val = smhash.get(key);
+        auto val = smkvs.get(key);
         QCOMPARE(val, QByteArray());  // timeout, empty
     }
 }
 
 
-void TestSharedMemoryHash::testInvalidArguments()
+void TestSharedMemoryKvs::testInvalidArguments()
 {
-    TSharedMemoryKvs smhash;
-    uint num = smhash.count();
+    TSharedMemoryKvs smkvs;
+    uint num = smkvs.count();
 
-    QVERIFY(!smhash.set(QByteArray(), "value", 10));  // empty key
-    QVERIFY(!smhash.set("key-zero-sec", "value", 0));  // invalid expiry
-    QVERIFY(!smhash.set("key-minus-sec", "value", -1));
-    QCOMPARE(smhash.get(QByteArray()), QByteArray());
-    QCOMPARE(smhash.get("key-zero-sec"), QByteArray());
-    QVERIFY(!smhash.remove(QByteArray()));
-    QCOMPARE(smhash.count(), num);
+    QVERIFY(!smkvs.set(QByteArray(), "value", 10));  // empty key
+    QVERIFY(!smkvs.set("key-zero-sec", "value", 0));  // invalid expiry
+    QVERIFY(!smkvs.set("key-minus-sec", "value", -1));
+    QCOMPARE(smkvs.get(QByteArray()), QByteArray());
+    QCOMPARE(smkvs.get("key-zero-sec"), QByteArray());
+    QVERIFY(!smkvs.remove(QByteArray()));
+    QCOMPARE(smkvs.count(), num);
 }
 
 
-void TestSharedMemoryHash::testRemoveNotExist()
+void TestSharedMemoryKvs::testRemoveNotExist()
 {
-    TSharedMemoryKvs smhash;
-    uint num = smhash.count();
+    TSharedMemoryKvs smkvs;
+    uint num = smkvs.count();
     auto key = QUuid::createUuid().toByteArray();
 
-    QVERIFY(!smhash.remove(key));
-    QVERIFY(smhash.set(key, "value", 10));
-    QVERIFY(smhash.remove(key));
-    QVERIFY(!smhash.remove(key));  // removed already
-    QCOMPARE(smhash.count(), num);
+    QVERIFY(!smkvs.remove(key));
+    QVERIFY(smkvs.set(key, "value", 10));
+    QVERIFY(smkvs.remove(key));
+    QVERIFY(!smkvs.remove(key));  // removed already
+    QCOMPARE(smkvs.count(), num);
 }
 
 
-void TestSharedMemoryHash::testLargeValue()
+void TestSharedMemoryKvs::testLargeValue()
 {
     std::mt19937 gen(1);
-    TSharedMemoryKvs smhash;
-    uint num = smhash.count();
+    TSharedMemoryKvs smkvs;
+    uint num = smkvs.count();
     auto key = QUuid::createUuid().toByteArray();
     auto large = randomBytes(gen, 4 * 1024 * 1024);  // 4MB
 
-    QVERIFY(smhash.set(key, large, 10));
-    QCOMPARE(smhash.get(key), large);
-    QVERIFY(smhash.set(key, "small", 10));  // shrink
-    QCOMPARE(smhash.get(key), QByteArray("small"));
-    QVERIFY(smhash.set(key, large, 10));  // grow
-    QCOMPARE(smhash.get(key), large);
-    QCOMPARE(smhash.count(), num + 1);
-    QVERIFY(smhash.remove(key));
-    QCOMPARE(smhash.count(), num);
+    QVERIFY(smkvs.set(key, large, 10));
+    QCOMPARE(smkvs.get(key), large);
+    QVERIFY(smkvs.set(key, "small", 10));  // shrink
+    QCOMPARE(smkvs.get(key), QByteArray("small"));
+    QVERIFY(smkvs.set(key, large, 10));  // grow
+    QCOMPARE(smkvs.get(key), large);
+    QCOMPARE(smkvs.count(), num + 1);
+    QVERIFY(smkvs.remove(key));
+    QCOMPARE(smkvs.count(), num);
 }
 
 
-void TestSharedMemoryHash::testUpdateAfterRemove()
+void TestSharedMemoryKvs::testUpdateAfterRemove()
 {
     //
     // Updating keys after removing other keys must not create
@@ -384,35 +384,35 @@ void TestSharedMemoryHash::testUpdateAfterRemove()
         keys << randomBytes(gen, 20);
     }
 
-    TSharedMemoryKvs smhash;
-    smhash.clear();
+    TSharedMemoryKvs smkvs;
+    smkvs.clear();
 
     for (int i = 0; i < NUM; i++) {
-        QVERIFY(smhash.set(keys[i], "v1", 100));
+        QVERIFY(smkvs.set(keys[i], "v1", 100));
     }
     for (int i = 0; i < NUM; i += 2) {
-        QVERIFY(smhash.remove(keys[i]));  // makes deleted slots
+        QVERIFY(smkvs.remove(keys[i]));  // makes deleted slots
     }
     for (int i = 1; i < NUM; i += 2) {
-        QVERIFY(smhash.set(keys[i], "v2", 100));  // update
+        QVERIFY(smkvs.set(keys[i], "v2", 100));  // update
     }
-    QCOMPARE(smhash.count(), (uint)NUM / 2);
+    QCOMPARE(smkvs.count(), (uint)NUM / 2);
 
     for (int i = 1; i < NUM; i += 2) {
-        QCOMPARE(smhash.get(keys[i]), QByteArray("v2"));
-        QVERIFY(smhash.remove(keys[i]));
+        QCOMPARE(smkvs.get(keys[i]), QByteArray("v2"));
+        QVERIFY(smkvs.remove(keys[i]));
     }
 
     int stale = 0;
     for (int i = 0; i < NUM; i++) {
-        stale += !smhash.get(keys[i]).isEmpty();
+        stale += !smkvs.get(keys[i]).isEmpty();
     }
     QCOMPARE(stale, 0);
-    QCOMPARE(smhash.count(), 0U);
+    QCOMPARE(smkvs.count(), 0U);
 }
 
 
-void TestSharedMemoryHash::testRandomOperations()
+void TestSharedMemoryKvs::testRandomOperations()
 {
     //
     // Random set/get/remove compared with QHash
@@ -427,8 +427,8 @@ void TestSharedMemoryHash::testRandomOperations()
         keys << randomBytes(gen, 1 + gen() % 40);
     }
 
-    TSharedMemoryKvs smhash;
-    smhash.clear();
+    TSharedMemoryKvs smkvs;
+    smkvs.clear();
 
     for (int i = 0; i < NUM_OPS; i++) {
         const QByteArray &key = keys[gen() % NUM_KEYS];
@@ -436,36 +436,36 @@ void TestSharedMemoryHash::testRandomOperations()
 
         if (op < 45) {
             auto value = randomBytes(gen, 1 + gen() % 300);
-            QVERIFY(smhash.set(key, value, 1000));
+            QVERIFY(smkvs.set(key, value, 1000));
             model.insert(key, value);
         } else if (op < 70) {
-            QCOMPARE(smhash.remove(key), model.remove(key));
+            QCOMPARE(smkvs.remove(key), model.remove(key));
         } else {
-            QCOMPARE(smhash.get(key), model.value(key));
+            QCOMPARE(smkvs.get(key), model.value(key));
         }
 
         if (i % 10000 == 0) {
-            QCOMPARE(smhash.count(), (uint)model.count());
+            QCOMPARE(smkvs.count(), (uint)model.count());
         }
     }
 
     // Checks all keys
     for (const auto &key : keys) {
-        QCOMPARE(smhash.get(key), model.value(key));
+        QCOMPARE(smkvs.get(key), model.value(key));
     }
-    QCOMPARE(smhash.count(), (uint)model.count());
+    QCOMPARE(smkvs.count(), (uint)model.count());
 
     // Checks by iterator
     int cnt = 0;
-    for (auto it = smhash.begin(); it != smhash.end(); ++it) {
+    for (auto it = smkvs.begin(); it != smkvs.end(); ++it) {
         QVERIFY(model.contains(it.key()));
         QCOMPARE(it.value(), model.value(it.key()));
         cnt++;
     }
     QCOMPARE(cnt, model.count());
 
-    smhash.clear();
-    QCOMPARE(smhash.count(), 0U);
+    smkvs.clear();
+    QCOMPARE(smkvs.count(), 0U);
 }
 
 
@@ -479,49 +479,49 @@ static bool gcUntil(TSharedMemoryKvs &kvs, uint count)
 }
 
 
-void TestSharedMemoryHash::testExpireAndGc()
+void TestSharedMemoryKvs::testExpireAndGc()
 {
     constexpr int NUM = 1000;
-    TSharedMemoryKvs smhash;
-    smhash.clear();
+    TSharedMemoryKvs smkvs;
+    smkvs.clear();
 
     for (int i = 0; i < NUM; i++) {
-        QVERIFY(smhash.set("short" + QByteArray::number(i), "value", 1));
-        QVERIFY(smhash.set("long" + QByteArray::number(i), "value", 100));
+        QVERIFY(smkvs.set("short" + QByteArray::number(i), "value", 1));
+        QVERIFY(smkvs.set("long" + QByteArray::number(i), "value", 100));
     }
-    QCOMPARE(smhash.count(), (uint)NUM * 2);
+    QCOMPARE(smkvs.count(), (uint)NUM * 2);
 
     Tf::msleep(1100);
 
     for (int i = 0; i < NUM; i++) {
-        QCOMPARE(smhash.get("short" + QByteArray::number(i)), QByteArray());  // expired
-        QCOMPARE(smhash.get("long" + QByteArray::number(i)), QByteArray("value"));
+        QCOMPARE(smkvs.get("short" + QByteArray::number(i)), QByteArray());  // expired
+        QCOMPARE(smkvs.get("long" + QByteArray::number(i)), QByteArray("value"));
     }
 
-    QVERIFY(gcUntil(smhash, NUM));
+    QVERIFY(gcUntil(smkvs, NUM));
 
     for (int i = 0; i < NUM; i++) {
-        QCOMPARE(smhash.get("long" + QByteArray::number(i)), QByteArray("value"));
+        QCOMPARE(smkvs.get("long" + QByteArray::number(i)), QByteArray("value"));
     }
 
     // Sets the expired keys again
     for (int i = 0; i < NUM; i++) {
-        QVERIFY(smhash.set("short" + QByteArray::number(i), "value2", 100));
+        QVERIFY(smkvs.set("short" + QByteArray::number(i), "value2", 100));
     }
-    QCOMPARE(smhash.count(), (uint)NUM * 2);
+    QCOMPARE(smkvs.count(), (uint)NUM * 2);
 
-    smhash.clear();
-    QCOMPARE(smhash.count(), 0U);
+    smkvs.clear();
+    QCOMPARE(smkvs.count(), 0U);
 }
 
 
-void TestSharedMemoryHash::testLongExpiry()
+void TestSharedMemoryKvs::testLongExpiry()
 {
     //
     // Expiry longer than 24.8 days (INT_MAX msecs) must not overflow
     //
-    TSharedMemoryKvs smhash;
-    uint num = smhash.count();
+    TSharedMemoryKvs smkvs;
+    uint num = smkvs.count();
 
     const QList<int> secondsList = {
         30 * 24 * 3600,  // 30 days
@@ -531,27 +531,27 @@ void TestSharedMemoryHash::testLongExpiry()
 
     for (int seconds : secondsList) {
         auto key = QUuid::createUuid().toByteArray();
-        QVERIFY(smhash.set(key, "value", seconds));
-        QVERIFY2(smhash.get(key) == QByteArray("value"), qPrintable(QString("expired immediately: %1 secs").arg(seconds)));
-        QVERIFY(smhash.remove(key));
+        QVERIFY(smkvs.set(key, "value", seconds));
+        QVERIFY2(smkvs.get(key) == QByteArray("value"), qPrintable(QString("expired immediately: %1 secs").arg(seconds)));
+        QVERIFY(smkvs.remove(key));
     }
-    QCOMPARE(smhash.count(), num);
+    QCOMPARE(smkvs.count(), num);
 }
 
 
-void TestSharedMemoryHash::testSetAfterAllExpired()
+void TestSharedMemoryKvs::testSetAfterAllExpired()
 {
     //
     // When the memory is full of expired items, a new item must be
     // stored by reclaiming the memory of the expired items.
     //
-    TSharedMemoryKvs smhash;
-    smhash.clear();
+    TSharedMemoryKvs smkvs;
+    smkvs.clear();
 
     // Fills up the memory with items expiring in 1 second
     const QByteArray value(64 * 1024, 'x');
     int num = 0;
-    while (smhash.set(QByteArray("exp") + QByteArray::number(num), value, 1)) {
+    while (smkvs.set(QByteArray("exp") + QByteArray::number(num), value, 1)) {
         num++;
     }
     QVERIFY(num > 0);
@@ -560,8 +560,8 @@ void TestSharedMemoryHash::testSetAfterAllExpired()
 
     // A larger value than the expired ones
     const QByteArray large(4 * 1024 * 1024, 'y');
-    bool ok = smhash.set("new", large, 100);
-    smhash.clear();
+    bool ok = smkvs.set("new", large, 100);
+    smkvs.clear();
     QVERIFY2(ok, "memory of expired items not reclaimed");
 }
 
@@ -569,15 +569,15 @@ void TestSharedMemoryHash::testSetAfterAllExpired()
 static void insert(uint count, float factor)
 {
     QByteArray key, value;
-    TSharedMemoryKvs smhash;
+    TSharedMemoryKvs smkvs;
 
-    while (smhash.count() < count || smhash.loadFactor() < factor) {
+    while (smkvs.count() < count || smkvs.loadFactor() < factor) {
         key = randomString(Tf::random(10, 20));
         value = randomString(Tf::random(16, 128));
 
         qmap.insert(key, value);  // QMap
 
-        bool ok = smhash.set(key, value, 1200);  // TSharedMemoryHash
+        bool ok = smkvs.set(key, value, 1200);  // TSharedMemoryKvs
         QVERIFY(ok);
         if (!ok) {
             break;
@@ -586,66 +586,66 @@ static void insert(uint count, float factor)
 }
 
 
-void TestSharedMemoryHash::testCompareWithQMap()
+void TestSharedMemoryKvs::testCompareWithQMap()
 {
     // insert data
     insert(40000, 0.65);  // below the rehash threshold 0.7
 
-    TSharedMemoryKvs smhash;
+    TSharedMemoryKvs smkvs;
 
     // check values
     for (auto it = qmap.constBegin(); it != qmap.constEnd(); ++it) {
-        auto res = smhash.get(it.key());
+        auto res = smkvs.get(it.key());
         QCOMPARE(res, it.value());
     }
 
-    QCOMPARE(smhash.count(), (uint)qmap.count());
+    QCOMPARE(smkvs.count(), (uint)qmap.count());
 
     // remove values
     for (QMutableMapIterator<QByteArray, QByteArray> it(qmap); it.hasNext();) {
         it.next();
-        smhash.remove(it.key()); // remove
+        smkvs.remove(it.key()); // remove
         it.remove();
 
-        if (smhash.count() < 10000) {
+        if (smkvs.count() < 10000) {
             break;
         }
     }
 
     // check values
     for (auto it = qmap.constBegin(); it != qmap.constEnd(); ++it) {
-        auto res = smhash.get(it.key());
+        auto res = smkvs.get(it.key());
         QCOMPARE(res, it.value());
     }
 
-    QCOMPARE(smhash.count(), (uint)qmap.count());
+    QCOMPARE(smkvs.count(), (uint)qmap.count());
 
     // insert data
     insert(40000, 0.65);  // below the rehash threshold 0.7
 
     // check values
     for (auto it = qmap.constBegin(); it != qmap.constEnd(); ++it) {
-        auto res = smhash.get(it.key());
+        auto res = smkvs.get(it.key());
         QCOMPARE(res, it.value());
     }
 
-    QCOMPARE(smhash.count(), (uint)qmap.count());
+    QCOMPARE(smkvs.count(), (uint)qmap.count());
 
-    smhash.clear();
+    smkvs.clear();
     qmap.clear();
-    QCOMPARE(smhash.count(), 0U);
+    QCOMPARE(smkvs.count(), 0U);
 }
 
 
-void TestSharedMemoryHash::testCompareIterator()
+void TestSharedMemoryKvs::testCompareIterator()
 {
     // insert data
     insert(40000, 0.65);  // below the rehash threshold 0.7
 
-    TSharedMemoryKvs smhash;
+    TSharedMemoryKvs smkvs;
 
     int cnt = 0;
-    for (auto it = smhash.begin(); it != smhash.end(); ++it) {
+    for (auto it = smkvs.begin(); it != smkvs.end(); ++it) {
         auto val = qmap.value(it.key());
         QCOMPARE(it.value(), val);
         cnt++;
@@ -653,13 +653,13 @@ void TestSharedMemoryHash::testCompareIterator()
     QCOMPARE(cnt, qmap.count());
 
     for (auto it = qmap.begin(); it != qmap.end(); ++it) {
-        auto val = smhash.get(it.key());
+        auto val = smkvs.get(it.key());
         QCOMPARE(it.value(), val);
     }
 
     // remove-check
     cnt = 0;
-    for (auto it = smhash.begin(); it != smhash.end(); ++it) {
+    for (auto it = smkvs.begin(); it != smkvs.end(); ++it) {
         auto val = qmap.value(it.key());
         if (val == it.value()) {
             it.remove();
@@ -667,7 +667,7 @@ void TestSharedMemoryHash::testCompareIterator()
         }
     }
     QCOMPARE(cnt, qmap.count());
-    QCOMPARE(smhash.count(), 0U);
+    QCOMPARE(smkvs.count(), 0U);
     qmap.clear();
 }
 
@@ -712,15 +712,15 @@ static void benchRows()
 }
 
 
-static bool fillKvs(TSharedMemoryKvs &smhash, const BenchData &d)
+static bool fillKvs(TSharedMemoryKvs &smkvs, const BenchData &d)
 {
-    smhash.clear();
+    smkvs.clear();
     for (int i = 0; i < d.keys.count(); i++) {
-        if (!smhash.set(d.keys[i], d.values[i], 3600)) {
+        if (!smkvs.set(d.keys[i], d.values[i], 3600)) {
             return false;
         }
     }
-    return smhash.count() == (uint)d.keys.count();
+    return smkvs.count() == (uint)d.keys.count();
 }
 
 
@@ -730,42 +730,42 @@ static void setResult(qint64 nsecs, int ops)
 }
 
 
-void TestSharedMemoryHash::benchSet_data() { benchRows(); }
-void TestSharedMemoryHash::benchSet()
+void TestSharedMemoryKvs::benchSet_data() { benchRows(); }
+void TestSharedMemoryKvs::benchSet()
 {
     QFETCH(int, num);
     const auto &d = benchData(num);
-    TSharedMemoryKvs smhash;
-    smhash.clear();
+    TSharedMemoryKvs smkvs;
+    smkvs.clear();
 
     QElapsedTimer timer;
     timer.start();
     for (int i = 0; i < num; i++) {
-        smhash.set(d.keys[i], d.values[i], 3600);
+        smkvs.set(d.keys[i], d.values[i], 3600);
     }
     setResult(timer.nsecsElapsed(), num);
 
-    QCOMPARE(smhash.count(), (uint)num);
+    QCOMPARE(smkvs.count(), (uint)num);
     for (int i = 0; i < num; i++) {
-        QCOMPARE(smhash.get(d.keys[i]), d.values[i]);
+        QCOMPARE(smkvs.get(d.keys[i]), d.values[i]);
     }
-    smhash.clear();
+    smkvs.clear();
 }
 
 
-void TestSharedMemoryHash::benchGetHit_data() { benchRows(); }
-void TestSharedMemoryHash::benchGetHit()
+void TestSharedMemoryKvs::benchGetHit_data() { benchRows(); }
+void TestSharedMemoryKvs::benchGetHit()
 {
     QFETCH(int, num);
     const auto &d = benchData(num);
-    TSharedMemoryKvs smhash;
-    QVERIFY(fillKvs(smhash, d));
+    TSharedMemoryKvs smkvs;
+    QVERIFY(fillKvs(smkvs, d));
 
     qint64 total = 0;
     QElapsedTimer timer;
     timer.start();
     for (int i = 0; i < num; i++) {
-        total += smhash.get(d.keys[i]).size();
+        total += smkvs.get(d.keys[i]).size();
     }
     setResult(timer.nsecsElapsed(), num);
 
@@ -774,84 +774,84 @@ void TestSharedMemoryHash::benchGetHit()
         expected += v.size();
     }
     QCOMPARE(total, expected);
-    smhash.clear();
+    smkvs.clear();
 }
 
 
-void TestSharedMemoryHash::benchGetMiss_data() { benchRows(); }
-void TestSharedMemoryHash::benchGetMiss()
+void TestSharedMemoryKvs::benchGetMiss_data() { benchRows(); }
+void TestSharedMemoryKvs::benchGetMiss()
 {
     QFETCH(int, num);
     const auto &d = benchData(num);
-    TSharedMemoryKvs smhash;
-    QVERIFY(fillKvs(smhash, d));
+    TSharedMemoryKvs smkvs;
+    QVERIFY(fillKvs(smkvs, d));
 
     qint64 total = 0;
     QElapsedTimer timer;
     timer.start();
     for (int i = 0; i < num; i++) {
-        total += smhash.get(d.missKeys[i]).size();
+        total += smkvs.get(d.missKeys[i]).size();
     }
     setResult(timer.nsecsElapsed(), num);
 
     QCOMPARE(total, 0);
-    smhash.clear();
+    smkvs.clear();
 }
 
 
-void TestSharedMemoryHash::benchUpdate_data() { benchRows(); }
-void TestSharedMemoryHash::benchUpdate()
+void TestSharedMemoryKvs::benchUpdate_data() { benchRows(); }
+void TestSharedMemoryKvs::benchUpdate()
 {
     QFETCH(int, num);
     const auto &d = benchData(num);
-    TSharedMemoryKvs smhash;
-    QVERIFY(fillKvs(smhash, d));
+    TSharedMemoryKvs smkvs;
+    QVERIFY(fillKvs(smkvs, d));
 
     QElapsedTimer timer;
     timer.start();
     for (int i = 0; i < num; i++) {
-        smhash.set(d.keys[i], d.values[(i + 1) % num], 3600);  // overwrite with another size
+        smkvs.set(d.keys[i], d.values[(i + 1) % num], 3600);  // overwrite with another size
     }
     setResult(timer.nsecsElapsed(), num);
 
-    QCOMPARE(smhash.count(), (uint)num);
+    QCOMPARE(smkvs.count(), (uint)num);
     for (int i = 0; i < num; i++) {
-        QCOMPARE(smhash.get(d.keys[i]), d.values[(i + 1) % num]);
+        QCOMPARE(smkvs.get(d.keys[i]), d.values[(i + 1) % num]);
     }
-    smhash.clear();
+    smkvs.clear();
 }
 
 
-void TestSharedMemoryHash::benchRemoveInsert_data() { benchRows(); }
-void TestSharedMemoryHash::benchRemoveInsert()
+void TestSharedMemoryKvs::benchRemoveInsert_data() { benchRows(); }
+void TestSharedMemoryKvs::benchRemoveInsert()
 {
     QFETCH(int, num);
     const auto &d = benchData(num);
-    TSharedMemoryKvs smhash;
-    QVERIFY(fillKvs(smhash, d));
+    TSharedMemoryKvs smkvs;
+    QVERIFY(fillKvs(smkvs, d));
 
     QElapsedTimer timer;
     timer.start();
     for (int i = 0; i < num; i += 2) {
-        smhash.remove(d.keys[i]);
-        smhash.set(d.missKeys[i], d.values[i], 3600);
+        smkvs.remove(d.keys[i]);
+        smkvs.set(d.missKeys[i], d.values[i], 3600);
     }
     setResult(timer.nsecsElapsed(), num);  // num/2 removes + num/2 inserts
 
-    QCOMPARE(smhash.count(), (uint)num);
+    QCOMPARE(smkvs.count(), (uint)num);
     for (int i = 0; i < num; i++) {
         if (i % 2 == 0) {
-            QCOMPARE(smhash.get(d.keys[i]), QByteArray());
-            QCOMPARE(smhash.get(d.missKeys[i]), d.values[i]);
+            QCOMPARE(smkvs.get(d.keys[i]), QByteArray());
+            QCOMPARE(smkvs.get(d.missKeys[i]), d.values[i]);
         } else {
-            QCOMPARE(smhash.get(d.keys[i]), d.values[i]);
+            QCOMPARE(smkvs.get(d.keys[i]), d.values[i]);
         }
     }
-    smhash.clear();
+    smkvs.clear();
 }
 
 
-void TestSharedMemoryHash::benchGetParallel_data()
+void TestSharedMemoryKvs::benchGetParallel_data()
 {
     QTest::addColumn<int>("num");
     QTest::addColumn<int>("procs");
@@ -862,7 +862,7 @@ void TestSharedMemoryHash::benchGetParallel_data()
 }
 
 
-void TestSharedMemoryHash::benchGetParallel()
+void TestSharedMemoryKvs::benchGetParallel()
 {
     //
     // Gets by multiple processes at the same time.
@@ -875,8 +875,8 @@ void TestSharedMemoryHash::benchGetParallel()
     QFETCH(int, num);
     QFETCH(int, procs);
     const auto &d = benchData(num);
-    TSharedMemoryKvs smhash;
-    QVERIFY(fillKvs(smhash, d));
+    TSharedMemoryKvs smkvs;
+    QVERIFY(fillKvs(smkvs, d));
 
     int pipefd[2];
     QCOMPARE(pipe(pipefd), 0);
@@ -916,11 +916,11 @@ void TestSharedMemoryHash::benchGetParallel()
     }
     setResult(timer.nsecsElapsed(), num * procs);
     QVERIFY(ok);
-    smhash.clear();
+    smkvs.clear();
 #endif
 }
 
-void TestSharedMemoryHash::benchGetLargeValue_data()
+void TestSharedMemoryKvs::benchGetLargeValue_data()
 {
     QTest::addColumn<int>("valueSize");
     QTest::addColumn<bool>("hit");
@@ -933,7 +933,7 @@ void TestSharedMemoryHash::benchGetLargeValue_data()
 }
 
 
-void TestSharedMemoryHash::benchGetLargeValue()
+void TestSharedMemoryKvs::benchGetLargeValue()
 {
     //
     // Gets with large values. The cost of a miss should not depend on
@@ -946,12 +946,12 @@ void TestSharedMemoryHash::benchGetLargeValue()
     QList<QByteArray> keys, missKeys;
     const QByteArray value(valueSize, 'v');
 
-    TSharedMemoryKvs smhash;
-    smhash.clear();
+    TSharedMemoryKvs smkvs;
+    smkvs.clear();
     for (int i = 0; i < NUM; i++) {
         keys << randomBytes(gen, 20);
         missKeys << randomBytes(gen, 20);
-        QVERIFY(smhash.set(keys[i], value, 3600));
+        QVERIFY(smkvs.set(keys[i], value, 3600));
     }
 
     const auto &targets = hit ? keys : missKeys;
@@ -959,16 +959,16 @@ void TestSharedMemoryHash::benchGetLargeValue()
     QElapsedTimer timer;
     timer.start();
     for (int i = 0; i < NUM; i++) {
-        total += smhash.get(targets[i]).size();
+        total += smkvs.get(targets[i]).size();
     }
     setResult(timer.nsecsElapsed(), NUM);
 
     QCOMPARE(total, hit ? (qint64)NUM * valueSize : 0);
-    smhash.clear();
+    smkvs.clear();
 }
 
 
-void TestSharedMemoryHash::benchGc_data()
+void TestSharedMemoryKvs::benchGc_data()
 {
     QTest::addColumn<int>("num");
     QTest::newRow("10k") << 10000;
@@ -977,7 +977,7 @@ void TestSharedMemoryHash::benchGc_data()
 }
 
 
-void TestSharedMemoryHash::benchGc()
+void TestSharedMemoryKvs::benchGc()
 {
     //
     // Time of one gc() call with no expired item (nsecs per call), which
@@ -985,20 +985,20 @@ void TestSharedMemoryHash::benchGc()
     //
     QFETCH(int, num);
     const auto &d = benchData(num);
-    TSharedMemoryKvs smhash;
-    QVERIFY(fillKvs(smhash, d));
+    TSharedMemoryKvs smkvs;
+    QVERIFY(fillKvs(smkvs, d));
 
     QElapsedTimer timer;
     timer.start();
-    smhash.gc();
+    smkvs.gc();
     setResult(timer.nsecsElapsed(), 1);
 
-    QCOMPARE(smhash.count(), (uint)num);
-    smhash.clear();
+    QCOMPARE(smkvs.count(), (uint)num);
+    smkvs.clear();
 }
 
 
-void TestSharedMemoryHash::benchSetMaxLatency_data()
+void TestSharedMemoryKvs::benchSetMaxLatency_data()
 {
     QTest::addColumn<int>("num");
     QTest::newRow("100k") << 100000;
@@ -1006,7 +1006,7 @@ void TestSharedMemoryHash::benchSetMaxLatency_data()
 }
 
 
-void TestSharedMemoryHash::benchSetMaxLatency()
+void TestSharedMemoryKvs::benchSetMaxLatency()
 {
     //
     // The worst latency of one set() while inserting items
@@ -1014,24 +1014,24 @@ void TestSharedMemoryHash::benchSetMaxLatency()
     //
     QFETCH(int, num);
     const auto &d = benchData(num);
-    TSharedMemoryKvs smhash;
-    smhash.clear();
+    TSharedMemoryKvs smkvs;
+    smkvs.clear();
 
     qint64 maxNsecs = 0;
     QElapsedTimer timer;
     for (int i = 0; i < num; i++) {
         timer.start();
-        smhash.set(d.keys[i], d.values[i], 3600);
+        smkvs.set(d.keys[i], d.values[i], 3600);
         maxNsecs = std::max(maxNsecs, timer.nsecsElapsed());
     }
     setResult(maxNsecs, 1);
 
-    QCOMPARE(smhash.count(), (uint)num);
-    smhash.clear();
+    QCOMPARE(smkvs.count(), (uint)num);
+    smkvs.clear();
 }
 
 
-void TestSharedMemoryHash::benchMixedParallel_data()
+void TestSharedMemoryKvs::benchMixedParallel_data()
 {
     QTest::addColumn<int>("procs");
     QTest::newRow("1proc") << 1;
@@ -1041,7 +1041,7 @@ void TestSharedMemoryHash::benchMixedParallel_data()
 }
 
 
-void TestSharedMemoryHash::benchMixedParallel()
+void TestSharedMemoryKvs::benchMixedParallel()
 {
     //
     // 90% get and 10% set by multiple processes at the same time.
@@ -1053,8 +1053,8 @@ void TestSharedMemoryHash::benchMixedParallel()
     QFETCH(int, procs);
     constexpr int NUM = 100000;
     const auto &d = benchData(NUM);
-    TSharedMemoryKvs smhash;
-    QVERIFY(fillKvs(smhash, d));
+    TSharedMemoryKvs smkvs;
+    QVERIFY(fillKvs(smkvs, d));
 
     int pipefd[2];
     QCOMPARE(pipe(pipefd), 0);
@@ -1098,29 +1098,29 @@ void TestSharedMemoryHash::benchMixedParallel()
     }
     setResult(timer.nsecsElapsed(), NUM * procs);
     QVERIFY(ok);
-    smhash.clear();
+    smkvs.clear();
 #endif
 }
 
 
-void TestSharedMemoryHash::testGrowOutOfMemory()
+void TestSharedMemoryKvs::testGrowOutOfMemory()
 {
     //
     // When no memory can be allocated for the hash table to grow, the KVS
     // must keep working with the current table.
     //
-    TSharedMemoryKvs smhash;
-    smhash.clear();
+    TSharedMemoryKvs smkvs;
+    smkvs.clear();
 
     auto key = [](int i) { return QByteArray("key") + QByteArray::number(i); };
 
     // Inserts items until the next insertions need memory for the table,
     // i.e. the number of slots reaches a power of 2 (2 slots may be added at once)
     int num = 0;
-    while (smhash.loadFactor() < 0.69 || !(std::has_single_bit(smhash.tableSize()) || std::has_single_bit(smhash.tableSize() + 1))) {
-        QVERIFY(smhash.set(key(num++), "v", 100));
+    while (smkvs.loadFactor() < 0.69 || !(std::has_single_bit(smkvs.tableSize()) || std::has_single_bit(smkvs.tableSize() + 1))) {
+        QVERIFY(smkvs.set(key(num++), "v", 100));
     }
-    const uint tableSize = std::bit_ceil(smhash.tableSize());
+    const uint tableSize = std::bit_ceil(smkvs.tableSize());
 
     // Fills up the memory by overwriting values of the first items,
     // which does not change the number of items
@@ -1129,25 +1129,25 @@ void TestSharedMemoryHash::testGrowOutOfMemory()
     int filler = 0;
     for (int size = 4 * 1024 * 1024; size >= 8 * 1024 && filler < NUM_FILLERS; size /= 2) {
         const QByteArray value(size, 'x');
-        while (filler < NUM_FILLERS && smhash.set(key(filler), value, 100)) {
+        while (filler < NUM_FILLERS && smkvs.set(key(filler), value, 100)) {
             filler++;
         }
     }
     QVERIFY2(filler < NUM_FILLERS, "memory not filled up");
-    QCOMPARE(smhash.count(), (uint)num);
+    QCOMPARE(smkvs.count(), (uint)num);
 
     // These insertions make the table grow, but there is no memory for it
     constexpr int NUM_TRIGGERS = 10;
     int triggered = 0;
-    while (triggered < NUM_TRIGGERS && smhash.set("trigger" + QByteArray::number(triggered), "v", 100)) {
+    while (triggered < NUM_TRIGGERS && smkvs.set("trigger" + QByteArray::number(triggered), "v", 100)) {
         triggered++;
     }
-    QVERIFY(smhash.tableSize() <= tableSize);
-    QCOMPARE(smhash.count(), (uint)(num + triggered));
+    QVERIFY(smkvs.tableSize() <= tableSize);
+    QCOMPARE(smkvs.count(), (uint)(num + triggered));
 
     // Checks that all items are still accessible
     for (int i = 0; i < num; i++) {
-        auto val = smhash.get(key(i));
+        auto val = smkvs.get(key(i));
         if (i < filler) {
             QVERIFY(val.size() >= 8 * 1024);
         } else {
@@ -1155,29 +1155,29 @@ void TestSharedMemoryHash::testGrowOutOfMemory()
         }
     }
     for (int i = 0; i < triggered; i++) {
-        QCOMPARE(smhash.get("trigger" + QByteArray::number(i)), QByteArray("v"));
+        QCOMPARE(smkvs.get("trigger" + QByteArray::number(i)), QByteArray("v"));
     }
 
     // The table grows again when the memory is available
     for (int i = 0; i < filler; i++) {
-        QVERIFY(smhash.remove(key(i)));
+        QVERIFY(smkvs.remove(key(i)));
     }
     for (int i = 0; i < NUM_FILLERS * 2; i++) {
-        QVERIFY(smhash.set(key(num + i), "v", 100));
+        QVERIFY(smkvs.set(key(num + i), "v", 100));
     }
-    QVERIFY(smhash.tableSize() > tableSize);
+    QVERIFY(smkvs.tableSize() > tableSize);
     for (int i = filler; i < num + NUM_FILLERS * 2; i++) {
-        QCOMPARE(smhash.get(key(i)), QByteArray("v"));
+        QCOMPARE(smkvs.get(key(i)), QByteArray("v"));
     }
 
-    smhash.clear();
-    QCOMPARE(smhash.count(), 0U);
-    QVERIFY(smhash.set("after", "v", 100));  // memory is available again
-    QCOMPARE(smhash.get("after"), QByteArray("v"));
-    smhash.clear();
+    smkvs.clear();
+    QCOMPARE(smkvs.count(), 0U);
+    QVERIFY(smkvs.set("after", "v", 100));  // memory is available again
+    QCOMPARE(smkvs.get("after"), QByteArray("v"));
+    smkvs.clear();
 }
 
-void TestSharedMemoryHash::testLockHeldByDeadProcess()
+void TestSharedMemoryKvs::testLockHeldByDeadProcess()
 {
     //
     // A process died while holding the write lock;
@@ -1207,24 +1207,24 @@ void TestSharedMemoryHash::testLockHeldByDeadProcess()
     ::close(pipefd[0]);
     waitpid(pid, nullptr, 0);  // the holder has died
 
-    TSharedMemoryKvs smhash;
+    TSharedMemoryKvs smkvs;
     QElapsedTimer timer;
     timer.start();
-    smhash.lock();
+    smkvs.lock();
     qint64 msecs = timer.elapsed();
-    smhash.unlock();
+    smkvs.unlock();
 
     QVERIFY2(msecs < 5000, qPrintable(QString("lock not recovered for %1 msecs").arg(msecs)));
 
     // The KVS works after the recovery
-    QVERIFY(smhash.set("afterdead", "v", 10));
-    QCOMPARE(smhash.get("afterdead"), QByteArray("v"));
-    QVERIFY(smhash.remove("afterdead"));
+    QVERIFY(smkvs.set("afterdead", "v", 10));
+    QCOMPARE(smkvs.get("afterdead"), QByteArray("v"));
+    QVERIFY(smkvs.remove("afterdead"));
 #endif
 }
 
 
-void TestSharedMemoryHash::testLockHeldByLiveProcess()
+void TestSharedMemoryKvs::testLockHeldByLiveProcess()
 {
     //
     // A live process holds the write lock longer than 1 second;
@@ -1256,12 +1256,12 @@ void TestSharedMemoryHash::testLockHeldByLiveProcess()
     QCOMPARE(::read(pipefd[0], &c, 1), (ssize_t)1);
     ::close(pipefd[0]);
 
-    TSharedMemoryKvs smhash;
+    TSharedMemoryKvs smkvs;
     QElapsedTimer timer;
     timer.start();
-    smhash.lock();  // must wait until the holder unlocks
+    smkvs.lock();  // must wait until the holder unlocks
     qint64 msecs = timer.elapsed();
-    smhash.unlock();
+    smkvs.unlock();
     waitpid(pid, nullptr, 0);
 
     QVERIFY2(msecs >= HOLD_MSECS - 500, qPrintable(QString("lock taken from the holder after %1 msecs").arg(msecs)));
@@ -1292,7 +1292,7 @@ static bool dieHoldingLock(Func func)
 #endif
 
 
-void TestSharedMemoryHash::testClearedAfterWriterDied_data()
+void TestSharedMemoryKvs::testClearedAfterWriterDied_data()
 {
     QTest::addColumn<bool>("readFirst");
     QTest::newRow("get first") << true;
@@ -1300,7 +1300,7 @@ void TestSharedMemoryHash::testClearedAfterWriterDied_data()
 }
 
 
-void TestSharedMemoryHash::testClearedAfterWriterDied()
+void TestSharedMemoryKvs::testClearedAfterWriterDied()
 {
     //
     // A process died while holding the write lock, so the data may be
@@ -1313,31 +1313,31 @@ void TestSharedMemoryHash::testClearedAfterWriterDied()
     constexpr int NUM = 100;
     auto key = [](int i) { return QByteArray("died") + QByteArray::number(i); };
 
-    TSharedMemoryKvs smhash;
-    smhash.clear();
+    TSharedMemoryKvs smkvs;
+    smkvs.clear();
     for (int i = 0; i < NUM; i++) {
-        QVERIFY(smhash.set(key(i), "v", 100));
+        QVERIFY(smkvs.set(key(i), "v", 100));
     }
-    QCOMPARE(smhash.count(), (uint)NUM);
+    QCOMPARE(smkvs.count(), (uint)NUM);
 
     QVERIFY(dieHoldingLock([](TSharedMemoryKvs &) {}));
 
     // The first operation after the death takes the read or write lock
     if (readFirst) {
-        QVERIFY(smhash.get(key(0)).isEmpty());
+        QVERIFY(smkvs.get(key(0)).isEmpty());
     } else {
-        QVERIFY(smhash.set("first", "v", 100));
+        QVERIFY(smkvs.set("first", "v", 100));
     }
 
-    QCOMPARE(smhash.count(), readFirst ? 0U : 1U);
+    QCOMPARE(smkvs.count(), readFirst ? 0U : 1U);
     for (int i = 0; i < NUM; i++) {
-        QVERIFY(smhash.get(key(i)).isEmpty());
+        QVERIFY(smkvs.get(key(i)).isEmpty());
     }
 
     // The KVS works after the recovery
-    QVERIFY(smhash.set("afterdied", "v", 10));
-    QCOMPARE(smhash.get("afterdied"), QByteArray("v"));
-    smhash.clear();
+    QVERIFY(smkvs.set("afterdied", "v", 10));
+    QCOMPARE(smkvs.get("afterdied"), QByteArray("v"));
+    smkvs.clear();
 #endif
 }
 
@@ -1366,7 +1366,7 @@ static bool isValidValue(int key, const QByteArray &value)
 }
 
 
-void TestSharedMemoryHash::testConcurrentReadWrite()
+void TestSharedMemoryKvs::testConcurrentReadWrite()
 {
     //
     // Readers read without the lock while writers set and remove the
@@ -1381,10 +1381,10 @@ void TestSharedMemoryHash::testConcurrentReadWrite()
     constexpr int MSECS = 1500;
     auto key = [](int i) { return QByteArray("ck") + QByteArray::number(i); };
 
-    TSharedMemoryKvs smhash;
-    smhash.clear();
+    TSharedMemoryKvs smkvs;
+    smkvs.clear();
     for (int i = 0; i < NUM_KEYS; i++) {
-        QVERIFY(smhash.set(key(i), versionedValue(i, 0), 100));
+        QVERIFY(smkvs.set(key(i), versionedValue(i, 0), 100));
     }
 
     QList<pid_t> pids;
@@ -1429,7 +1429,7 @@ void TestSharedMemoryHash::testConcurrentReadWrite()
         QVERIFY2(WEXITSTATUS(status) != 1, qPrintable(QString("process %1 got a torn value").arg(p)));
         QVERIFY2(WEXITSTATUS(status) == 0, qPrintable(QString("process %1 got no value").arg(p)));
     }
-    smhash.clear();
+    smkvs.clear();
 #endif
 }
 
@@ -1454,7 +1454,7 @@ struct SharedCounter {
 #endif
 
 
-void TestSharedMemoryHash::testGrowGradually()
+void TestSharedMemoryKvs::testGrowGradually()
 {
     //
     // The hash table must grow little by little, not to hold the lock
@@ -1545,69 +1545,69 @@ static QString checkSlotFilters(TSharedMemoryKvs &kvs)
 }
 
 
-void TestSharedMemoryHash::testSlotFilter()
+void TestSharedMemoryKvs::testSlotFilter()
 {
     constexpr int NUM = 30000;
     auto key = [](int i) { return QByteArray("sf") + QByteArray::number(i); };
 
-    TSharedMemoryKvs smhash;
-    smhash.clear();
-    QCOMPARE(checkSlotFilters(smhash), QString());
+    TSharedMemoryKvs smkvs;
+    smkvs.clear();
+    QCOMPARE(checkSlotFilters(smkvs), QString());
 
     // Adds more items than the slots, to make the table grow
-    const int num = std::max((uint)NUM, smhash.tableSize());
+    const int num = std::max((uint)NUM, smkvs.tableSize());
     for (int i = 0; i < num; i++) {
-        QVERIFY(smhash.set(key(i), "v", (i % 3) ? 1000 : 1));
+        QVERIFY(smkvs.set(key(i), "v", (i % 3) ? 1000 : 1));
     }
-    QCOMPARE(checkSlotFilters(smhash), QString());
+    QCOMPARE(checkSlotFilters(smkvs), QString());
 
     // Overwrites
     for (int i = 1; i < num; i += 3) {
-        QVERIFY(smhash.set(key(i), "value2", 1000));
+        QVERIFY(smkvs.set(key(i), "value2", 1000));
     }
-    QCOMPARE(checkSlotFilters(smhash), QString());
+    QCOMPARE(checkSlotFilters(smkvs), QString());
 
     // Removes
     for (int i = 1; i < num; i += 6) {
-        QVERIFY(smhash.remove(key(i)));
-        QVERIFY(!smhash.remove(key(i)));
+        QVERIFY(smkvs.remove(key(i)));
+        QVERIFY(!smkvs.remove(key(i)));
     }
-    QCOMPARE(checkSlotFilters(smhash), QString());
+    QCOMPARE(checkSlotFilters(smkvs), QString());
 
     // Adds items to the slots containing expired items
     Tf::msleep(1100);
     for (int i = 0; i < 2000; i++) {
-        QVERIFY(smhash.set("new" + QByteArray::number(i), "v", 1000));
+        QVERIFY(smkvs.set("new" + QByteArray::number(i), "v", 1000));
     }
-    QCOMPARE(checkSlotFilters(smhash), QString());
+    QCOMPARE(checkSlotFilters(smkvs), QString());
 
     // Checks all the slots
-    for (uint i = 0; i <= smhash.tableSize() / 1024; i++) {
-        smhash.gc();
+    for (uint i = 0; i <= smkvs.tableSize() / 1024; i++) {
+        smkvs.gc();
     }
-    QCOMPARE(checkSlotFilters(smhash), QString());
+    QCOMPARE(checkSlotFilters(smkvs), QString());
 
     // Removes by the iterator
     int n = 0;
-    for (auto it = smhash.begin(); it != smhash.end(); ++it) {
+    for (auto it = smkvs.begin(); it != smkvs.end(); ++it) {
         if (it.key().startsWith("new") && (n++ % 2)) {
             it.remove();
         }
     }
     QCOMPARE(n, 2000);
-    QCOMPARE(checkSlotFilters(smhash), QString());
+    QCOMPARE(checkSlotFilters(smkvs), QString());
 
     for (int i = 0; i < num; i++) {
         const QByteArray expected = (i % 3 == 0 || i % 6 == 1) ? "" : (i % 3 == 1) ? "value2" : "v";
-        QCOMPARE(smhash.get(key(i)), expected);
+        QCOMPARE(smkvs.get(key(i)), expected);
     }
 
-    smhash.clear();
-    QCOMPARE(checkSlotFilters(smhash), QString());
+    smkvs.clear();
+    QCOMPARE(checkSlotFilters(smkvs), QString());
 }
 
 
-void TestSharedMemoryHash::testReadWhileGrowing()
+void TestSharedMemoryKvs::testReadWhileGrowing()
 {
     //
     // Readers without the lock must find the items stored already, while a
@@ -1622,8 +1622,8 @@ void TestSharedMemoryHash::testReadWhileGrowing()
 
     SharedCounter stored;
     QVERIFY(stored.value);
-    TSharedMemoryKvs smhash;
-    smhash.clear();
+    TSharedMemoryKvs smkvs;
+    smkvs.clear();
 
     QList<pid_t> pids;
     for (int p = 0; p < READERS; p++) {
@@ -1652,7 +1652,7 @@ void TestSharedMemoryHash::testReadWhileGrowing()
 
     bool ok = true;
     for (int i = 0; i < NUM; i++) {
-        ok &= smhash.set(key(i), QByteArray::number(i), 1000);
+        ok &= smkvs.set(key(i), QByteArray::number(i), 1000);
         stored.value->store(i + 1);
     }
 
@@ -1663,13 +1663,13 @@ void TestSharedMemoryHash::testReadWhileGrowing()
         QCOMPARE(WEXITSTATUS(status), 0);
     }
     QVERIFY(ok);
-    QCOMPARE(smhash.count(), (uint)NUM);
-    smhash.clear();
+    QCOMPARE(smkvs.count(), (uint)NUM);
+    smkvs.clear();
 #endif
 }
 
 
-void TestSharedMemoryHash::testGcWhileGrowing()
+void TestSharedMemoryKvs::testGcWhileGrowing()
 {
     //
     // gc() must remove all the expired items and nothing else, while
@@ -1683,12 +1683,12 @@ void TestSharedMemoryHash::testGcWhileGrowing()
 
     SharedCounter started;
     QVERIFY(started.value);
-    TSharedMemoryKvs smhash;
-    smhash.clear();
+    TSharedMemoryKvs smkvs;
+    smkvs.clear();
 
     for (int i = 0; i < NUM; i++) {
-        QVERIFY(smhash.set(key("short", i), "s", 1));
-        QVERIFY(smhash.set(key("long", i), "l", 1000));
+        QVERIFY(smkvs.set(key("short", i), "s", 1));
+        QVERIFY(smkvs.set(key("long", i), "l", 1000));
     }
     Tf::msleep(1100);
 
@@ -1711,24 +1711,24 @@ void TestSharedMemoryHash::testGcWhileGrowing()
 
     int status = 0;
     while (waitpid(pid, &status, WNOHANG) == 0) {
-        smhash.gc();
+        smkvs.gc();
     }
     QVERIFY(WIFEXITED(status) && WEXITSTATUS(status) == 0);
 
-    QVERIFY(gcUntil(smhash, NUM * 3));
+    QVERIFY(gcUntil(smkvs, NUM * 3));
     for (int i = 0; i < NUM; i++) {
-        QCOMPARE(smhash.get(key("long", i)), QByteArray("l"));
-        QVERIFY(smhash.get(key("short", i)).isEmpty());
+        QCOMPARE(smkvs.get(key("long", i)), QByteArray("l"));
+        QVERIFY(smkvs.get(key("short", i)).isEmpty());
     }
     for (int i = 0; i < NUM * 2; i++) {
-        QCOMPARE(smhash.get(key("new", i)), QByteArray("n"));
+        QCOMPARE(smkvs.get(key("new", i)), QByteArray("n"));
     }
-    smhash.clear();
+    smkvs.clear();
 #endif
 }
 
 
-void TestSharedMemoryHash::testGcDoesNotBlockOthers()
+void TestSharedMemoryKvs::testGcDoesNotBlockOthers()
 {
     //
     // Other processes must be able to store items while gc() is called
@@ -1740,10 +1740,10 @@ void TestSharedMemoryHash::testGcDoesNotBlockOthers()
     constexpr int NUM = 300000;
     SharedCounter sets, finished;
     QVERIFY(sets.value && finished.value);
-    TSharedMemoryKvs smhash;
-    smhash.clear();
+    TSharedMemoryKvs smkvs;
+    smkvs.clear();
     for (int i = 0; i < NUM; i++) {
-        QVERIFY(smhash.set("gb" + QByteArray::number(i), "v", 1000));
+        QVERIFY(smkvs.set("gb" + QByteArray::number(i), "v", 1000));
     }
 
     pid_t pid = fork();
@@ -1768,7 +1768,7 @@ void TestSharedMemoryHash::testGcDoesNotBlockOthers()
     QElapsedTimer timer;
     timer.start();
     while (timer.elapsed() < 200) {
-        smhash.gc();
+        smkvs.gc();
     }
     const int during = sets.value->load() - before;
     finished.value->store(1);
@@ -1776,40 +1776,40 @@ void TestSharedMemoryHash::testGcDoesNotBlockOthers()
     int status = 0;
     waitpid(pid, &status, 0);
     QVERIFY(WIFEXITED(status) && WEXITSTATUS(status) == 0);
-    QCOMPARE(smhash.count(), (uint)NUM + 1);
+    QCOMPARE(smkvs.count(), (uint)NUM + 1);
     QVERIFY2(during >= 20, qPrintable(QString("only %1 items stored during gc()").arg(during)));
-    smhash.clear();
+    smkvs.clear();
 #endif
 }
 
 
-void TestSharedMemoryHash::testGcIsPartial()
+void TestSharedMemoryKvs::testGcIsPartial()
 {
     //
     // gc() is called while storing an item in the cache, so one call must
     // check only a part of the items, unless many of them have expired.
     //
     constexpr int NUM = 300000;
-    TSharedMemoryKvs smhash;
-    smhash.clear();
+    TSharedMemoryKvs smkvs;
+    smkvs.clear();
     for (int i = 0; i < NUM; i++) {
-        QVERIFY(smhash.set("gp" + QByteArray::number(i), "v", (i % 10) ? 1000 : 1));
+        QVERIFY(smkvs.set("gp" + QByteArray::number(i), "v", (i % 10) ? 1000 : 1));
     }
     Tf::msleep(1100);
 
     for (int i = 0; i < 10; i++) {
-        const uint before = smhash.count();
-        smhash.gc();
-        const uint removed = before - smhash.count();
+        const uint before = smkvs.count();
+        smkvs.gc();
+        const uint removed = before - smkvs.count();
         QVERIFY2(removed < NUM / 10 / 10, qPrintable(QString("%1 items removed at once").arg(removed)));
     }
-    QVERIFY(smhash.count() < NUM);  // some are removed
-    QVERIFY(gcUntil(smhash, NUM - NUM / 10));
-    smhash.clear();
+    QVERIFY(smkvs.count() < NUM);  // some are removed
+    QVERIFY(gcUntil(smkvs, NUM - NUM / 10));
+    smkvs.clear();
 }
 
 
-void TestSharedMemoryHash::testGcRemovesAll()
+void TestSharedMemoryKvs::testGcRemovesAll()
 {
     //
     // Repeated gc() must remove all the expired items and nothing else.
@@ -1817,11 +1817,11 @@ void TestSharedMemoryHash::testGcRemovesAll()
     constexpr int NUM = 50000;
     auto key = [](const char *prefix, int i) { return QByteArray(prefix) + QByteArray::number(i); };
 
-    TSharedMemoryKvs smhash;
-    smhash.clear();
+    TSharedMemoryKvs smkvs;
+    smkvs.clear();
     for (int i = 0; i < NUM; i++) {
-        QVERIFY(smhash.set(key("short", i), "s", 1));
-        QVERIFY(smhash.set(key("long", i), "l", 1000));
+        QVERIFY(smkvs.set(key("short", i), "s", 1));
+        QVERIFY(smkvs.set(key("long", i), "l", 1000));
     }
     Tf::msleep(1100);
 
@@ -1829,30 +1829,30 @@ void TestSharedMemoryHash::testGcRemovesAll()
     // since many items have expired. Some calls may stop by the time limit.
     uint maxRemoved = 0;
     for (int i = 0; i < 10; i++) {
-        const uint before = smhash.count();
-        smhash.gc();
-        maxRemoved = std::max(maxRemoved, before - smhash.count());
+        const uint before = smkvs.count();
+        smkvs.gc();
+        maxRemoved = std::max(maxRemoved, before - smkvs.count());
     }
     QVERIFY2(maxRemoved > 500, qPrintable(QString("only %1 items removed").arg(maxRemoved)));
 
-    QVERIFY(gcUntil(smhash, NUM));
+    QVERIFY(gcUntil(smkvs, NUM));
     for (int i = 0; i < NUM; i++) {
-        QCOMPARE(smhash.get(key("long", i)), QByteArray("l"));
+        QCOMPARE(smkvs.get(key("long", i)), QByteArray("l"));
     }
 
     // Items expiring later are also removed after the end of the table
     for (int i = 0; i < 1000; i++) {
-        QVERIFY(smhash.set(key("short", i), "s", 1));
+        QVERIFY(smkvs.set(key("short", i), "s", 1));
     }
     Tf::msleep(1100);
-    QVERIFY(gcUntil(smhash, NUM));
-    smhash.clear();
-    smhash.gc();  // empty
-    QCOMPARE(smhash.count(), 0U);
+    QVERIFY(gcUntil(smkvs, NUM));
+    smkvs.clear();
+    smkvs.gc();  // empty
+    QCOMPARE(smkvs.count(), 0U);
 }
 
 
-void TestSharedMemoryHash::testGcByProcesses()
+void TestSharedMemoryKvs::testGcByProcesses()
 {
     //
     // Some processes call gc() while storing items which expire soon, as
@@ -1863,10 +1863,10 @@ void TestSharedMemoryHash::testGcByProcesses()
 #else
     constexpr int PROCS = 4;
     constexpr int MSECS = 4000;
-    TSharedMemoryKvs smhash;
-    smhash.clear();
+    TSharedMemoryKvs smkvs;
+    smkvs.clear();
     for (int i = 0; i < 10000; i++) {
-        QVERIFY(smhash.set("long" + QByteArray::number(i), "l", 1000));
+        QVERIFY(smkvs.set("long" + QByteArray::number(i), "l", 1000));
     }
 
     SharedCounter sets;
@@ -1903,16 +1903,16 @@ void TestSharedMemoryHash::testGcByProcesses()
 
     // The items of the last second are alive, i.e. a quarter of all
     const int total = sets.value->load();
-    QVERIFY2(smhash.count() < 10000 + (uint)total * 0.6, qPrintable(QString("%1 items left of %2").arg(smhash.count()).arg(total)));
+    QVERIFY2(smkvs.count() < 10000 + (uint)total * 0.6, qPrintable(QString("%1 items left of %2").arg(smkvs.count()).arg(total)));
     for (int i = 0; i < 10000; i++) {
-        QCOMPARE(smhash.get("long" + QByteArray::number(i)), QByteArray("l"));
+        QCOMPARE(smkvs.get("long" + QByteArray::number(i)), QByteArray("l"));
     }
-    smhash.clear();
+    smkvs.clear();
 #endif
 }
 
 
-void TestSharedMemoryHash::testFormatVersion()
+void TestSharedMemoryKvs::testFormatVersion()
 {
     //
     // The memory created by a version of another data format must not be
@@ -1942,7 +1942,7 @@ void TestSharedMemoryHash::testFormatVersion()
 }
 
 
-void TestSharedMemoryHash::testRelockInIterator()
+void TestSharedMemoryKvs::testRelockInIterator()
 {
     //
     // Operating the KVS while iterating it relocks by the same thread.
@@ -1951,9 +1951,9 @@ void TestSharedMemoryHash::testRelockInIterator()
 #ifndef Q_OS_UNIX
     QSKIP("fork() not supported");
 #else
-    TSharedMemoryKvs smhash;
-    smhash.clear();
-    QVERIFY(smhash.set("relock", "v", 100));
+    TSharedMemoryKvs smkvs;
+    smkvs.clear();
+    QVERIFY(smkvs.set("relock", "v", 100));
 
     int pipefd[2];
     QCOMPARE(pipe(pipefd), 0);
@@ -1963,10 +1963,10 @@ void TestSharedMemoryHash::testRelockInIterator()
     int polled = -1;
 
     {
-        auto it = smhash.begin();  // locks
-        QVERIFY(it != smhash.end());
-        getFailed = smhash.get("relock").isEmpty();
-        setFailed = !smhash.set("relock2", "v", 100);
+        auto it = smkvs.begin();  // locks
+        QVERIFY(it != smkvs.end());
+        getFailed = smkvs.get("relock").isEmpty();
+        setFailed = !smkvs.set("relock2", "v", 100);
 
         pid = fork();
         if (pid == 0) {
@@ -1994,14 +1994,14 @@ void TestSharedMemoryHash::testRelockInIterator()
     QVERIFY2(getFailed, "get() succeeded while iterating");
     QVERIFY2(setFailed, "set() succeeded while iterating");
     QVERIFY2(polled == 0, "lock released while iterating");
-    QCOMPARE(smhash.get("relock"), QByteArray("v"));
-    QVERIFY(smhash.get("relock2").isEmpty());
-    smhash.clear();
+    QCOMPARE(smkvs.get("relock"), QByteArray("v"));
+    QVERIFY(smkvs.get("relock2").isEmpty());
+    smkvs.clear();
 #endif
 }
 
 
-void TestSharedMemoryHash::testRecoverFromCorruption()
+void TestSharedMemoryKvs::testRecoverFromCorruption()
 {
     //
     // A process died while writing the hash table and left it broken.
@@ -2010,10 +2010,10 @@ void TestSharedMemoryHash::testRecoverFromCorruption()
 #ifndef Q_OS_UNIX
     QSKIP("fork() not supported");
 #else
-    TSharedMemoryKvs smhash;
-    smhash.clear();
+    TSharedMemoryKvs smkvs;
+    smkvs.clear();
     for (int i = 0; i < 100; i++) {
-        QVERIFY(smhash.set(QByteArray::number(i), "v", 100));
+        QVERIFY(smkvs.set(QByteArray::number(i), "v", 100));
     }
 
     QVERIFY(dieHoldingLock([](TSharedMemoryKvs &kvs) {
@@ -2052,5 +2052,5 @@ void TestSharedMemoryHash::testRecoverFromCorruption()
 #endif
 }
 
-TF_TEST_MAIN(TestSharedMemoryHash)
-#include "sharedmemoryhash.moc"
+TF_TEST_MAIN(TestSharedMemoryKvs)
+#include "sharedmemorykvs.moc"

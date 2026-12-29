@@ -5,7 +5,7 @@ SUBDIRS += mailmessage multipartformdata  smtpmailer viewhelper paginator
 SUBDIRS += fieldnametovariablename rand urlrouter urlrouter2
 SUBDIRS += buildtest stack queue forlist criteria forwarded
 SUBDIRS += jscontext compression sqlitedb sqlquery dbenvironment url malloc
-SUBDIRS += sharedmemory sharedmemoryhash sharedmemorymutex tcpsocket
+SUBDIRS += sharedmemory sharedmemorykvs sharedmemorymutex tcpsocket
 SUBDIRS += backgroundprocess
 unix {
   SUBDIRS += redis memcached mongodb
