@@ -228,9 +228,10 @@ test_websocket()
   wait $pid 2>/dev/null
   exec 3>&-
 
-  grep -a "^HTTP/1.1 101" $WORKDIR/body >/dev/null || fail "WebSocket handshake"
-  grep -a "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=" $WORKDIR/body >/dev/null || fail "WebSocket accept key"
-  grep -a "echo:hi" $WORKDIR/body >/dev/null || fail "WebSocket message"
+  # The frames contain bytes invalid in UTF-8, which grep of macOS fails to match
+  LC_ALL=C grep -a "^HTTP/1.1 101" $WORKDIR/body >/dev/null || fail "WebSocket handshake"
+  LC_ALL=C grep -a "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=" $WORKDIR/body >/dev/null || fail "WebSocket accept key"
+  LC_ALL=C grep -a "echo:hi" $WORKDIR/body >/dev/null || fail "WebSocket message"
   ok "WebSocket"
 }
 
