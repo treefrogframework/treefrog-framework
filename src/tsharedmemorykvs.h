@@ -50,15 +50,17 @@ public:
         bool isExpired() const;
         const QByteArray &operator*() const;
         WriteLockingIterator &operator++();
-        bool operator==(const WriteLockingIterator &other) const { return _hash == other._hash && _it == other._it; }
-        bool operator!=(const WriteLockingIterator &other) const { return _hash != other._hash || _it != other._it; }
+        bool operator==(const WriteLockingIterator &other) const { return _hash == other._hash && _it == other._it && _item == other._item; }
+        bool operator!=(const WriteLockingIterator &other) const { return !(*this == other); }
         void remove();
     private:
         WriteLockingIterator(TSharedMemoryKvs *hash, uint it);
         void search();
 
         TSharedMemoryKvs *_hash {nullptr};
-        uint _it {0};
+        uint _it {0};  // index of the slot
+        uint64_t _item {0};  // offset of the current item
+        uint64_t _next {0};  // offset of the next item in the slot
         bool _locked {false};
         Bucket _tmpbk;
         friend class TSharedMemoryKvs;
@@ -75,7 +77,6 @@ public:
     void clear();
     void gc();
     float loadFactor() const;
-    void rehash();
     bool lock();
     bool unlock();
 
@@ -86,17 +87,14 @@ public:
     void cleanup();
 
 protected:
-    uint find(const QByteArray &key) const;
-    bool read(const QByteArray &key, int64_t now, QByteArray &value) const;
+    bool read(const QByteArray &key, int64_t now, uint64_t seq, QByteArray &value) const;
     uint64_t readSeq() const;
     bool verifySeq(uint64_t seq) const;
-    bool find(uint index, Bucket &bucket) const;
-    int searchIndex(int first);
-    uint index(const QByteArray &key) const;
-    uint next(uint index) const;
-    void remove(uint index);
-    uint removeExpired(uint skip);
-
+    uint64_t *findLink(uint64_t *slot, uint64_t hash, const QByteArray &key) const;
+    void removeItem(uint64_t *link);
+    void updateFilter(uint64_t *slot);
+    uint removeExpired(uint first, uint last, uint64_t skip = 0, uint *checked = nullptr);
+    bool grow();
 
 private:
     TSharedMemoryKvs(Tf::KvsEngine engine);

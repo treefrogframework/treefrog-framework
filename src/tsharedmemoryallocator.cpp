@@ -15,6 +15,7 @@
 #include <bit>
 
 constexpr ushort CHECKDIGITS = 0x08C0;
+constexpr uint64_t FORMAT_VERSION =  2;  // must be incremented if the layout of the data in the shared memory is changed, including that of TSharedMemoryKvs
 constexpr int BLOCK_SIZE_BITS = 47;  // bits of the block size, 128TB
 
 // Max size of a block; limited by size_t on 32-bit platforms
@@ -110,6 +111,13 @@ inline Tf::alloc_header_t *fromOffset(Tf::program_break_header_t *pbh, uintptr_t
 inline uintptr_t toOffset(Tf::program_break_header_t *pbh, Tf::alloc_header_t *block)
 {
     return block ? (uintptr_t)block - (uintptr_t)pbh : 0;
+}
+
+// Returns the value to check the size and the format of the shared memory.
+// Until 2.13.0, it didn't contain the version.
+inline uint64_t formatChecksum(size_t size)
+{
+    return (uint64_t)size * (uint64_t)size + FORMAT_VERSION;
 }
 
 // Inserts the free block into its bin
@@ -228,7 +236,8 @@ char *TSharedMemoryAllocator::sbrk(int64_t inc)
 
 
 // Sets memory space
-// Returns false if the memory has not been initialized by the creator yet
+// Returns false if the memory has not been initialized by the creator yet, or
+// it was created by a version of another format
 bool TSharedMemoryAllocator::setbrk(bool initial)
 {
     if (_pb_header) {
@@ -243,7 +252,7 @@ bool TSharedMemoryAllocator::setbrk(bool initial)
     tSystemDebug("addr = {:#x}", (quint64)_sharedMemory->data());
 
     // Checks checksum
-    uint64_t ck = (uint64_t)_sharedMemory->size() * (uint64_t)_sharedMemory->size();
+    uint64_t ck = formatChecksum(_sharedMemory->size());
     if (initial) {
         // new mmap
         reset();
@@ -267,7 +276,7 @@ void TSharedMemoryAllocator::reset()
     _pb_header->startg = _pb_header->currentg = sizeof(Tf::program_break_header_t);
     _pb_header->endg = _sharedMemory->dataSize();  // end of the area data() points to
     // Must be the last, means that the memory has been initialized
-    uint64_t ck = (uint64_t)_sharedMemory->size() * (uint64_t)_sharedMemory->size();
+    uint64_t ck = formatChecksum(_sharedMemory->size());
     std::atomic_ref<uint64_t>(_pb_header->checksum).store(ck, std::memory_order_release);
 }
 

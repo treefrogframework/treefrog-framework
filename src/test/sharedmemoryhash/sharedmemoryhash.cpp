@@ -2,10 +2,15 @@
 #include "tsharedmemorykvs.h"
 #include "tsharedmemorykvsdriver.h"
 #include "tsharedmemoryallocator.h"
+#include "tsharedmemory.h"
 #include "tglobal.h"
 #include <QElapsedTimer>
+#include <atomic>
+#include <bit>
+#include <memory>
 #include <random>
 #ifdef Q_OS_UNIX
+#include <sys/mman.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <poll.h>
@@ -42,6 +47,15 @@ private slots:
     void testCompareWithQMap();
     void testCompareIterator();
     void testConcurrentReadWrite();
+    void testGrowGradually();
+    void testSlotFilter();
+    void testReadWhileGrowing();
+    void testGcWhileGrowing();
+    void testGcDoesNotBlockOthers();
+    void testGcIsPartial();
+    void testGcRemovesAll();
+    void testGcByProcesses();
+    void testFormatVersion();
 
     // Benchmarks (ns per operation)
     void benchSet_data();
@@ -66,7 +80,7 @@ private slots:
     void benchMixedParallel();
 
     // Run at the end since it fills up the memory (and may crash)
-    void testRehashOutOfMemory();
+    void testGrowOutOfMemory();
 
     // Run at the end since a failure may break the lock
     void testLockHeldByDeadProcess();
@@ -455,6 +469,16 @@ void TestSharedMemoryHash::testRandomOperations()
 }
 
 
+// Calls gc() repeatedly until the number of the items is reduced to count
+static bool gcUntil(TSharedMemoryKvs &kvs, uint count)
+{
+    for (int i = 0; i < 10000 && kvs.count() > count; i++) {
+        kvs.gc();
+    }
+    return kvs.count() == count;
+}
+
+
 void TestSharedMemoryHash::testExpireAndGc()
 {
     constexpr int NUM = 1000;
@@ -474,8 +498,7 @@ void TestSharedMemoryHash::testExpireAndGc()
         QCOMPARE(smhash.get("long" + QByteArray::number(i)), QByteArray("value"));
     }
 
-    smhash.gc();
-    QCOMPARE(smhash.count(), (uint)NUM);
+    QVERIFY(gcUntil(smhash, NUM));
 
     for (int i = 0; i < NUM; i++) {
         QCOMPARE(smhash.get("long" + QByteArray::number(i)), QByteArray("value"));
@@ -957,8 +980,8 @@ void TestSharedMemoryHash::benchGc_data()
 void TestSharedMemoryHash::benchGc()
 {
     //
-    // Time of one gc() call with no expired item (nsecs per call).
-    // Other processes cannot access the KVS during gc().
+    // Time of one gc() call with no expired item (nsecs per call), which
+    // checks only a part of the items.
     //
     QFETCH(int, num);
     const auto &d = benchData(num);
@@ -1080,24 +1103,24 @@ void TestSharedMemoryHash::benchMixedParallel()
 }
 
 
-void TestSharedMemoryHash::testRehashOutOfMemory()
+void TestSharedMemoryHash::testGrowOutOfMemory()
 {
     //
-    // When the memory for a new hash table cannot be allocated in rehash,
-    // the KVS must keep working with the current table.
+    // When no memory can be allocated for the hash table to grow, the KVS
+    // must keep working with the current table.
     //
     TSharedMemoryKvs smhash;
     smhash.clear();
 
-    const uint tableSize = smhash.tableSize();
     auto key = [](int i) { return QByteArray("key") + QByteArray::number(i); };
 
-    // Inserts items until the next insertion causes rehash
+    // Inserts items until the next insertions need memory for the table,
+    // i.e. the number of slots reaches a power of 2 (2 slots may be added at once)
     int num = 0;
-    while ((smhash.count() + 1) / (float)tableSize <= 0.7f) {
+    while (smhash.loadFactor() < 0.69 || !(std::has_single_bit(smhash.tableSize()) || std::has_single_bit(smhash.tableSize() + 1))) {
         QVERIFY(smhash.set(key(num++), "v", 100));
     }
-    QCOMPARE(smhash.tableSize(), tableSize);
+    const uint tableSize = std::bit_ceil(smhash.tableSize());
 
     // Fills up the memory by overwriting values of the first items,
     // which does not change the number of items
@@ -1113,9 +1136,14 @@ void TestSharedMemoryHash::testRehashOutOfMemory()
     QVERIFY2(filler < NUM_FILLERS, "memory not filled up");
     QCOMPARE(smhash.count(), (uint)num);
 
-    // This insertion causes rehash, but no memory for a new table
-    bool ok = smhash.set("trigger", "v", 100);
-    QCOMPARE(smhash.count(), (uint)num + (ok ? 1 : 0));
+    // These insertions make the table grow, but there is no memory for it
+    constexpr int NUM_TRIGGERS = 10;
+    int triggered = 0;
+    while (triggered < NUM_TRIGGERS && smhash.set("trigger" + QByteArray::number(triggered), "v", 100)) {
+        triggered++;
+    }
+    QVERIFY(smhash.tableSize() <= tableSize);
+    QCOMPARE(smhash.count(), (uint)(num + triggered));
 
     // Checks that all items are still accessible
     for (int i = 0; i < num; i++) {
@@ -1126,8 +1154,20 @@ void TestSharedMemoryHash::testRehashOutOfMemory()
             QCOMPARE(val, QByteArray("v"));
         }
     }
-    if (ok) {
-        QCOMPARE(smhash.get("trigger"), QByteArray("v"));
+    for (int i = 0; i < triggered; i++) {
+        QCOMPARE(smhash.get("trigger" + QByteArray::number(i)), QByteArray("v"));
+    }
+
+    // The table grows again when the memory is available
+    for (int i = 0; i < filler; i++) {
+        QVERIFY(smhash.remove(key(i)));
+    }
+    for (int i = 0; i < NUM_FILLERS * 2; i++) {
+        QVERIFY(smhash.set(key(num + i), "v", 100));
+    }
+    QVERIFY(smhash.tableSize() > tableSize);
+    for (int i = filler; i < num + NUM_FILLERS * 2; i++) {
+        QCOMPARE(smhash.get(key(i)), QByteArray("v"));
     }
 
     smhash.clear();
@@ -1205,7 +1245,7 @@ void TestSharedMemoryHash::testLockHeldByLiveProcess()
         if (::write(pipefd[1], "L", 1) < 0) {  // notifies locked
             _exit(2);
         }
-        Tf::msleep(HOLD_MSECS);  // e.g. a long gc() or rehash()
+        Tf::msleep(HOLD_MSECS);  // e.g. a long clear()
         kvs.unlock();
         _exit(0);
     }
@@ -1394,6 +1434,514 @@ void TestSharedMemoryHash::testConcurrentReadWrite()
 }
 
 
+// Memory shared with the forked processes
+#ifdef Q_OS_UNIX
+struct SharedCounter {
+    std::atomic<int> *value {nullptr};
+
+    SharedCounter()
+    {
+        void *p = mmap(nullptr, sizeof(*value), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+        value = (p != MAP_FAILED) ? new (p) std::atomic<int>(0) : nullptr;
+    }
+    ~SharedCounter()
+    {
+        if (value) {
+            munmap((void *)value, sizeof(*value));
+        }
+    }
+};
+#endif
+
+
+void TestSharedMemoryHash::testGrowGradually()
+{
+    //
+    // The hash table must grow little by little, not to hold the lock
+    // long, and every item must be accessible at any stage of it.
+    //
+    TSharedMemoryKvs kvs;
+    kvs.clear();
+    const uint initialSize = kvs.tableSize();
+    const int NUM = std::max(20000u, initialSize + initialSize / 2);
+    auto key = [](int i) { return QByteArray("grow") + QByteArray::number(i); };
+
+    std::mt19937 gen(99);
+    QHash<QByteArray, QByteArray> model;
+    uint tableSize = initialSize;
+    uint maxGrowth = 0;
+
+    for (int i = 0; i < NUM; i++) {
+        QVERIFY(kvs.set(key(i), QByteArray::number(i), 1000));
+        model.insert(key(i), QByteArray::number(i));
+        maxGrowth = std::max(maxGrowth, kvs.tableSize() - tableSize);
+        tableSize = kvs.tableSize();
+
+        // Accesses some items in the middle of the growth
+        for (int n = 0; n < 5; n++) {
+            auto k = key(gen() % (i + 1));
+            QCOMPARE(kvs.get(k), model.value(k));
+        }
+        if (i % 10 == 0) {
+            auto k = key(gen() % (i + 1));
+            QCOMPARE(kvs.remove(k), model.remove(k));
+            QVERIFY(kvs.get(k).isEmpty());
+        }
+        QCOMPARE(kvs.count(), (uint)model.count());
+    }
+
+    for (int i = 0; i < NUM; i++) {
+        QCOMPARE(kvs.get(key(i)), model.value(key(i)));
+    }
+    QVERIFY(tableSize > initialSize);
+    QVERIFY(kvs.loadFactor() < 1.1);
+    QVERIFY2(maxGrowth <= 4, qPrintable(QString("table grew by %1 slots at once").arg(maxGrowth)));
+    kvs.clear();
+}
+
+
+// Checks that the filter of every slot consists of the bits of the items in it.
+// A missing bit loses items, and an unnecessary bit slows down the search.
+// Returns an error message, or an empty string if it is correct.
+static QString checkSlotFilters(TSharedMemoryKvs &kvs)
+{
+    // Same layout as hash_header_t and item_t in tsharedmemorykvs.cpp
+    struct header_t {
+        uintptr_t segments[22];
+        uint tableSize;
+    };
+    constexpr uint FIRST_SEGMENT_SIZE = 1024;
+    constexpr uint64_t OFFSET_MASK = (1ULL << 48) - 1;
+
+    TSharedMemoryKvsDriver driver;
+    if (!driver.open("tfcache.shm") || !kvs.lock()) {
+        return "not locked";
+    }
+
+    auto *header = (header_t *)driver.origin();
+    QString error;
+    uint count = 0;
+
+    for (uint i = 0; i < header->tableSize && error.isEmpty(); i++) {
+        const int n = (i < FIRST_SEGMENT_SIZE) ? 0 : std::bit_width(i / FIRST_SEGMENT_SIZE);
+        const uint start = n ? FIRST_SEGMENT_SIZE << (n - 1) : 0;
+        const uint64_t slot = ((uint64_t *)((char *)header + header->segments[n]))[i - start];
+
+        uint64_t filter = 0;
+        for (uint64_t g = slot & OFFSET_MASK; g; count++) {
+            const uint64_t next = *(uint64_t *)((char *)header + g);  // the upper 16 bits are those of the hash
+            filter |= 1ULL << (next >> 60);
+            g = next & OFFSET_MASK;
+        }
+        if ((slot >> 48) != filter) {
+            error = QString("slot %1: filter %2, expected %3").arg(i).arg(slot >> 48, 0, 16).arg(filter, 0, 16);
+        }
+    }
+    if (error.isEmpty() && count != kvs.count()) {
+        error = QString("%1 items found, expected %2").arg(count).arg(kvs.count());
+    }
+    kvs.unlock();
+    return error;
+}
+
+
+void TestSharedMemoryHash::testSlotFilter()
+{
+    constexpr int NUM = 30000;
+    auto key = [](int i) { return QByteArray("sf") + QByteArray::number(i); };
+
+    TSharedMemoryKvs smhash;
+    smhash.clear();
+    QCOMPARE(checkSlotFilters(smhash), QString());
+
+    // Adds more items than the slots, to make the table grow
+    const int num = std::max((uint)NUM, smhash.tableSize());
+    for (int i = 0; i < num; i++) {
+        QVERIFY(smhash.set(key(i), "v", (i % 3) ? 1000 : 1));
+    }
+    QCOMPARE(checkSlotFilters(smhash), QString());
+
+    // Overwrites
+    for (int i = 1; i < num; i += 3) {
+        QVERIFY(smhash.set(key(i), "value2", 1000));
+    }
+    QCOMPARE(checkSlotFilters(smhash), QString());
+
+    // Removes
+    for (int i = 1; i < num; i += 6) {
+        QVERIFY(smhash.remove(key(i)));
+        QVERIFY(!smhash.remove(key(i)));
+    }
+    QCOMPARE(checkSlotFilters(smhash), QString());
+
+    // Adds items to the slots containing expired items
+    Tf::msleep(1100);
+    for (int i = 0; i < 2000; i++) {
+        QVERIFY(smhash.set("new" + QByteArray::number(i), "v", 1000));
+    }
+    QCOMPARE(checkSlotFilters(smhash), QString());
+
+    // Checks all the slots
+    for (uint i = 0; i <= smhash.tableSize() / 1024; i++) {
+        smhash.gc();
+    }
+    QCOMPARE(checkSlotFilters(smhash), QString());
+
+    // Removes by the iterator
+    int n = 0;
+    for (auto it = smhash.begin(); it != smhash.end(); ++it) {
+        if (it.key().startsWith("new") && (n++ % 2)) {
+            it.remove();
+        }
+    }
+    QCOMPARE(n, 2000);
+    QCOMPARE(checkSlotFilters(smhash), QString());
+
+    for (int i = 0; i < num; i++) {
+        const QByteArray expected = (i % 3 == 0 || i % 6 == 1) ? "" : (i % 3 == 1) ? "value2" : "v";
+        QCOMPARE(smhash.get(key(i)), expected);
+    }
+
+    smhash.clear();
+    QCOMPARE(checkSlotFilters(smhash), QString());
+}
+
+
+void TestSharedMemoryHash::testReadWhileGrowing()
+{
+    //
+    // Readers without the lock must find the items stored already, while a
+    // writer adds items and the hash table grows.
+    //
+#ifndef Q_OS_UNIX
+    QSKIP("fork() not supported");
+#else
+    constexpr int NUM = 200000;
+    constexpr int READERS = 4;
+    auto key = [](int i) { return QByteArray("rg") + QByteArray::number(i); };
+
+    SharedCounter stored;
+    QVERIFY(stored.value);
+    TSharedMemoryKvs smhash;
+    smhash.clear();
+
+    QList<pid_t> pids;
+    for (int p = 0; p < READERS; p++) {
+        pid_t pid = fork();
+        if (pid == 0) {
+            alarm(60);  // in case of hang up
+            TSharedMemoryKvs kvs;
+            std::mt19937 gen(p);
+            int num = 0;
+            while ((num = stored.value->load()) < NUM) {
+                if (num > 0) {
+                    int k = gen() % num;
+                    if (kvs.get(key(k)) != QByteArray::number(k)) {
+                        _exit(1);
+                    }
+                    if (!kvs.get("none" + QByteArray::number(k)).isEmpty()) {
+                        _exit(1);
+                    }
+                }
+            }
+            _exit(0);
+        }
+        QVERIFY(pid > 0);
+        pids << pid;
+    }
+
+    bool ok = true;
+    for (int i = 0; i < NUM; i++) {
+        ok &= smhash.set(key(i), QByteArray::number(i), 1000);
+        stored.value->store(i + 1);
+    }
+
+    for (pid_t pid : pids) {
+        int status = 0;
+        waitpid(pid, &status, 0);
+        QVERIFY2(WIFEXITED(status), "reader crashed or hung up");
+        QCOMPARE(WEXITSTATUS(status), 0);
+    }
+    QVERIFY(ok);
+    QCOMPARE(smhash.count(), (uint)NUM);
+    smhash.clear();
+#endif
+}
+
+
+void TestSharedMemoryHash::testGcWhileGrowing()
+{
+    //
+    // gc() must remove all the expired items and nothing else, while
+    // another process adds items and the hash table grows.
+    //
+#ifndef Q_OS_UNIX
+    QSKIP("fork() not supported");
+#else
+    constexpr int NUM = 50000;
+    auto key = [](const char *prefix, int i) { return QByteArray(prefix) + QByteArray::number(i); };
+
+    SharedCounter started;
+    QVERIFY(started.value);
+    TSharedMemoryKvs smhash;
+    smhash.clear();
+
+    for (int i = 0; i < NUM; i++) {
+        QVERIFY(smhash.set(key("short", i), "s", 1));
+        QVERIFY(smhash.set(key("long", i), "l", 1000));
+    }
+    Tf::msleep(1100);
+
+    pid_t pid = fork();
+    if (pid == 0) {
+        alarm(60);  // in case of hang up
+        TSharedMemoryKvs kvs;
+        started.value->store(1);
+        for (int i = 0; i < NUM * 2; i++) {
+            if (!kvs.set(key("new", i), "n", 1000)) {
+                _exit(1);
+            }
+        }
+        _exit(0);
+    }
+    QVERIFY(pid > 0);
+    while (!started.value->load()) {
+        Tf::msleep(1);
+    }
+
+    int status = 0;
+    while (waitpid(pid, &status, WNOHANG) == 0) {
+        smhash.gc();
+    }
+    QVERIFY(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+
+    QVERIFY(gcUntil(smhash, NUM * 3));
+    for (int i = 0; i < NUM; i++) {
+        QCOMPARE(smhash.get(key("long", i)), QByteArray("l"));
+        QVERIFY(smhash.get(key("short", i)).isEmpty());
+    }
+    for (int i = 0; i < NUM * 2; i++) {
+        QCOMPARE(smhash.get(key("new", i)), QByteArray("n"));
+    }
+    smhash.clear();
+#endif
+}
+
+
+void TestSharedMemoryHash::testGcDoesNotBlockOthers()
+{
+    //
+    // Other processes must be able to store items while gc() is called
+    // repeatedly.
+    //
+#ifndef Q_OS_UNIX
+    QSKIP("fork() not supported");
+#else
+    constexpr int NUM = 300000;
+    SharedCounter sets, finished;
+    QVERIFY(sets.value && finished.value);
+    TSharedMemoryKvs smhash;
+    smhash.clear();
+    for (int i = 0; i < NUM; i++) {
+        QVERIFY(smhash.set("gb" + QByteArray::number(i), "v", 1000));
+    }
+
+    pid_t pid = fork();
+    if (pid == 0) {
+        alarm(60);  // in case of hang up
+        TSharedMemoryKvs kvs;
+        while (!finished.value->load()) {
+            if (!kvs.set("probe", "v", 1000)) {
+                _exit(1);
+            }
+            sets.value->fetch_add(1);
+            ::usleep(20);
+        }
+        _exit(0);
+    }
+    QVERIFY(pid > 0);
+    while (sets.value->load() < 10) {
+        Tf::msleep(1);
+    }
+
+    const int before = sets.value->load();
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < 200) {
+        smhash.gc();
+    }
+    const int during = sets.value->load() - before;
+    finished.value->store(1);
+
+    int status = 0;
+    waitpid(pid, &status, 0);
+    QVERIFY(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    QCOMPARE(smhash.count(), (uint)NUM + 1);
+    QVERIFY2(during >= 20, qPrintable(QString("only %1 items stored during gc()").arg(during)));
+    smhash.clear();
+#endif
+}
+
+
+void TestSharedMemoryHash::testGcIsPartial()
+{
+    //
+    // gc() is called while storing an item in the cache, so one call must
+    // check only a part of the items, unless many of them have expired.
+    //
+    constexpr int NUM = 300000;
+    TSharedMemoryKvs smhash;
+    smhash.clear();
+    for (int i = 0; i < NUM; i++) {
+        QVERIFY(smhash.set("gp" + QByteArray::number(i), "v", (i % 10) ? 1000 : 1));
+    }
+    Tf::msleep(1100);
+
+    for (int i = 0; i < 10; i++) {
+        const uint before = smhash.count();
+        smhash.gc();
+        const uint removed = before - smhash.count();
+        QVERIFY2(removed < NUM / 10 / 10, qPrintable(QString("%1 items removed at once").arg(removed)));
+    }
+    QVERIFY(smhash.count() < NUM);  // some are removed
+    QVERIFY(gcUntil(smhash, NUM - NUM / 10));
+    smhash.clear();
+}
+
+
+void TestSharedMemoryHash::testGcRemovesAll()
+{
+    //
+    // Repeated gc() must remove all the expired items and nothing else.
+    //
+    constexpr int NUM = 50000;
+    auto key = [](const char *prefix, int i) { return QByteArray(prefix) + QByteArray::number(i); };
+
+    TSharedMemoryKvs smhash;
+    smhash.clear();
+    for (int i = 0; i < NUM; i++) {
+        QVERIFY(smhash.set(key("short", i), "s", 1));
+        QVERIFY(smhash.set(key("long", i), "l", 1000));
+    }
+    Tf::msleep(1100);
+
+    // More items than those in the least slots, about 360, are removed at once,
+    // since many items have expired. Some calls may stop by the time limit.
+    uint maxRemoved = 0;
+    for (int i = 0; i < 10; i++) {
+        const uint before = smhash.count();
+        smhash.gc();
+        maxRemoved = std::max(maxRemoved, before - smhash.count());
+    }
+    QVERIFY2(maxRemoved > 500, qPrintable(QString("only %1 items removed").arg(maxRemoved)));
+
+    QVERIFY(gcUntil(smhash, NUM));
+    for (int i = 0; i < NUM; i++) {
+        QCOMPARE(smhash.get(key("long", i)), QByteArray("l"));
+    }
+
+    // Items expiring later are also removed after the end of the table
+    for (int i = 0; i < 1000; i++) {
+        QVERIFY(smhash.set(key("short", i), "s", 1));
+    }
+    Tf::msleep(1100);
+    QVERIFY(gcUntil(smhash, NUM));
+    smhash.clear();
+    smhash.gc();  // empty
+    QCOMPARE(smhash.count(), 0U);
+}
+
+
+void TestSharedMemoryHash::testGcByProcesses()
+{
+    //
+    // Some processes call gc() while storing items which expire soon, as
+    // in the cache. The expired items must not keep increasing.
+    //
+#ifndef Q_OS_UNIX
+    QSKIP("fork() not supported");
+#else
+    constexpr int PROCS = 4;
+    constexpr int MSECS = 4000;
+    TSharedMemoryKvs smhash;
+    smhash.clear();
+    for (int i = 0; i < 10000; i++) {
+        QVERIFY(smhash.set("long" + QByteArray::number(i), "l", 1000));
+    }
+
+    SharedCounter sets;
+    QVERIFY(sets.value);
+    QList<pid_t> pids;
+    for (int p = 0; p < PROCS; p++) {
+        pid_t pid = fork();
+        if (pid == 0) {
+            alarm(60);  // in case of hang up
+            TSharedMemoryKvs kvs;
+            QElapsedTimer timer;
+            timer.start();
+            int n = 0;
+            while (timer.elapsed() < MSECS) {
+                if (!kvs.set("p" + QByteArray::number(p) + "-" + QByteArray::number(n++), "v", 1)) {
+                    _exit(1);
+                }
+                if (n % 1000 == 0) {
+                    kvs.gc();
+                    ::usleep(5000);
+                }
+            }
+            sets.value->fetch_add(n);
+            _exit(0);
+        }
+        QVERIFY(pid > 0);
+        pids << pid;
+    }
+    for (pid_t pid : pids) {
+        int status = 0;
+        waitpid(pid, &status, 0);
+        QVERIFY(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    }
+
+    // The items of the last second are alive, i.e. a quarter of all
+    const int total = sets.value->load();
+    QVERIFY2(smhash.count() < 10000 + (uint)total * 0.6, qPrintable(QString("%1 items left of %2").arg(smhash.count()).arg(total)));
+    for (int i = 0; i < 10000; i++) {
+        QCOMPARE(smhash.get("long" + QByteArray::number(i)), QByteArray("l"));
+    }
+    smhash.clear();
+#endif
+}
+
+
+void TestSharedMemoryHash::testFormatVersion()
+{
+    //
+    // The memory created by a version of another data format must not be
+    // attached.
+    //
+    const QString name = "tfformattest.shm";
+    QVERIFY(TSharedMemoryKvs::initialize(name, "MEMORY_SIZE=1M"));
+
+    std::unique_ptr<TSharedMemoryAllocator> allocator(TSharedMemoryAllocator::attach(name));
+    QVERIFY(allocator);
+    allocator.reset();
+
+    // Same layout as the beginning of program_break_header_t in tsharedmemoryallocator.cpp
+    struct header_t {
+        uintptr_t offsets[3];
+        uint64_t checksum;
+    };
+
+    TSharedMemory memory(name);
+    QVERIFY(memory.attach());
+    ((header_t *)memory.data())->checksum = (uint64_t)memory.size() * memory.size();  // until 2.13.0
+    allocator.reset(TSharedMemoryAllocator::attach(name));
+    bool attached = (bool)allocator;
+    allocator.reset();
+    TSharedMemoryAllocator::unlink(name);
+    QVERIFY2(!attached, "attached the memory of the old format");
+}
+
+
 void TestSharedMemoryHash::testRelockInIterator()
 {
     //
@@ -1471,16 +2019,16 @@ void TestSharedMemoryHash::testRecoverFromCorruption()
     QVERIFY(dieHoldingLock([](TSharedMemoryKvs &kvs) {
         // Same layout as the beginning of hash_header_t in tsharedmemorykvs.cpp
         struct header_t {
-            uintptr_t hashtg;
-            uint tableSize;
+            uintptr_t firstSegment;
         };
+        constexpr uint FIRST_SEGMENT_SIZE = 1024;
 
         TSharedMemoryKvsDriver driver;
         driver.open("tfcache.shm");
         auto *header = (header_t *)driver.origin();
-        auto *table = (uintptr_t *)((char *)header + header->hashtg);
-        for (uint i = 0; i < kvs.tableSize(); i++) {
-            table[i] = (uintptr_t)1 << 40;  // points outside the mapping
+        auto *table = (uint64_t *)((char *)header + header->firstSegment);
+        for (uint i = 0; i < std::min(FIRST_SEGMENT_SIZE, kvs.tableSize()); i++) {
+            table[i] = (0xFFFFULL << 48) | (1ULL << 40);  // all bits of the filter, and points outside the mapping
         }
     }));
 

@@ -12,8 +12,11 @@
 #include <QDataStream>
 #include <QtEndian>
 #include <atomic>
+#include <bit>
+#include <chrono>
 #include <climits>
 #include <cstring>
+#include <thread>
 #include <utility>
 #if defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
 #include <immintrin.h>
@@ -22,7 +25,35 @@
 #include <xxhash.h>
 
 
-const void *FREE = (void *)-1;
+// The hash table uses linear hashing. The table grows by one slot at a time by
+// splitting a slot into two, so set() never holds the lock to move all the items.
+// The slots are in segments, which are never moved; the segment 0 has
+// FIRST_SEGMENT_SIZE slots, and each of the others has as many as all the
+// previous ones. The items in a slot are linked with their offsets from the header.
+//
+// A slot and the link of an item are 64 bits, and the offset is in the lower 48
+// bits of them. The upper 16 bits are:
+//  slot : filter of the items in the slot. An item sets one of the bits, chosen by
+//         the upper 4 bits of its hash. If the bit of a key is 0, the key is not in
+//         the slot, which is known without reading the items.
+//  item : upper 16 bits of the hash of its own key
+//
+// If the layout of the header or the items is changed, FORMAT_VERSION in
+// tsharedmemoryallocator.cpp must be incremented.
+constexpr uint FIRST_SEGMENT_SIZE = 1024;  // must be a power of 2
+constexpr int MAX_SEGMENTS = 22;  // 2^31 slots
+constexpr uint MAX_TABLE_SIZE = FIRST_SEGMENT_SIZE << (MAX_SEGMENTS - 1);
+constexpr float MAX_LOAD_FACTOR = 0.7;  // items per slot
+constexpr int MAX_SPLITS = 2;  // slots split by one insertion
+constexpr uint GC_SLOTS = 128;  // slots checked by gc() at once
+constexpr std::chrono::microseconds GC_LOCK_TIME(50);  // gc() releases the lock at this interval
+constexpr uint GC_MIN_SLOTS = 1024;  // least slots checked by one gc()
+constexpr uint GC_EXPIRED_RATIO = 4;  // gc() goes on while 1/4 of the items or more have expired
+constexpr std::chrono::milliseconds GC_TIME_LIMIT(5);  // time limit of one gc()
+constexpr uint PREFETCH_SLOTS = 8;  // slots to prefetch the items ahead
+
+constexpr int LINK_OFFSET_BITS = 48;
+constexpr uint64_t LINK_OFFSET_MASK = (1ULL << LINK_OFFSET_BITS) - 1;
 constexpr int READ_RETRY_COUNT = 200;  // retries of a read without the lock
 constexpr size_t MAX_ITEM_SIZE = UINT_MAX - 31;  // the lengths are serialized in 32 bits
 
@@ -101,6 +132,69 @@ inline T loadRelaxed(T &v)
     return std::atomic_ref<T>(v).load(std::memory_order_relaxed);
 }
 
+// Stores the value read by another process without the lock
+template <typename T>
+inline void storeRelaxed(T &v, T value)
+{
+    std::atomic_ref<T>(v).store(value, std::memory_order_relaxed);
+}
+
+inline uint64_t hashValue(const QByteArray &key)
+{
+    return XXH3_64bits(key.constData(), key.size());
+}
+
+inline uint64_t linkOffset(uint64_t link)
+{
+    return link & LINK_OFFSET_MASK;
+}
+
+// Returns the link with the offset, keeping the upper bits
+inline uint64_t linkTo(uint64_t link, uint64_t offset)
+{
+    return (link & ~LINK_OFFSET_MASK) | offset;
+}
+
+// Returns the bit in the filter for the hash, or for the link of the item,
+// which has the same upper bits
+inline uint64_t filterBit(uint64_t hash)
+{
+    return 1ULL << (LINK_OFFSET_BITS + (hash >> 60));
+}
+
+// Returns false if the key of the item having the link can't be of the hash
+inline bool isSameHash(uint64_t link, uint64_t hash)
+{
+    return !((link ^ hash) & ~LINK_OFFSET_MASK);
+}
+
+// Returns the index of the slot for the hash in the table of the size. The
+// slots before tableSize - base have been split, where base is the size when
+// the table had the power of 2 slots.
+inline uint slotIndex(uint64_t hash, uint tableSize)
+{
+    const uint64_t base = std::bit_floor(tableSize);
+    const uint64_t idx = hash & (base - 1);
+    return (uint)((idx < tableSize - base) ? (hash & (base * 2 - 1)) : idx);
+}
+
+// Returns the number of the segment containing the slot
+inline int segmentOf(uint index)
+{
+    return (index < FIRST_SEGMENT_SIZE) ? 0 : std::bit_width(index) - std::bit_width(FIRST_SEGMENT_SIZE) + 1;
+}
+
+// Returns the index of the first slot of the segment
+inline uint segmentStart(int segment)
+{
+    return segment ? FIRST_SEGMENT_SIZE << (segment - 1) : 0;
+}
+
+inline uint segmentSize(int segment)
+{
+    return segment ? segmentStart(segment) : FIRST_SEGMENT_SIZE;
+}
+
 inline void cpuRelax()
 {
 #if defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
@@ -110,41 +204,67 @@ inline void cpuRelax()
 #endif
 }
 
+// Loads the memory into the CPU cache in advance; no error occurs at any address
+inline void prefetch(const void *p)
+{
+#if defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
+    _mm_prefetch((const char *)p, _MM_HINT_T0);
+#elif defined(__GNUC__)
+    __builtin_prefetch(p);
+#else
+    Q_UNUSED(p);
+#endif
+}
+
+// Gives the others a chance to take the lock, which is not fair
+inline void yieldLock()
+{
+#ifdef Q_OS_WIN
+    std::this_thread::yield();  // The sleep is too long, and the semaphore wakes the waiting one
+#else
+    std::this_thread::sleep_for(std::chrono::microseconds(50));
+#endif
+}
+
 }  // namespace
 
+// Header of an item, followed by the serialized bucket
+struct item_t {
+    uint64_t nextg {0};  // offset of the next item in the slot from hash_header_t, or 0, and the bits of the hash
+
+    char *bucket() { return (char *)(this + 1); }
+};
+
 struct hash_header_t {
-    uintptr_t hashtg {0};
-    uint tableSize {1024};
+    uintptr_t segments[MAX_SEGMENTS] {0};  // offsets of the segments from this header
+    uint tableSize {FIRST_SEGMENT_SIZE};  // number of the slots in use
     uint count {0};
-    uint freeCount {0};
     uint64_t seq {0};  // sequence number for the readers without the lock; odd while being written
+    uint gcIndex {0};  // index of the slot from which the next gc() starts
 
-    uintptr_t *hashg() { return hashtg ? (uintptr_t *)((uintptr_t)this + hashtg) : nullptr; }
+    uint64_t *segment(int n) { return (uint64_t *)((char *)this + segments[n]); }
 
-    void setHashg(void *p)
+    void setSegment(int n, void *p)
     {
-        std::atomic_ref<uintptr_t>(hashtg).store(p ? (uintptr_t)p - (uintptr_t)this : 0, std::memory_order_release);
+        std::atomic_ref<uintptr_t>(segments[n]).store(p ? (uintptr_t)p - (uintptr_t)this : 0, std::memory_order_release);
     }
 
-    void *bucketPtr(uint index)
+    // Returns the pointer to the slot, which holds the offset of the first item or 0, and the filter
+    uint64_t *slot(uint index)
     {
-        if (index < tableSize) {
-            uintptr_t g = *(hashg() + index);
-            return (g && g != (uintptr_t)-1) ? (char *)this + g : (void *)g;
-        } else {
-            Q_ASSERT(0);
-        }
-        return nullptr;
+        Q_ASSERT(index < MAX_TABLE_SIZE);
+        const int n = segmentOf(index);
+        return segment(n) + (index - segmentStart(n));
     }
 
-    void setBucketPtr(uint index, const void *ptr)
+    // Returns the item which the link points to, or null
+    item_t *item(uint64_t link)
     {
-        if (index < tableSize) {
-            *(hashg() + index) = (ptr && ptr != FREE) ? (uintptr_t)ptr - (uintptr_t)this : (uintptr_t)ptr;
-        } else {
-            Q_ASSERT(0);
-        }
+        const uint64_t g = linkOffset(link);
+        return g ? (item_t *)((char *)this + g) : nullptr;
     }
+
+    uint64_t offset(const item_t *item) const { return (uintptr_t)item - (uintptr_t)this; }
 };
 
 // The readers without the lock access these with std::atomic_ref in the
@@ -153,6 +273,26 @@ struct hash_header_t {
 static_assert(std::atomic_ref<uint64_t>::is_always_lock_free);
 static_assert(std::atomic_ref<uintptr_t>::is_always_lock_free);
 static_assert(std::atomic_ref<uint>::is_always_lock_free);
+
+namespace {
+
+// Returns the size of the serialized bucket area of the item, or 0 if the item
+// is broken. Without the lock, it may change at any time, so the caller must
+// use the same value for all the checks of an item.
+inline size_t bucketSize(const TSharedMemoryKvsDriver *driver, const item_t *item)
+{
+    const size_t alcsize = driver->allocSize(item);
+    return (alcsize > sizeof(item_t)) ? alcsize - sizeof(item_t) : 0;
+}
+
+// Reads the key and the expiration time of the item in place.
+// Returns a null key if the item is broken.
+inline std::pair<QByteArray, int64_t> readItem(const TSharedMemoryKvsDriver *driver, item_t *item)
+{
+    return readKeyAndExpires(item->bucket(), bucketSize(driver, item));
+}
+
+}  // namespace
 
 /*!
   \class TSharedMemoryKvs
@@ -206,7 +346,7 @@ bool TSharedMemoryKvs::initialize(const QString &name, const QString &options)
 hash_header_t *TSharedMemoryKvs::findHeader(TSharedMemoryKvsDriver *driver)
 {
     auto *header = driver ? (hash_header_t *)driver->origin() : nullptr;
-    if (header && !std::atomic_ref<uintptr_t>(header->hashtg).load(std::memory_order_acquire)) {
+    if (header && !std::atomic_ref<uintptr_t>(header->segments[0]).load(std::memory_order_acquire)) {
         header = nullptr;  // Being initialized
     }
     return header;
@@ -224,8 +364,8 @@ hash_header_t *TSharedMemoryKvs::createHeader(TSharedMemoryKvsDriver *driver)
 
     hash_header_t *header = new (ptr) hash_header_t{};  // Initialize with the default constructor
     Q_ASSERT(header == (hash_header_t *)driver->origin());
-    ptr = driver->calloc(header->tableSize, sizeof(uintptr_t));
-    header->setHashg(ptr);  // Must be the last, see findHeader()
+    ptr = driver->calloc(FIRST_SEGMENT_SIZE, sizeof(uint64_t));
+    header->setSegment(0, ptr);  // Must be the last, see findHeader()
     return ptr ? header : nullptr;
 }
 
@@ -264,87 +404,85 @@ bool TSharedMemoryKvs::set(const QByteArray &key, const QByteArray &value, int s
         return false;
     }
 
-    uint idx = index(key);
-    int found = -1;  // index of the key
-    int ins = -1;  // first reusable index
+    const uint64_t hash = hashValue(key);
+    uint64_t *slot = _h->slot(slotIndex(hash, _h->tableSize));
+    uint64_t *link = slot;  // link to the item of the key
+    item_t *found = nullptr;
+    bool removed = false;
+    bool broken = false;
     bool ret = false;
 
-    // Searches the whole probe sequence for the key before inserting,
-    // or else a duplicate entry would be created behind a free slot.
-    for (uint i = 0; i < _h->tableSize; i++, idx = next(idx)) {
-        void *pbucket = _h->bucketPtr(idx);
-        if (!pbucket) {
-            // end of the probe sequence
-            if (ins < 0) {
-                ins = idx;
-            }
+    // Does not read the items if the filter shows that the key is not there
+    while (*slot & filterBit(hash)) {
+        item_t *item = _h->item(*link);
+        if (!item) {
             break;
-        }
-
-        if (pbucket == FREE) {
-            if (ins < 0) {
-                ins = idx;
-            }
-            continue;
         }
 
         // checks key
-        auto [bkey, bexpires] = readKeyAndExpires((const char *)pbucket, driver()->allocSize(pbucket));
+        auto [bkey, bexpires] = readItem(driver(), item);
         if (bkey.isNull()) {
             // error
             Q_ASSERT(0);
-            ins = -1;  // does not insert into the corrupted table
+            broken = true;  // does not insert into the corrupted table
             break;
         }
 
-        if (bkey == key) {
-            found = idx;
+        if (isSameHash(item->nextg, hash) && bkey == key) {
+            found = item;
             break;
         }
 
         if (bexpires <= now) {
-            // Removes the expired item
-            remove(idx);
-            if (ins < 0) {
-                ins = idx;
-            }
+            removeItem(link);  // Removes the expired item; the link points to the next one
+            removed = true;
+        } else {
+            link = &item->nextg;
         }
     }
 
-    if (found >= 0 || ins >= 0) {
+    if (removed) {
+        updateFilter(slot);
+    }
+
+    if (!broken) {
         // Inserts data
-        void *newbucket = driver()->malloc(size);
-        if (!newbucket && removeExpired(found) > 0) {
+        auto *item = (item_t *)driver()->malloc(sizeof(item_t) + size);
+        if (!item && removeExpired(0, _h->tableSize, found ? _h->offset(found) : 0) > 0) {
             // Retries with the memory of the expired items
-            newbucket = driver()->malloc(size);
+            item = (item_t *)driver()->malloc(sizeof(item_t) + size);
+            if (item && found) {
+                link = findLink(slot, hash, key);  // The item holding the link may have been removed
+            }
         }
 
-        if (newbucket) {
-            serialize((char *)newbucket, key, value, expires);
+        if (item) {
+            serialize(item->bucket(), key, value, expires);
 #ifndef QT_NO_DEBUG
             {
                 // Checks the format
                 QByteArray data;
                 QDataStream ds(&data, QIODevice::WriteOnly);
                 ds << Bucket{key, expires, value};
-                Q_ASSERT((size_t)data.size() == size && !std::memcmp(data.constData(), newbucket, size));
+                Q_ASSERT((size_t)data.size() == size && !std::memcmp(data.constData(), item->bucket(), size));
             }
 #endif
 
-            if (found >= 0) {
+            if (found) {
                 // Overwrites
-                driver()->free(_h->bucketPtr(found));
-                _h->setBucketPtr(found, newbucket);
+                storeRelaxed(item->nextg, found->nextg);
+                storeRelaxed(*link, linkTo(*link, _h->offset(item)));
+                driver()->free(found);
             } else {
-                if (_h->bucketPtr(ins) == FREE) {
-                    (_h->freeCount)--;
-                }
-                _h->setBucketPtr(ins, newbucket);
+                storeRelaxed(item->nextg, linkTo(hash, linkOffset(*slot)));
+                storeRelaxed(*slot, linkTo(*slot, _h->offset(item)) | filterBit(hash));
                 (_h->count)++;
 
-                // Rehash
-                if (loadFactor() > 0.7) {
-                    rehash();
+                // More than one split, to catch up after a lack of memory
+                for (int i = 0; i < MAX_SPLITS && loadFactor() > MAX_LOAD_FACTOR; i++) {
+                    if (!grow()) {
+                        break;
+                    }
                 }
             }
             ret = true;
@@ -358,61 +496,32 @@ bool TSharedMemoryKvs::set(const QByteArray &key, const QByteArray &value, int s
 }
 
 
-uint TSharedMemoryKvs::find(const QByteArray &key) const
+/*!
+  Returns the pointer to the link to the item of the \a key in the \a slot,
+  i.e. the slot itself or the link of the previous item, or null if not found.
+  The \a hash is that of the \a key. The lock must be held.
+*/
+uint64_t *TSharedMemoryKvs::findLink(uint64_t *slot, uint64_t hash, const QByteArray &key) const
 {
-    if (key.isEmpty()) {
-        return -1;
+    if (!(*slot & filterBit(hash))) {
+        return nullptr;
     }
 
-    uint idx = index(key);
-
-    for (uint i = 0; i < _h->tableSize; i++) {
-        void *pbucket = _h->bucketPtr(idx);
-        if (!pbucket) {
+    uint64_t *link = slot;
+    while (item_t *item = _h->item(*link)) {
+        auto [bkey, _] = readItem(driver(), item);
+        if (bkey.isNull()) {
+            Q_ASSERT(0);
             break;
         }
 
-        if (pbucket != FREE) {
-            size_t alcsize = driver()->allocSize(pbucket);
-            auto [bkey, _] = readKeyAndExpires((const char *)pbucket, alcsize);
-            if (bkey.isNull()) {
-                Q_ASSERT(0);
-                break;
-            }
-
-            if (bkey == key) {
-                // Found
-                return idx;
-            }
+        if (isSameHash(item->nextg, hash) && bkey == key) {
+            // Found
+            return link;
         }
-        idx = next(idx);
+        link = &item->nextg;
     }
-
-    return -1;
-}
-
-
-bool TSharedMemoryKvs::find(uint index, Bucket &bucket) const
-{
-    if (index >= tableSize()) {
-        return false;
-    }
-
-    void *pbucket = _h->bucketPtr(index);
-    if (!pbucket || pbucket == FREE) {
-        return false;
-    }
-
-    size_t alcsize = driver()->allocSize(pbucket);
-    if (alcsize == 0) {
-        Q_ASSERT(0);
-        return false;
-    }
-
-    QByteArray buf((char *)pbucket, alcsize);
-    QDataStream ds(buf);
-    ds >> bucket;
-    return true;
+    return nullptr;
 }
 
 /*!
@@ -432,7 +541,7 @@ QByteArray TSharedMemoryKvs::get(const QByteArray &key)
     // changed the data during the read
     for (int i = 0; i < READ_RETRY_COUNT; i++) {
         uint64_t seq = readSeq();
-        bool ok = read(key, now, value);
+        bool ok = read(key, now, seq, value);
         if (verifySeq(seq)) {
             if (ok) {
                 return value;
@@ -447,7 +556,7 @@ QByteArray TSharedMemoryKvs::get(const QByteArray &key)
     if (!lock()) {
         return value;
     }
-    read(key, now, value);
+    read(key, now, readSeq(), value);
     unlock();  // unlock
     return value;
 }
@@ -455,46 +564,62 @@ QByteArray TSharedMemoryKvs::get(const QByteArray &key)
 /*!
   Reads the value of the \a key into \a value. This is safe without the
   lock, since every offset is checked to be in the shared memory; the
-  result may be inconsistent then. Returns false if the data is broken.
+  result may be inconsistent then. Pass the value of readSeq() to \a seq.
+  Returns false if the data is broken, or a writer changed it.
 */
-bool TSharedMemoryKvs::read(const QByteArray &key, int64_t now, QByteArray &value) const
+bool TSharedMemoryKvs::read(const QByteArray &key, int64_t now, uint64_t seq, QByteArray &value) const
 {
     value.clear();  // may hold an inconsistent value of the previous read
 
     const uint tableSize = loadRelaxed(_h->tableSize);
-    const uintptr_t hashtg = loadRelaxed(_h->hashtg);
-    if (!tableSize || !hashtg) {
+    if (tableSize < FIRST_SEGMENT_SIZE || tableSize > MAX_TABLE_SIZE) {
         return false;
     }
 
-    auto *table = (uintptr_t *)((char *)_h + hashtg);
-    if (driver()->allocSize(table) < (size_t)tableSize * sizeof(uintptr_t)) {
+    const uint64_t hash = hashValue(key);
+    const uint idx = slotIndex(hash, tableSize);
+    const int segno = segmentOf(idx);
+    const uintptr_t segg = loadRelaxed(_h->segments[segno]);
+    if (!segg) {
         return false;
     }
 
-    uint idx = XXH3_64bits(key.constData(), key.size()) % tableSize;
-    for (uint i = 0; i < tableSize; i++, idx = (idx + 1) % tableSize) {
-        uintptr_t g = loadRelaxed(table[idx]);
-        if (!g) {
-            return true;  // not found
-        }
-        if (g == (uintptr_t)FREE) {
-            continue;
+    auto *segment = (uint64_t *)((char *)_h + segg);
+    if (driver()->allocSize(segment) < segmentSize(segno) * sizeof(uint64_t)) {
+        return false;
+    }
+
+    const uint64_t slot = loadRelaxed(segment[idx - segmentStart(segno)]);
+    if (!(slot & filterBit(hash))) {
+        return true;  // not found
+    }
+
+    uint64_t g = linkOffset(slot);
+    for (uint i = 1; g; i++) {
+        if (g % alignof(item_t)) {
+            return false;
         }
 
-        const char *pbucket = (const char *)_h + g;
-        size_t alcsize = driver()->allocSize(pbucket);
-        auto [bkey, bexpires] = readKeyAndExpires(pbucket, alcsize);
+        item_t *item = _h->item(g);
+        const size_t size = bucketSize(driver(), item);
+        auto [bkey, bexpires] = readKeyAndExpires(item->bucket(), size);
         if (bkey.isNull()) {
             return false;
         }
 
-        if (bkey == key) {
+        const uint64_t link = loadRelaxed(item->nextg);
+        if (isSameHash(link, hash) && bkey == key) {
             // Found; reads the value in place
-            return (bexpires > now) ? readValue(pbucket, alcsize, bkey.size(), value) : true;
+            return (bexpires > now) ? readValue(item->bucket(), size, bkey.size(), value) : true;
         }
+
+        // The links being changed may look like a loop
+        if (i % 16 == 0 && loadRelaxed(_h->seq) != seq) {
+            return false;
+        }
+        g = linkOffset(link);
     }
-    return true;
+    return true;  // not found
 }
 
 /*!
@@ -506,55 +631,96 @@ bool TSharedMemoryKvs::remove(const QByteArray &key)
     if (!lock()) {
         return false;
     }
-    uint idx = find(key);
-    remove(idx);
+    const uint64_t hash = hashValue(key);
+    uint64_t *slot = _h->slot(slotIndex(hash, _h->tableSize));
+    uint64_t *link = findLink(slot, hash, key);
+    if (link) {
+        removeItem(link);
+        updateFilter(slot);
+    }
     unlock();  // unlock
-    return (idx < tableSize());
+    return (bool)link;
 }
 
 
 /*!
-  Removes all the expired items except the item at \a skip.
-  Returns the number of the removed items.
+  Removes the expired items in the slots from \a first to \a last, not
+  including \a last, except the item at the offset \a skip.
+  Returns the number of the removed items, and adds the number of the checked
+  items to \a checked if it is not null. The lock must be held.
 */
-uint TSharedMemoryKvs::removeExpired(uint skip)
+uint TSharedMemoryKvs::removeExpired(uint first, uint last, uint64_t skip, uint *checked)
 {
     const int64_t now = Tf::getMSecsSinceEpoch();
     uint removed = 0;
+    uint total = 0;
 
-    for (uint i = 0; i < _h->tableSize; i++) {
-        void *pbucket = _h->bucketPtr(i);
-        if (!pbucket || pbucket == FREE || i == skip) {
-            continue;
+    for (uint i = first; i < last; i++) {
+        if (i + PREFETCH_SLOTS < last) {
+            // The items are scattered in the memory
+            if (const item_t *item = _h->item(*_h->slot(i + PREFETCH_SLOTS))) {
+                prefetch(item);
+                prefetch((const char *)item + 64);
+            }
         }
 
-        auto [key, expires] = readKeyAndExpires((const char *)pbucket, driver()->allocSize(pbucket));
-        if (key.isNull()) {
-            // error
-            Q_ASSERT(0);
-            continue;
+        uint64_t *slot = _h->slot(i);
+        uint64_t *link = slot;
+        const uint before = removed;
+
+        while (item_t *item = _h->item(*link)) {
+            auto [key, expires] = readItem(driver(), item);
+            if (key.isNull()) {
+                // error
+                Q_ASSERT(0);
+                break;
+            }
+
+            total++;
+            if (expires <= now && linkOffset(*link) != skip) {
+                removeItem(link);
+                removed++;
+            } else {
+                link = &item->nextg;
+            }
         }
 
-        if (expires <= now) {
-            remove(i);
-            removed++;
+        if (removed != before) {
+            updateFilter(slot);
         }
+    }
+
+    if (checked) {
+        *checked += total;
     }
     return removed;
 }
 
-
-void TSharedMemoryKvs::remove(uint index)
+/*!
+  Removes the item which the \a link points to; then the \a link points to
+  the next item. Call updateFilter() after that. The lock must be held.
+*/
+void TSharedMemoryKvs::removeItem(uint64_t *link)
 {
-    if (index < tableSize()) {
-        void *ptr = _h->bucketPtr(index);
-        if (ptr && ptr != FREE) {
-            driver()->free(ptr);
-            _h->setBucketPtr(index, FREE);
-            (_h->count)--;
-            (_h->freeCount)++;
-        }
+    item_t *item = _h->item(*link);
+    if (item) {
+        storeRelaxed(*link, linkTo(*link, linkOffset(item->nextg)));
+        driver()->free(item);
+        (_h->count)--;
     }
+}
+
+/*!
+  Makes the filter of the \a slot again from the items in it. The lock must be
+  held.
+*/
+void TSharedMemoryKvs::updateFilter(uint64_t *slot)
+{
+    uint64_t filter = 0;
+    for (item_t *item = _h->item(*slot); item && bucketSize(driver(), item); item = _h->item(item->nextg)) {
+        filter |= filterBit(item->nextg);
+    }
+    storeRelaxed(*slot, filter | linkOffset(*slot));
 }
 
 /*!
@@ -572,9 +738,12 @@ uint TSharedMemoryKvs::tableSize() const
 }
 
 
+/*!
+  Returns the average number of the items in a slot of the hash table.
+*/
 float TSharedMemoryKvs::loadFactor() const
 {
-    return _h ? (count() + _h->freeCount) / (float)_h->tableSize : 0;
+    return _h ? count() / (float)_h->tableSize : 0;
 }
 
 /*!
@@ -586,102 +755,112 @@ void TSharedMemoryKvs::clear()
         return;
     }
     for (uint i = 0; i < _h->tableSize; i++) {
-        void *pbucket = _h->bucketPtr(i);
-        if (pbucket == FREE) {
-            (_h->freeCount)--;
-        } else if (pbucket) {
-            driver()->free(pbucket);
-            (_h->count)--;
+        uint64_t *slot = _h->slot(i);
+        while (_h->item(*slot)) {
+            removeItem(slot);
         }
-        _h->setBucketPtr(i, nullptr);
+        storeRelaxed(*slot, (uint64_t)0);
     }
     Q_ASSERT(_h->count == 0);
-    Q_ASSERT(_h->freeCount == 0);
     unlock();  // unlock
 }
 
 /*!
-  Executes garbage collection.
+  Executes a part of garbage collection, i.e. removes some of the expired
+  items, continuing from where the previous call by any process stopped. It
+  checks a small number of the slots, and more while many of the items have
+  expired, up to the time limit. So its time is not proportional to the number
+  of items, while some expired items are left. The lock is released at
+  intervals, so other threads and processes can access the KVS in the meantime.
 */
 void TSharedMemoryKvs::gc()
 {
-    for (auto it = begin(); it != end(); ++it) {
-        if (it.isExpired()) {
-            it.remove();
-        }
-    }
+    const auto deadline = std::chrono::steady_clock::now() + GC_TIME_LIMIT;
+    uint checkedSlots = 0;
 
-    if (!lock()) {
-        return;
+    for (;;) {
+        if (!lock()) {
+            return;
+        }
+
+        const uint size = _h->tableSize;
+        const auto start = std::chrono::steady_clock::now();
+        auto now = start;
+        uint checkedItems = 0;
+        uint removed = 0;
+
+        auto hasMore = [&]() {
+            return checkedSlots < size && (checkedSlots < GC_MIN_SLOTS || (removed > 0 && removed * GC_EXPIRED_RATIO >= checkedItems));
+        };
+
+        do {
+            const uint first = (_h->gcIndex < size) ? _h->gcIndex : 0;
+            const uint last = first + std::min(size - first, GC_SLOTS);
+            removed += removeExpired(first, last, 0, &checkedItems);
+            _h->gcIndex = last;
+            checkedSlots += last - first;
+            now = std::chrono::steady_clock::now();
+        } while (hasMore() && now - start < GC_LOCK_TIME);
+        unlock();  // unlock
+
+        if (!hasMore() || now >= deadline) {
+            break;
+        }
+        yieldLock();
     }
-    rehash();
-    unlock();  // unlock
 }
 
 /*!
-  Internal use.
+  Adds a slot to the hash table and moves the items for it from the slot to be
+  split. Returns false if there is no memory for it; then the table is not
+  changed. The lock must be held.
 */
-void TSharedMemoryKvs::rehash()
+bool TSharedMemoryKvs::grow()
 {
-    if (loadFactor() < 0.2) {
-        // do nothing
-        return;
+    const uint newidx = _h->tableSize;
+    if (newidx >= MAX_TABLE_SIZE) {
+        return false;
     }
 
-    uintptr_t *const oldt = _h->hashg();
-    uint oldsize = _h->tableSize;
-    uint newsize = oldsize;
-
-    // Creates new table
-    if (count() / (float)_h->tableSize > 0.5) {
-        newsize = oldsize * 2;  // new table size
-    }
-
-    auto *ptr = driver()->calloc(newsize, sizeof(uintptr_t));
-    if (!ptr) {
-        // Keeps the current table
-        tSystemError("Not enough space for rehash.  table size:{}", newsize);
-        return;
-    }
-    _h->tableSize = newsize;
-    _h->setHashg(ptr);
-
-    for (uint i = 0; i < oldsize; i++) {
-        uintptr_t g = *(oldt + i);
-        void *pbucket = (g && g != (uintptr_t)-1) ? (char *)_h + g : nullptr;
-
-        if (!pbucket) {
-            continue;
+    const int segno = segmentOf(newidx);
+    if (!_h->segments[segno]) {
+        // Not cleared, since a slot is not read until it is added
+        void *ptr = driver()->malloc(segmentSize(segno) * sizeof(uint64_t));
+        if (!ptr) {
+            tSystemDebug("Not enough space for the hash table.  table size:{}", newidx);
+            return false;
         }
+        _h->setSegment(segno, ptr);
+    }
 
-        auto [key, _] = readKeyAndExpires((const char *)pbucket, driver()->allocSize(pbucket));  // key not copied
+    const uint base = std::bit_floor(newidx);
+    uint64_t *slot = _h->slot(newidx - base);  // the slot to be split
+    uint64_t *newslot = _h->slot(newidx);
+    uint64_t *link = slot;
+    uint64_t *newlink = newslot;
+    storeRelaxed(*newslot, (uint64_t)0);
+
+    while (item_t *item = _h->item(*link)) {
+        auto [key, _] = readItem(driver(), item);  // key not copied
         if (key.isNull()) {
             Q_ASSERT(0);
-            continue;
+            break;
         }
 
-        int newidx = index(key);
-        while (_h->bucketPtr(newidx)) {
-            newidx = next(newidx);
+        if (hashValue(key) & base) {
+            // Moves the item
+            storeRelaxed(*newlink, linkTo(*newlink, linkOffset(*link)));
+            storeRelaxed(*link, linkTo(*link, linkOffset(item->nextg)));
+            newlink = &item->nextg;
+        } else {
+            link = &item->nextg;
         }
-        _h->setBucketPtr(newidx, pbucket);
     }
-
-    _h->freeCount = 0;
-    //driver()->dump();
-    driver()->free(oldt);
-}
-
-
-uint TSharedMemoryKvs::index(const QByteArray &key) const
-{
-    return XXH3_64bits(key.constData(), key.size()) % _h->tableSize;
-}
-
-
-uint TSharedMemoryKvs::next(uint index) const
-{
-    return (index + 1) % _h->tableSize;
+    storeRelaxed(*newlink, linkTo(*newlink, 0));
+    updateFilter(slot);
+    updateFilter(newslot);
+    storeRelaxed(_h->tableSize, newidx + 1);
+    return true;
 }
 
 /*!
@@ -865,20 +1044,40 @@ const QByteArray &TSharedMemoryKvs::WriteLockingIterator::operator*() const
 void TSharedMemoryKvs::WriteLockingIterator::search()
 {
     _tmpbk.clear();
+    _item = 0;
+
+    if (_it == _hash->tableSize()) {
+        return;
+    }
 
     if (_hash->count() == 0) {
         _it = _hash->tableSize();
         return;
     }
 
-    if (_it == _hash->tableSize()) {
-        return;
-    }
-
-    while (++_it < _hash->tableSize()) {
-        if (_hash->find(_it, _tmpbk)) {
-            break;
+    for (;;) {
+        while (!_next) {
+            if (++_it >= _hash->tableSize()) {
+                return;  // end
+            }
+            _next = linkOffset(*_hash->_h->slot(_it));
         }
+
+        _item = _next;
+        item_t *item = _hash->_h->item(_item);
+        const size_t size = bucketSize(_hash->driver(), item);
+        if (!size) {
+            // error
+            Q_ASSERT(0);
+            _item = _next = 0;
+            continue;
+        }
+
+        _next = linkOffset(item->nextg);
+        QByteArray buf = QByteArray::fromRawData(item->bucket(), size);
+        QDataStream ds(buf);
+        ds >> _tmpbk;
+        return;
     }
 }
 
@@ -892,8 +1091,15 @@ TSharedMemoryKvs::WriteLockingIterator &TSharedMemoryKvs::WriteLockingIterator::
 
 void TSharedMemoryKvs::WriteLockingIterator::remove()
 {
-    if (_it < _hash->tableSize()) {
-        _hash->remove(_it);
+    if (_item) {
+        uint64_t *slot = _hash->_h->slot(_it);
+        uint64_t *link = slot;
+        while (linkOffset(*link) && linkOffset(*link) != _item) {
+            link = &_hash->_h->item(*link)->nextg;
+        }
+        _hash->removeItem(link);
+        _hash->updateFilter(slot);
+        _item = 0;
     }
     _tmpbk.clear();
 }
