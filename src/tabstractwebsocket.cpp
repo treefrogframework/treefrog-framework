@@ -197,7 +197,7 @@ int TAbstractWebSocket::parse(QByteArray &recvData)
             dshdr.setByteOrder(QDataStream::BigEndian);
             QIODevice *devhdr = dshdr.device();
 
-            if (Q_UNLIKELY(devhdr->bytesAvailable() < 2)) {
+            if (devhdr->bytesAvailable() < 2) {
                 goto parse_end;
             }
 
@@ -210,11 +210,11 @@ int TAbstractWebSocket::parse(QByteArray &recvData)
             // payload length
             switch (len) {
             case 126:
-                if (Q_UNLIKELY(devhdr->bytesAvailable() < (int)sizeof(w))) {
+                if (devhdr->bytesAvailable() < (int)sizeof(w)) {
                     goto parse_end;
                 }
                 dshdr >> w;
-                if (Q_UNLIKELY(w < 126)) {
+                if (w < 126) [[unlikely]] {
                     tSystemError("WebSocket protocol error  [{}:{}]", __FILE__, __LINE__);
                     return -1;
                 }
@@ -222,11 +222,11 @@ int TAbstractWebSocket::parse(QByteArray &recvData)
                 break;
 
             case 127:
-                if (Q_UNLIKELY(devhdr->bytesAvailable() < (int)sizeof(d))) {
+                if (devhdr->bytesAvailable() < (int)sizeof(d)) {
                     goto parse_end;
                 }
                 dshdr >> d;
-                if (Q_UNLIKELY(d <= 0xFFFF)) {
+                if (d <= 0xFFFF) [[unlikely]] {
                     tSystemError("WebSocket protocol error  [{}:{}]", __FILE__, __LINE__);
                     return -1;
                 }
@@ -240,7 +240,7 @@ int TAbstractWebSocket::parse(QByteArray &recvData)
 
             // Mask key
             if (maskFlag) {
-                if (Q_UNLIKELY(devhdr->bytesAvailable() < (int)sizeof(n))) {
+                if (devhdr->bytesAvailable() < (int)sizeof(n)) {
                     goto parse_end;
                 }
                 dshdr >> n;
@@ -272,7 +272,7 @@ int TAbstractWebSocket::parse(QByteArray &recvData)
             tSystemDebug("WebSocket reading payload:  available length:{}", dev->bytesAvailable());
             tSystemDebug("WebSocket parsing  length to read:{}  current buf len:{}", (quint64)pfrm->payloadLength(), (qint64)pfrm->payload().size());
             uint64_t size = std::min((uint64_t)(pfrm->payloadLength() - pfrm->payload().size()), (uint64_t)dev->bytesAvailable());
-            if (Q_UNLIKELY(size == 0)) {
+            if (size == 0) [[unlikely]] {
                 Q_ASSERT(0);
                 break;
             }
@@ -313,7 +313,7 @@ int TAbstractWebSocket::parse(QByteArray &recvData)
         }
 
         if (pfrm->state() == TWebSocketFrame::ProcessingState::Completed) {
-            if (Q_UNLIKELY(!pfrm->validate())) {
+            if (!pfrm->validate()) [[unlikely]] {
                 pfrm->clear();
                 continue;
             }

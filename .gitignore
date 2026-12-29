@@ -32,10 +32,12 @@ tools/tfserver/tadpole
 tools/tmake/test/tmaketest
 tools/tmake/tmake
 tools/tspawn/tspawn
+src/test/accessvalidator/accessvalidator
 src/test/backgroundprocess/backgroundprocess
 src/test/buildtest/buildtest
 src/test/compression/compression
 src/test/criteria/criteria
+src/test/csrfprotection/csrfprotection
 src/test/dbenvironment/dbenvironment
 src/test/fieldnametovariablename/fieldnametovariablename
 src/test/filesession/filesession

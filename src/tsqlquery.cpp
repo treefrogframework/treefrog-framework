@@ -157,7 +157,7 @@ QString TSqlQuery::formatValue(const QVariant &val, const QMetaType &type, int d
 QString TSqlQuery::formatValue(const QVariant &val, const QMetaType &type, const QSqlDriver *driver)
 {
     QMetaType metaType = type;
-    if (Q_UNLIKELY(!metaType.isValid())) {
+    if (!metaType.isValid()) {
         metaType = val.metaType();
     }
 

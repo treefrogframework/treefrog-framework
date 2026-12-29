@@ -172,7 +172,7 @@ TAbstractController *Tf::currentController()
     switch (Tf::app()->multiProcessingModule()) {
     case TWebApplication::MultiProcessingModule::Thread: {
         TActionThread *context = dynamic_cast<TActionThread *>(QThread::currentThread());
-        if (Q_LIKELY(context)) {
+        if (context) [[likely]] {
             return context->currentController();
         }
         break; }

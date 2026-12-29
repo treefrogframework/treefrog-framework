@@ -283,7 +283,7 @@ void TWebSocketWorker::execute(int opcode, const QByteArray &payload)
 
     open_error:
         // transaction
-        if (Q_UNLIKELY(endpoint->rollbackRequested())) {
+        if (endpoint->rollbackRequested()) {
             rollbackTransactions();
         } else {
             // Commits a transaction to the database

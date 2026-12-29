@@ -60,7 +60,7 @@ inline QMetaMethod TDispatcher<T>::method(const QByteArray &methodName, int argC
         QByteArrayLiteral("(QString,QString,QString,QString,QString,QString,QString,QString,QString,QString)")};
 
     object();
-    if (Q_UNLIKELY(!_ptr)) {
+    if (!_ptr) [[unlikely]] {
         tSystemDebug("Failed to invoke, no such class: {}", _metaType);
         return QMetaMethod();
     }
@@ -91,12 +91,19 @@ inline QMetaMethod TDispatcher<T>::method(const QByteArray &methodName, int argC
         }
     }
 
-    if (Q_UNLIKELY(idx < 0)) {
+    if (idx < 0) [[unlikely]] {
         tSystemDebug("No such method: {}", methodName);
         return QMetaMethod();
     }
 
-    return _ptr->metaObject()->method(idx);
+    // The lookup ends at a NUL, so it finds 'admin' by a name such as "admin()\0" in the URL.
+    // The name must be the same as the one checked by the access rules.
+    QMetaMethod found = _ptr->metaObject()->method(idx);
+    if (found.name() != methodName) [[unlikely]] {
+        tSystemWarn("Invalid method name: {}", methodName.toPercentEncoding().data());
+        return QMetaMethod();
+    }
+    return found;
 }
 
 
@@ -118,7 +125,7 @@ inline bool TDispatcher<T>::invoke(const QByteArray &method, const QStringList &
     bool ret = false;
     QMetaMethod mm = this->method(method, args.count());
 
-    if (Q_UNLIKELY(!mm.isValid())) {
+    if (!mm.isValid()) [[unlikely]] {
         tSystemDebug("Failed to invoke method: {}", method);
     } else {
         tSystemDebug("Invoke method: {}", (_metaType + "." + method));
@@ -187,7 +194,7 @@ inline T *TDispatcher<T>::object()
 {
     if (!_ptr) {
         auto factory = Tf::objectFactories()->value(_metaType.toLatin1().toLower(), nullptr);
-        if (Q_LIKELY(factory)) {
+        if (factory) {
             auto p = factory();
             _ptr = dynamic_cast<T *>(p);
             if (!_ptr) {

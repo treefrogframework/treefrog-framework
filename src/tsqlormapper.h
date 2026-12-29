@@ -500,7 +500,7 @@ inline QString TSqlORMapper<T>::selectStatement() const
         }
     }
 
-    if (Q_UNLIKELY(!valid)) {
+    if (!valid) [[unlikely]] {
         return QString();
     }
 
@@ -525,7 +525,7 @@ inline QString TSqlORMapper<T>::selectStatement() const
         }
     }
 
-    if (Q_LIKELY(!filter.isEmpty())) {
+    if (!filter.isEmpty()) {
         query.append(QLatin1String(" WHERE ")).append(filter);
     }
 

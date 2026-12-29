@@ -25,7 +25,7 @@ public:
     bool await_suspend(std::coroutine_handle<TUringTask::promise_type> handle)
     {
         _handle = handle;
-        if (TUringServer::instance()->addRecv(_sd, _buf, _len, _msecs, this) < 0) {
+        if (TUringServer::instance()->addRecv(_sd, _buf, _len, _msecs, this) < 0) [[unlikely]] {
             tSystemError("AsyncRecv: failed to add a request  fd:{}", _sd);
             _cqeres = -EIO;
             return false;
@@ -75,7 +75,7 @@ public:
                 _state = State::WaitForPollOut;
                 return !added(TUringServer::instance()->addPoll(_sd, (POLLOUT | POLLERR | POLLHUP), SEND_TIMEOUT, this));
             }
-            if (_cqeres <= 0) {
+            if (_cqeres <= 0) [[unlikely]] {
                 _error = (_cqeres < 0) ? _cqeres : -EPIPE;
                 return true;
             }
@@ -111,7 +111,7 @@ private:
 
     bool added(int res)
     {
-        if (res < 0) {
+        if (res < 0) [[unlikely]] {
             tSystemError("AsyncSend: failed to add a request  fd:{}", _sd);
             _error = -EIO;
             return false;
@@ -169,7 +169,7 @@ public:
     {
         switch (_state) {
         case State::Reading:
-            if (_cqeres <= 0) {
+            if (_cqeres <= 0) [[unlikely]] {
                 _error = _cqeres;  // Error, or the file was truncated if 0
                 return true;
             }
@@ -182,7 +182,7 @@ public:
                 _state = State::WaitForPollOut;
                 return !added(TUringServer::instance()->addPoll(_sd, (POLLOUT | POLLERR | POLLHUP), SEND_TIMEOUT, this));
             }
-            if (_cqeres <= 0) {
+            if (_cqeres <= 0) [[unlikely]] {
                 _error = (_cqeres < 0) ? _cqeres : -EPIPE;
                 return true;
             }
@@ -232,7 +232,7 @@ private:
 
     bool added(int res)
     {
-        if (res < 0) {
+        if (res < 0) [[unlikely]] {
             tSystemError("AsyncSendFile: failed to add a request  fd:{} res:{}", _sd, res);
             _error = -EIO;
             return false;
@@ -259,7 +259,7 @@ public:
     bool await_suspend(std::coroutine_handle<TUringTask::promise_type> handle)
     {
         _handle = handle;
-        if (TUringServer::instance()->addWrite(_fd, _buf, _len, this) < 0) {
+        if (TUringServer::instance()->addWrite(_fd, _buf, _len, this) < 0) [[unlikely]] {
             tSystemError("AsyncWrite: failed to add a request  fd:{}", _fd);
             _cqeres = -EIO;
             return false;

@@ -151,7 +151,7 @@ bool THttpSocket::waitForSending()
 // Sends all the data. Returns -1 and closes the socket if failed.
 int64_t THttpSocket::sendData(const char *data, int64_t size, int flags)
 {
-    if (Q_UNLIKELY(_socket <= 0)) {
+    if (_socket <= 0) [[unlikely]] {
         throw StandardException("Logic error", __FILE__, __LINE__);
     }
 
@@ -163,7 +163,7 @@ int64_t THttpSocket::sendData(const char *data, int64_t size, int flags)
         }
 #endif
         int64_t written = tf_send(_socket, data + total, std::min(size - total, WRITE_LENGTH), flags);
-        if (Q_LIKELY(written > 0)) {
+        if (written > 0) {
             total += written;
             continue;
         }
@@ -251,7 +251,7 @@ int64_t THttpSocket::sendFile(int fd, int64_t offset, int64_t size)
 
 int THttpSocket::readRawData(char *data, int size, int msecs)
 {
-    if (Q_UNLIKELY(_socket <= 0)) {
+    if (_socket <= 0) [[unlikely]] {
         throw StandardException("Logic error", __FILE__, __LINE__);
     }
 
@@ -336,7 +336,7 @@ bool THttpSocket::waitForReadyReadRequest(int msecs)
                     _header = THttpRequestHeader{_readBuffer};
                 }
 
-                if (Q_UNLIKELY(systemLimitBodyBytes > 0 && _header.contentLength() > systemLimitBodyBytes)) {
+                if (systemLimitBodyBytes > 0 && _header.contentLength() > systemLimitBodyBytes) [[unlikely]] {
                     throw ClientErrorException((int)Tf::StatusCode::RequestEntityTooLarge);  // Request Entity Too Large
                 }
 
@@ -344,7 +344,7 @@ bool THttpSocket::waitForReadyReadRequest(int msecs)
 
                 if (_header.contentLength() > READ_THRESHOLD_LENGTH || (_header.contentLength() > 0 && _header.contentType().trimmed().startsWith("multipart/form-data"))) {
                     // Writes to file buffer
-                    if (Q_UNLIKELY(!_fileBuffer.open())) {
+                    if (!_fileBuffer.open()) [[unlikely]] {
                         throw RuntimeException(QLatin1String("temporary file open error: ") + _fileBuffer.fileTemplate(), __FILE__, __LINE__);
                     }
                     _fileBuffer.resize(0);  // truncate

@@ -195,7 +195,7 @@ void TUringServer::run()
             } while ((cohandle = _resumeHandlers.pop()));
         }
 
-        if (_stopped) [[unlikely]] {
+        if (_stopped) {
             if (!stopTimer.isValid()) {
                 // Accepts no more, and waits for the requests in progress
                 stopTimer.start();
@@ -232,7 +232,7 @@ void TUringServer::run()
         io_uring_cqe *cqe = nullptr;
         int res = io_uring_submit_and_wait_timeout(&_ring, &cqe, 1, &ts, nullptr);
 
-        if (!io_uring_cq_ready(&_ring)) [[unlikely]] {
+        if (!io_uring_cq_ready(&_ring)) {
             // Returns the number of the submitted requests if timed out after submitting
             if (res >= 0 || res == -EINTR) {
                 continue;
@@ -272,18 +272,18 @@ void TUringServer::run()
 void TUringServer::handleCqe(const io_uring_cqe *cqe, TAwaitBase *accepter)
 {
     void *user_data = io_uring_cqe_get_data(cqe);
-    if (!user_data) [[unlikely]] {
+    if (!user_data) {
         return;
     }
 
-    if (user_data == (void*)UD_NOTIFY) [[unlikely]] {
+    if (user_data == (void*)UD_NOTIFY) {
         if (!(cqe->flags & IORING_CQE_F_MORE)) {
             addNotifyEvent();
         }
         return;
     }
 
-    if (user_data == (void*)UD_ACCEPT_RETRY) [[unlikely]] {
+    if (user_data == (void*)UD_ACCEPT_RETRY) {
         if (!_stopped) {
             addAccept(_listenSocket, accepter);
         }
@@ -343,7 +343,7 @@ void TUringServer::handleCqe(const io_uring_cqe *cqe, TAwaitBase *accepter)
         }
 
         // Another CQE follows if IORING_CQE_F_MORE is set, i.e. the notification of zerocopy send
-        if (!(cqe->flags & IORING_CQE_F_MORE)) [[likely]] {
+        if (!(cqe->flags & IORING_CQE_F_MORE)) {
             if (--await->_sqecounter == 0 && await->_handle && !await->_handle.done()) {
                 if (await->_timedout && await->_cqeres == -ECANCELED) {
                     await->_cqeres = -ETIME;
@@ -432,7 +432,7 @@ void TUringServer::submit() const
 int TUringServer::addLinkTimeout(io_uring_sqe *sqe, int msecs, TAwaitBase *await) const
 {
     io_uring_sqe *timeout = getSqe();
-    if (!timeout) {
+    if (!timeout) [[unlikely]] {
         return -1;
     }
 
@@ -489,7 +489,7 @@ bool TUringServer::isAutoReloadingEnabled()
 int TUringServer::addAccept(int fd, TAwaitBase* await) const
 {
     io_uring_sqe *sqe = getSqe();
-    if (!sqe) {
+    if (!sqe) [[unlikely]] {
         return -1;
     }
 
@@ -507,7 +507,7 @@ int TUringServer::addAccept(int fd, TAwaitBase* await) const
 int TUringServer::addRecv(int fd, void* buf, size_t len, int msecs, TAwaitBase* await) const
 {
     io_uring_sqe *sqe = getSqe(2);
-    if (!sqe) {
+    if (!sqe) [[unlikely]] {
         return -1;
     }
 
@@ -529,7 +529,7 @@ int TUringServer::addRecv(int fd, void* buf, size_t len, int msecs, TAwaitBase* 
 int TUringServer::addSend(int fd, const void* buf, size_t len, int flags, TAwaitBase* await) const
 {
     io_uring_sqe *sqe = getSqe();
-    if (!sqe) {
+    if (!sqe) [[unlikely]] {
         return -1;
     }
     io_uring_prep_send(sqe, fd, buf, len, flags);
@@ -546,7 +546,7 @@ int TUringServer::addSend(int fd, const void* buf, size_t len, int flags, TAwait
 int TUringServer::addSendZc(int fd, const void* buf, size_t len, TAwaitBase* await) const
 {
     io_uring_sqe *sqe = getSqe();
-    if (!sqe) {
+    if (!sqe) [[unlikely]] {
         return -1;
     }
     io_uring_prep_send_zc(sqe, fd, buf, len, 0, 0);
@@ -564,7 +564,7 @@ int TUringServer::addSendZc(int fd, const void* buf, size_t len, TAwaitBase* awa
 int TUringServer::addSplice(int fdin, int64_t offin, int fdout, size_t len, uint flags, TAwaitBase *await) const
 {
     io_uring_sqe *sqe = getSqe();
-    if (!sqe) {
+    if (!sqe) [[unlikely]] {
         return -1;
     }
 
@@ -582,7 +582,7 @@ int TUringServer::addSplice(int fdin, int64_t offin, int fdout, size_t len, uint
 int TUringServer::addPoll(int sd, uint poll_mask, int msecs, TAwaitBase *await) const
 {
     io_uring_sqe *sqe = getSqe(2);
-    if (!sqe) {
+    if (!sqe) [[unlikely]] {
         return -1;
     }
 
@@ -604,7 +604,7 @@ int TUringServer::addPoll(int sd, uint poll_mask, int msecs, TAwaitBase *await) 
 int TUringServer::addWrite(int fd, const void* buf, size_t len, TAwaitBase* await) const
 {
     io_uring_sqe *sqe = getSqe();
-    if (!sqe) {
+    if (!sqe) [[unlikely]] {
         return -1;
     }
     io_uring_prep_write(sqe, fd, buf, len, -1);

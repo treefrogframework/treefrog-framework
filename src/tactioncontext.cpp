@@ -126,13 +126,13 @@ void TActionContext::execute(THttpRequest &request)
         if (!route.exists) {
             // Default URL routing
 
-            if (Q_UNLIKELY(directViewRenderMode())) {  // Direct view render mode?
+            if (directViewRenderMode()) {  // Direct view render mode?
                 // Direct view setting
                 route.setRouting(QByteArrayLiteral("directcontroller"), QByteArrayLiteral("show"), components);
             } else {
                 QByteArray c = components.value(0).toLatin1().toLower();
-                if (Q_LIKELY(!c.isEmpty())) {
-                    if (Q_LIKELY(!TActionController::disabledControllers().contains(c))) {  // Can not call 'ApplicationController'
+                if (!c.isEmpty()) {
+                    if (!TActionController::disabledControllers().contains(c)) [[likely]] {  // Can not call 'ApplicationController'
                         // Default action: "index"
                         QByteArray action = components.value(1, QStringLiteral("index")).toLatin1();
                         route.setRouting(c + QByteArrayLiteral("controller"), action, components.mid(2));
@@ -193,7 +193,7 @@ void TActionContext::execute(THttpRequest &request)
             }
 
             // Do filters
-            if (Q_LIKELY(_currController->preFilter())) {
+            if (_currController->preFilter()) {
                 // Dispatches
                 bool inv = ctlrDispatcher.invoke(route.action, route.params);
                 if (!inv) {
@@ -221,7 +221,7 @@ void TActionContext::execute(THttpRequest &request)
                 path = route.controller;
             }
 
-            if (Q_LIKELY(method == Tf::HttpMethod::Get)) {  // GET Method
+            if (method == Tf::HttpMethod::Get) {  // GET Method
                 QString canonicalPath = QUrl(QStringLiteral(".")).resolved(QUrl(path)).toString().mid(1);
                 QFile reqPath(Tf::app()->publicPath() + canonicalPath);
                 QFileInfo fi(reqPath);
@@ -336,7 +336,7 @@ void TActionContext::flushResponse(TActionController *controller, bool immediate
     // Post filter
     controller->postFilter();
 
-    if (Q_UNLIKELY(controller->rollbackRequested())) {
+    if (controller->rollbackRequested()) {
         rollbackTransactions();
     } else {
         // Commits a transaction to the database
@@ -346,7 +346,7 @@ void TActionContext::flushResponse(TActionController *controller, bool immediate
     // Session store
     if (controller->sessionEnabled()) {
         bool stored = TSessionManager::instance().store(controller->session());
-        if (Q_LIKELY(stored)) {
+        if (stored) [[likely]] {
             controller->addCookie(TSession::sessionName(), controller->session().id(), SessionCookieMaxAge,
                 SessionCookiePath, SessionCookieDomain, false, true, SessionCookieSameSite);
 
@@ -362,7 +362,7 @@ void TActionContext::flushResponse(TActionController *controller, bool immediate
     releaseKvsDatabases();
 
     // WebSocket tasks
-    if (Q_UNLIKELY(!controller->_taskList.isEmpty())) {
+    if (!controller->_taskList.isEmpty()) {
         QVariantList lst;
         for (auto &task : (const QList<QPair<int, QVariant>> &)controller->_taskList) {
             const QVariant &taskData = task.second;
@@ -408,7 +408,7 @@ void TActionContext::flushResponse(TActionController *controller, bool immediate
 
     // Sets the default status code of HTTP response
     int responseBytes = 0;
-    if (Q_UNLIKELY(controller->_response.isBodyNull())) {
+    if (controller->_response.isBodyNull()) [[unlikely]] {
         THttpResponseHeader header;
         responseBytes = writeResponse(Tf::StatusCode::NotFound, header);
         _accessLogger.setStatusCode(header.statusCode());

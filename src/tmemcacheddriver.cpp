@@ -122,7 +122,7 @@ bool TMemcachedDriver::command(const QByteArray &cmd)
 */
 QByteArray TMemcachedDriver::request(const QByteArray &command, int msecs)
 {
-    if (Q_UNLIKELY(!isOpen())) {
+    if (!isOpen()) [[unlikely]] {
         tSystemError("Not open memcached session  [{}:{}]", __FILE__, __LINE__);
         return QByteArray();
     }

@@ -77,7 +77,7 @@ QString TSqlObject::tableName() const
     QString tblName;
     QString clsname(metaObject()->className());
 
-    if (Q_LIKELY(clsname.endsWith(ObjectStr))) {
+    if (clsname.endsWith(ObjectStr)) {
         clsname.resize(clsname.length() - ObjectStr.length());
     }
 
@@ -201,7 +201,7 @@ bool TSqlObject::create()
     TSqlQuery query(database.sqlDatabase());
     bool ret = query.exec(ins);
     _sqlError = query.lastError();
-    if (Q_LIKELY(ret)) {
+    if (ret) [[likely]] {
         // Gets the last inserted value of auto-value field
         if (autoValueIndex() >= 0) {
             QVariant lastid = query.lastInsertId();
@@ -210,7 +210,7 @@ bool TSqlObject::create()
                 // For PostgreSQL without OIDS
                 ret = query.exec(QStringLiteral("SELECT LASTVAL()"));
                 _sqlError = query.lastError();
-                if (Q_LIKELY(ret)) {
+                if (ret) [[likely]] {
                     lastid = query.getNextValue();
                 }
             }

@@ -31,7 +31,7 @@ TEpollHttpSocket *TEpollHttpSocket::accept(int listeningSocket)
 
     int actfd = tf_accept4(listeningSocket, (sockaddr *)&addr, &addrlen, SOCK_CLOEXEC | SOCK_NONBLOCK);
     int err = errno;
-    if (Q_UNLIKELY(actfd < 0)) {
+    if (actfd < 0) {
         if (err != EAGAIN) {
             tSystemWarn("Failed accept.  errno:{}", err);
         }
@@ -46,7 +46,7 @@ TEpollHttpSocket *TEpollHttpSocket::create(int socketDescriptor, const QHostAddr
 {
     TEpollHttpSocket *sock = nullptr;
 
-    if (Q_LIKELY(socketDescriptor > 0)) {
+    if (socketDescriptor > 0) [[likely]] {
         sock = new TEpollHttpSocket(socketDescriptor, address);
     }
 
@@ -113,7 +113,7 @@ int TEpollHttpSocket::recv()
 bool TEpollHttpSocket::seekRecvBuffer(int pos)
 {
     int len = _recvBuffer.size();
-    if (Q_UNLIKELY(pos <= 0 || len + pos > _recvBuffer.capacity())) {
+    if (pos <= 0 || len + pos > _recvBuffer.capacity()) [[unlikely]] {
         return false;
     }
 
@@ -181,11 +181,11 @@ void TEpollHttpSocket::releaseWorker()
 
 void TEpollHttpSocket::parse()
 {
-    if (Q_UNLIKELY(systemLimitBodyBytes < 0)) {
+    if (systemLimitBodyBytes < 0) {
         systemLimitBodyBytes = Tf::appSettings()->value(Tf::LimitRequestBody).toLongLong();
     }
 
-    if (Q_LIKELY(_lengthToRead < 0)) {
+    if (_lengthToRead < 0) {
         int idx = _recvBuffer.indexOf(CRLFCRLF);
         if (idx > 0) {
             THttpRequestHeader header(_recvBuffer);

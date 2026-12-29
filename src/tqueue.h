@@ -60,7 +60,7 @@ inline void TQueue<T>::enqueue(T val)
         Node *tail = _queTail.load();
         Node *next = tail->next.load();
 
-        if (Q_UNLIKELY(tail != _queTail.load())) {
+        if (tail != _queTail.load()) {
             continue;
         }
 
@@ -89,7 +89,7 @@ inline std::optional<T> TQueue<T>::dequeue()
         Node *tail = _queTail.load();
         next = Tf::hazardPtrForQueue().guard<Node>(&head->next);
 
-        if (Q_UNLIKELY(head != _queHead.load())) {
+        if (head != _queHead.load()) {
             continue;
         }
 
@@ -101,7 +101,7 @@ inline std::optional<T> TQueue<T>::dequeue()
                 break;
             }
         } else {
-            if (Q_UNLIKELY(!next)) {
+            if (!next) {
                 continue;
             }
 

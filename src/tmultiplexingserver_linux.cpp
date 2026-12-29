@@ -42,7 +42,7 @@ void TMultiplexingServer::instantiate(int listeningSocket)
 
 TMultiplexingServer *TMultiplexingServer::instance()
 {
-    if (Q_UNLIKELY(!multiplexingServer)) {
+    if (!multiplexingServer) [[unlikely]] {
         Tf::fatal("Call TMultiplexingServer::instantiate() function first");
     }
     return multiplexingServer.get();
@@ -140,7 +140,7 @@ int TMultiplexingServer::processEvents(int maxMilliSeconds)
             }
 
             TEpollSocket *acceptedSock = TEpollHttpSocket::accept(_listenSocket);
-            if (Q_LIKELY(acceptedSock)) {
+            if (acceptedSock) {
                 if (!acceptedSock->watch()) {
                     acceptedSock->dispose();
                 }
@@ -164,7 +164,7 @@ int TMultiplexingServer::processEvents(int maxMilliSeconds)
 
                 // Send data
                 int len = TEpoll::instance()->send(sock);
-                if (Q_UNLIKELY(len < 0)) {
+                if (len < 0) [[unlikely]] {
                     TEpoll::instance()->deletePoll(sock);
                     sock->dispose();
                     continue;
@@ -175,7 +175,7 @@ int TMultiplexingServer::processEvents(int maxMilliSeconds)
                 try {
                     // Receive data
                     int len = TEpoll::instance()->recv(sock);
-                    if (Q_UNLIKELY(len < 0)) {
+                    if (len < 0) {
                         TEpoll::instance()->deletePoll(sock);
                         sock->dispose();
                         continue;
@@ -236,7 +236,7 @@ void TMultiplexingServer::run()
         // Check keep-alive timeout for HTTP sockets
         if (keepAlivetimeout > 0 && idleTimer.elapsed() >= 1000) {
             for (auto *http : (const QList<TEpollHttpSocket *> &)TEpollHttpSocket::allSockets()) {
-                if (Q_UNLIKELY(http->socketDescriptor() != _listenSocket && http->idleTime() >= keepAlivetimeout)) {
+                if (http->socketDescriptor() != _listenSocket && http->idleTime() >= keepAlivetimeout) {
                     tSystemDebug("KeepAlive timeout: socket:{}", http->socketDescriptor());
                     TEpoll::instance()->deletePoll(http);
                     http->dispose();

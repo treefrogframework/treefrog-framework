@@ -120,7 +120,7 @@ void TActionThread::run()
 
             // WebSocket?
             QByteArray connectionHeader = request.header().rawHeader(QByteArrayLiteral("Connection")).toLower();
-            if (Q_UNLIKELY(connectionHeader.contains("upgrade"))) {
+            if (connectionHeader.contains("upgrade")) {
                 QByteArray upgradeHeader = request.header().rawHeader(QByteArrayLiteral("Upgrade")).toLower();
                 tSystemDebug("Upgrade: {}", (const char*)upgradeHeader.data());
                 if (upgradeHeader == "websocket") {
@@ -194,12 +194,12 @@ THttpRequest TActionThread::readRequest(THttpSocket *socket)
             return socket->read();
         }
 
-        if (Q_UNLIKELY(socket->state() != QAbstractSocket::ConnectedState)) {
+        if (socket->state() != QAbstractSocket::ConnectedState) {
             break;
         }
 
         // Check idle timeout
-        if (Q_UNLIKELY(keepAliveTimeout() > 0 && socket->idleTime() >= keepAliveTimeout())) {
+        if (keepAliveTimeout() > 0 && socket->idleTime() >= keepAliveTimeout()) {
             tSystemWarn("Reading a socket timed out after {} seconds. Descriptor:{}", keepAliveTimeout(), (int)socket->socketDescriptor());
             break;
         }

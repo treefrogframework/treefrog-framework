@@ -37,13 +37,13 @@ void THazardRemoverThread::run()
             while (hpr) {
                 guardp = hpr->hazptr.load(&mark);
                 if (mark && guardp == nullptr) {  // unused pointer
-                    if (Q_LIKELY(hpm.pop(hpr, prevHpr))) {
+                    if (hpm.pop(hpr, prevHpr)) {
                         delete hpr;
                         hpr = prevHpr->next;
                         continue;
                     }
                 }
-                if (Q_UNLIKELY(crtObj == guardp)) {
+                if (crtObj == guardp) {
                     break;
                 }
                 prevHpr = hpr;
@@ -97,7 +97,7 @@ void THazardPtrManager::push(THazardPtrRecord *ptr)
 
 bool THazardPtrManager::pop(THazardPtrRecord *ptr, THazardPtrRecord *prev)
 {
-    if (Q_LIKELY(ptr && prev)) {
+    if (ptr && prev) {
         prev->next = ptr->next;
         _hprCount--;
         return true;
@@ -126,7 +126,7 @@ void THazardPtrManager::push(THazardObject *obj)
 
 bool THazardPtrManager::pop(THazardObject *obj, THazardObject *prev)
 {
-    if (Q_LIKELY(obj && prev)) {
+    if (obj && prev) {
         prev->_next = obj->_next;
         _objCount--;
         return true;

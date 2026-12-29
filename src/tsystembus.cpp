@@ -117,7 +117,7 @@ void TSystemBus::writeBus()
     for (;;) {
         int len = _busSocket->write(_sendBuffer.data(), _sendBuffer.length());
 
-        if (Q_UNLIKELY(len < 0)) {
+        if (len < 0) [[unlikely]] {
             tSystemError("System Bus write error  res:{}  [{}:{}]", len, __FILE__, __LINE__);
             _sendBuffer.resize(0);
         } else {

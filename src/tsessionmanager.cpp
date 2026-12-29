@@ -33,7 +33,7 @@ TSession TSessionManager::findSession(const QByteArray &id)
 
     if (!id.isEmpty()) {
         TSessionStore *store = TSessionStoreFactory::create(storeType());
-        if (Q_LIKELY(store)) {
+        if (store) [[likely]] {
             session = store->find(id);
             TSessionStoreFactory::destroy(storeType(), store);
         } else {
@@ -53,7 +53,7 @@ bool TSessionManager::store(TSession &session)
 
     bool res = false;
     TSessionStore *store = TSessionStoreFactory::create(storeType());
-    if (Q_LIKELY(store)) {
+    if (store) [[likely]] {
         res = store->store(session);
         TSessionStoreFactory::destroy(storeType(), store);
     } else {
@@ -67,7 +67,7 @@ bool TSessionManager::remove(const QByteArray &id)
 {
     if (!id.isEmpty()) {
         TSessionStore *store = TSessionStoreFactory::create(storeType());
-        if (Q_LIKELY(store)) {
+        if (store) [[likely]] {
             bool ret = store->remove(id);
             TSessionStoreFactory::destroy(storeType(), store);
             return ret;

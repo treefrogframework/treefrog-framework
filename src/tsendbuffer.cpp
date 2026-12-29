@@ -75,7 +75,7 @@ void TSendBuffer::release()
 
 void *TSendBuffer::getData(int &size)
 {
-    if (Q_UNLIKELY(size <= 0)) {
+    if (size <= 0) [[unlikely]] {
         tSystemError("Invalid data size. [{}:{}]", __FILE__, __LINE__);
         return nullptr;
     }
@@ -92,7 +92,7 @@ void *TSendBuffer::getData(int &size)
 
     _arrayBuffer.reserve(size);
     size = _bodyFile->read(_arrayBuffer.data(), size);
-    if (Q_UNLIKELY(size < 0)) {
+    if (size < 0) [[unlikely]] {
         tSystemError("file read error: {}", _bodyFile->fileName());
         size = 0;
         release();
@@ -107,7 +107,7 @@ void *TSendBuffer::getData(int &size)
 
 bool TSendBuffer::seekData(int pos)
 {
-    if (Q_UNLIKELY(pos < 0)) {
+    if (pos < 0) [[unlikely]] {
         return false;
     }
 

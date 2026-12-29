@@ -84,7 +84,7 @@ int TEpoll::wait(int timeout)
     int err = errno;
     _polling = false;
 
-    if (Q_UNLIKELY(_numEvents < 0)) {
+    if (_numEvents < 0) [[unlikely]] {
         tSystemError("Failed epoll_wait() : errno:{}", err);
     }
 
@@ -99,7 +99,7 @@ TEpollSocket *TEpoll::next()
 
 bool TEpoll::canReceive() const
 {
-    if (Q_UNLIKELY(_eventIterator <= 0))
+    if (_eventIterator <= 0) [[unlikely]]
         return false;
 
     return (_events[_eventIterator - 1].events & EPOLLIN);
@@ -108,7 +108,7 @@ bool TEpoll::canReceive() const
 
 bool TEpoll::canSend() const
 {
-    if (Q_UNLIKELY(_eventIterator <= 0)) {
+    if (_eventIterator <= 0) [[unlikely]] {
         return false;
     }
     return (_events[_eventIterator - 1].events & EPOLLOUT);
@@ -145,7 +145,7 @@ bool TEpoll::addPoll(TEpollSocket *socket, int events)
 
     int ret = tf_epoll_ctl(_epollFd, EPOLL_CTL_ADD, socket->socketDescriptor(), &ev);
     int err = errno;
-    if (Q_UNLIKELY(ret < 0)) {
+    if (ret < 0) [[unlikely]] {
         if (err != EEXIST) {
             tSystemError("Failed epoll_ctl (EPOLL_CTL_ADD)  sd:{} errno:{}", socket->socketDescriptor(), err);
         } else {
@@ -169,7 +169,7 @@ bool TEpoll::modifyPoll(TEpollSocket *socket, int events)
 
     int ret = tf_epoll_ctl(_epollFd, EPOLL_CTL_MOD, socket->socketDescriptor(), &ev);
     int err = errno;
-    if (Q_UNLIKELY(ret < 0)) {
+    if (ret < 0) [[unlikely]] {
         tSystemError("Failed epoll_ctl (EPOLL_CTL_MOD)  sd:{} errno:{} ev:{:#x}", socket->socketDescriptor(), err, events);
     } else {
         tSystemDebug("OK epoll_ctl (EPOLL_CTL_MOD)  sd:{}", socket->socketDescriptor());
@@ -187,7 +187,7 @@ bool TEpoll::deletePoll(TEpollSocket *socket)
     int ret = tf_epoll_ctl(_epollFd, EPOLL_CTL_DEL, socket->socketDescriptor(), nullptr);
     int err = errno;
 
-    if (Q_UNLIKELY(ret < 0 && err != ENOENT)) {
+    if (ret < 0 && err != ENOENT) [[unlikely]] {
         tSystemError("Failed epoll_ctl (EPOLL_CTL_DEL)  sd:{} errno:{}", socket->socketDescriptor(), err);
     } else {
         tSystemDebug("OK epoll_ctl (EPOLL_CTL_DEL)  sd:{}", socket->socketDescriptor());
@@ -204,7 +204,7 @@ void TEpoll::dispatchEvents()
     while ((sd = _sendRequests.dequeue())) {
         TEpollSocket *sock = (*sd)->socket;
 
-        if (Q_UNLIKELY(sock->socketDescriptor() <= 0)) {
+        if (sock->socketDescriptor() <= 0) {
             continue;
         }
 
@@ -272,7 +272,7 @@ void TEpoll::setSendData(TEpollSocket *socket, const QByteArray &header, QIODevi
     QByteArray response = header;
     QFileInfo fi;
 
-    if (Q_LIKELY(body)) {
+    if (body) {
         QBuffer *buffer = dynamic_cast<QBuffer *>(body);
         if (buffer) {
             response += buffer->data();

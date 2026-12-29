@@ -94,11 +94,11 @@ void serialize(char *dst, const QByteArray &key, const QByteArray &value, int64_
 // Returns a null key if the bucket is broken.
 inline std::pair<QByteArray, int64_t> readKeyAndExpires(const char *bucket, size_t alcsize)
 {
-    if (alcsize < sizeof(quint32)) {
+    if (alcsize < sizeof(quint32)) [[unlikely]] {
         return {};
     }
     quint32 len = qFromBigEndian<quint32>(bucket);
-    if (len == 0xFFFFFFFF || sizeof(quint32) + (size_t)len + sizeof(qint64) > alcsize) {
+    if (len == 0xFFFFFFFF || sizeof(quint32) + (size_t)len + sizeof(qint64) > alcsize) [[unlikely]] {
         return {};
     }
     return {QByteArray::fromRawData(bucket + sizeof(quint32), len), qFromBigEndian<qint64>(bucket + sizeof(quint32) + len)};
@@ -109,7 +109,7 @@ inline std::pair<QByteArray, int64_t> readKeyAndExpires(const char *bucket, size
 inline bool readValue(const char *bucket, size_t alcsize, size_t keyLength, QByteArray &value)
 {
     size_t pos = sizeof(quint32) + keyLength + sizeof(qint64);
-    if (pos + sizeof(quint32) > alcsize) {
+    if (pos + sizeof(quint32) > alcsize) [[unlikely]] {
         return false;
     }
     quint32 len = qFromBigEndian<quint32>(bucket + pos);
@@ -118,7 +118,7 @@ inline bool readValue(const char *bucket, size_t alcsize, size_t keyLength, QByt
         value = QByteArray();  // null
         return true;
     }
-    if (pos + len > alcsize) {
+    if (pos + len > alcsize) [[unlikely]] {
         return false;
     }
     value = QByteArray(bucket + pos, len);
@@ -572,7 +572,7 @@ bool TSharedMemoryKvs::read(const QByteArray &key, int64_t now, uint64_t seq, QB
     value.clear();  // may hold an inconsistent value of the previous read
 
     const uint tableSize = loadRelaxed(_h->tableSize);
-    if (tableSize < FIRST_SEGMENT_SIZE || tableSize > MAX_TABLE_SIZE) {
+    if (tableSize < FIRST_SEGMENT_SIZE || tableSize > MAX_TABLE_SIZE) [[unlikely]] {
         return false;
     }
 
@@ -580,12 +580,12 @@ bool TSharedMemoryKvs::read(const QByteArray &key, int64_t now, uint64_t seq, QB
     const uint idx = slotIndex(hash, tableSize);
     const int segno = segmentOf(idx);
     const uintptr_t segg = loadRelaxed(_h->segments[segno]);
-    if (!segg) {
+    if (!segg) [[unlikely]] {
         return false;
     }
 
     auto *segment = (uint64_t *)((char *)_h + segg);
-    if (driver()->allocSize(segment) < segmentSize(segno) * sizeof(uint64_t)) {
+    if (driver()->allocSize(segment) < segmentSize(segno) * sizeof(uint64_t)) [[unlikely]] {
         return false;
     }
 
@@ -596,14 +596,14 @@ bool TSharedMemoryKvs::read(const QByteArray &key, int64_t now, uint64_t seq, QB
 
     uint64_t g = linkOffset(slot);
     for (uint i = 1; g; i++) {
-        if (g % alignof(item_t)) {
+        if (g % alignof(item_t)) [[unlikely]] {
             return false;
         }
 
         item_t *item = _h->item(g);
         const size_t size = bucketSize(driver(), item);
         auto [bkey, bexpires] = readKeyAndExpires(item->bucket(), size);
-        if (bkey.isNull()) {
+        if (bkey.isNull()) [[unlikely]] {
             return false;
         }
 

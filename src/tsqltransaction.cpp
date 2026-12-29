@@ -100,7 +100,7 @@ bool TSqlTransaction::commit()
             res = _database->sqlDatabase().commit();
             int id = TSqlDatabasePool::getDatabaseId(_database->sqlDatabase());
 
-            if (Q_LIKELY(res)) {
+            if (res) [[likely]] {
                 Tf::traceQueryLog(time.elapsed(), "[COMMIT] [databaseId:{}] {}", id, qUtf8Printable(_database->connectionName()));
             } else {
                 Tf::traceQueryLog(time.elapsed(), "[COMMIT Failed] [databaseId:{}] {}", id, qUtf8Printable(_database->connectionName()));
@@ -135,7 +135,7 @@ bool TSqlTransaction::rollback()
             res = _database->sqlDatabase().rollback();
             int id = TSqlDatabasePool::getDatabaseId(_database->sqlDatabase());
 
-            if (Q_LIKELY(res)) {
+            if (res) {
                 Tf::traceQueryLog(time.elapsed(), "[ROLLBACK] [databaseId:{}] {}", id, qUtf8Printable(_database->connectionName()));
             } else {
                 Tf::traceQueryLog(time.elapsed(), "[ROLLBACK Failed] [databaseId:{}] {}", id, qUtf8Printable(_database->connectionName()));

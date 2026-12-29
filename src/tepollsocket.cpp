@@ -327,7 +327,7 @@ void *TEpollSocket::getRecvBuffer(int size)
 bool TEpollSocket::seekRecvBuffer(int pos)
 {
     int size = _recvBuffer.size();
-    if (Q_UNLIKELY(pos <= 0 || size + pos > _recvBuffer.capacity())) {
+    if (pos <= 0 || size + pos > _recvBuffer.capacity()) [[unlikely]] {
         Q_ASSERT(0);
         return false;
     }

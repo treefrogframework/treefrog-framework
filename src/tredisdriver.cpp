@@ -71,7 +71,7 @@ bool TRedisDriver::writeCommand(const QByteArray &command)
 {
     bool ret = false;
 
-    if (Q_UNLIKELY(!isOpen())) {
+    if (!isOpen()) [[unlikely]] {
         tSystemError("Not open Redis session  [{}:{}]", __FILE__, __LINE__);
         return ret;
     }
@@ -122,7 +122,7 @@ bool TRedisDriver::command(const QByteArray &cmd)
 
 bool TRedisDriver::request(const QByteArrayList &command, QVariantList &response)
 {
-    if (Q_UNLIKELY(!isOpen())) {
+    if (!isOpen()) [[unlikely]] {
         tSystemError("Not open Redis session  [{}:{}]", __FILE__, __LINE__);
         return false;
     }

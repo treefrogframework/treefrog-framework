@@ -102,7 +102,7 @@ void TWebSocket::readRequest()
         int sz = _recvBuffer.size();
         _recvBuffer.resize(sz + bytes);
         int rd = QTcpSocket::read(_recvBuffer.data() + sz, bytes);
-        if (Q_UNLIKELY(rd != bytes)) {
+        if (rd != bytes) [[unlikely]] {
             tSystemError("socket read error");
             _recvBuffer.resize(0);
             return;
@@ -215,14 +215,14 @@ void TWebSocket::sendRawData(const QByteArray &data)
         }
 
         if (QTcpSocket::bytesToWrite() > 0) {
-            if (Q_UNLIKELY(!waitForBytesWritten())) {
+            if (!waitForBytesWritten()) [[unlikely]] {
                 Tf::warn("websocket error: waitForBytesWritten function [{}]", errorString());
                 break;
             }
         }
 
         int64_t written = QTcpSocket::write(data.data() + total, std::min((int64_t)data.length() - total, WRITE_LENGTH));
-        if (Q_UNLIKELY(written <= 0)) {
+        if (written <= 0) [[unlikely]] {
             Tf::warn("websocket write error: total:{} ({})", (int)total, (int)written);
             break;
         }
