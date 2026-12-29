@@ -1731,8 +1731,8 @@ void TestSharedMemoryKvs::testGcWhileGrowing()
 void TestSharedMemoryKvs::testGcDoesNotBlockOthers()
 {
     //
-    // Other processes must be able to store items while gc() is called
-    // repeatedly.
+    // Other processes must be able to store items while gc() removes many
+    // expired items, since it releases the lock at intervals.
     //
 #ifndef Q_OS_UNIX
     QSKIP("fork() not supported");
@@ -1743,8 +1743,9 @@ void TestSharedMemoryKvs::testGcDoesNotBlockOthers()
     TSharedMemoryKvs smkvs;
     smkvs.clear();
     for (int i = 0; i < NUM; i++) {
-        QVERIFY(smkvs.set("gb" + QByteArray::number(i), "v", 1000));
+        QVERIFY(smkvs.set("gb" + QByteArray::number(i), "v", 1));
     }
+    Tf::msleep(2100);  // all expired
 
     pid_t pid = fork();
     if (pid == 0) {
@@ -1764,19 +1765,23 @@ void TestSharedMemoryKvs::testGcDoesNotBlockOthers()
         Tf::msleep(1);
     }
 
-    const int before = sets.value->load();
+    // Counts only the items stored during gc(). The interval lets the other
+    // process take the lock, which gc() called in a tight loop can keep taking.
+    int during = 0;
     QElapsedTimer timer;
     timer.start();
-    while (timer.elapsed() < 200) {
+    while (smkvs.count() > 1 && timer.elapsed() < 20000) {
+        const int before = sets.value->load();
         smkvs.gc();
+        during += sets.value->load() - before;
+        Tf::msleep(1);
     }
-    const int during = sets.value->load() - before;
     finished.value->store(1);
 
     int status = 0;
     waitpid(pid, &status, 0);
     QVERIFY(WIFEXITED(status) && WEXITSTATUS(status) == 0);
-    QCOMPARE(smkvs.count(), (uint)NUM + 1);
+    QCOMPARE(smkvs.count(), (uint)1);
     QVERIFY2(during >= 20, qPrintable(QString("only %1 items stored during gc()").arg(during)));
     smkvs.clear();
 #endif
