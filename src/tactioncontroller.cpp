@@ -245,9 +245,9 @@ bool TActionController::addCookie(const QByteArray &name, const QByteArray &valu
 
 /*!
   Returns the authenticity token of the current session, which protects
-  against CSRF. A POST, PUT, PATCH or DELETE request must have it as the
-  parameter "authenticity_token". TViewHelper::formTag() outputs it
-  automatically.
+  against CSRF. A request must have it as the parameter "authenticity_token",
+  unless the method is GET, HEAD, OPTIONS or TRACE. TViewHelper::formTag()
+  outputs it automatically.
   \sa csrfProtectionEnabled(), TViewHelper::inputAuthenticityTag()
 */
 QByteArray TActionController::authenticityToken() const

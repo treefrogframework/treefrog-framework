@@ -38,6 +38,13 @@ static bool httpMethodOverride()
 }
 
 
+// Methods that don't change the state of the server
+static bool isSafeMethod(Tf::HttpMethod method)
+{
+    return method == Tf::HttpMethod::Get || method == Tf::HttpMethod::Head || method == Tf::HttpMethod::Options || method == Tf::HttpMethod::Trace;
+}
+
+
 /*!
   \class THttpRequest
   \brief The THttpRequest class contains the information of an HTTP request.
@@ -112,7 +119,9 @@ THttpRequest::THttpRequest(const THttpRequestHeader &header, const QString &file
 /*!
   Returns the method of the HTTP request. If the option EnableHttpMethodOverride
   is true in application.ini, it can be overridden by the query parameter named
-  '_method' or the header X-HTTP-Method-Override.
+  '_method' or the header X-HTTP-Method-Override. GET, HEAD, OPTIONS and TRACE
+  can't override the other methods, such as POST, because a request that changes
+  data could otherwise pass for a safe one.
   \sa realMethod(), queryItemMethod(), getHttpMethodOverride()
 */
 Tf::HttpMethod THttpRequest::method() const
@@ -125,8 +134,9 @@ Tf::HttpMethod THttpRequest::method() const
         }
     }
 
-    if (method == Tf::HttpMethod::Invalid) {
-        method = realMethod();
+    const Tf::HttpMethod real = realMethod();
+    if (method == Tf::HttpMethod::Invalid || (isSafeMethod(method) && !isSafeMethod(real))) {
+        method = real;
     }
     return method;
 }

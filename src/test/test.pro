@@ -35,7 +35,7 @@ unix {
   SUBDIRS += redis memcached mongodb
 }
 linux-* {
-  SUBDIRS += uringserver threadserver
+  SUBDIRS += csrfprotection uringserver threadserver
 }
 
 fwtests.target = test

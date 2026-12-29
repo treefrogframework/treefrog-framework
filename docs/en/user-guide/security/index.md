@@ -44,6 +44,8 @@ In order to turn on the CSRF protection, you need to set the following in the *a
  EnableCsrfProtectionModule=true
 ```
 
+The token is verified for every request except for those of the GET, HEAD, OPTIONS and TRACE methods. A QUERY request also needs it. Don't change data in the actions of the GET method, because they aren't protected.
+
 I would recommend that you turn this feature off during the development of the application.
 
 ##### In brief: Generate a form tag using the formTag() method.

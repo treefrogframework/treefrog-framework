@@ -61,6 +61,21 @@ static bool directViewRenderMode()
 }
 
 
+// Methods whose requests must have the authenticity token
+static bool isCsrfProtectedMethod(Tf::HttpMethod method)
+{
+    switch (method) {
+    case Tf::HttpMethod::Get:
+    case Tf::HttpMethod::Head:
+    case Tf::HttpMethod::Options:
+    case Tf::HttpMethod::Trace:
+        return false;
+    default:
+        return true;
+    }
+}
+
+
 void TActionContext::execute(THttpRequest &request)
 {
     // App parameters
@@ -151,7 +166,9 @@ void TActionContext::execute(THttpRequest &request)
 
             // Verify authenticity token
             if (EnableCsrfProtectionModuleFlag && _currController->csrfProtectionEnabled() && !_currController->exceptionActionsOfCsrfProtection().contains(route.action)) {
-                if (method == Tf::HttpMethod::Post || method == Tf::HttpMethod::Put || method == Tf::HttpMethod::Patch || method == Tf::HttpMethod::Delete) {
+                // Checks both methods, because either of them can be the one that changes data:
+                // a real POST, or a GET overridden by '_method=delete'
+                if (isCsrfProtectedMethod(_httpRequest->realMethod()) || isCsrfProtectedMethod(method)) {
                     if (!_currController->verifyRequest(*_httpRequest)) {
                         throw SecurityException("Invalid authenticity token", __FILE__, __LINE__);
                     }
