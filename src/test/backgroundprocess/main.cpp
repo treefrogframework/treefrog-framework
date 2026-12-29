@@ -9,6 +9,9 @@ static QAtomicInt handlerDeletedFirst;
 static QAtomicInt finishedCount;
 static QAtomicInt errorCount;
 
+// Argument to run this program as the process to be started, which exits immediately
+constexpr auto CHILD_OPTION = "--child";
+
 
 class Handler : public TBackgroundProcessHandler {
     Q_OBJECT
@@ -21,7 +24,11 @@ public:
 
 protected slots:
     void handleFinished(int, QProcess::ExitStatus) override { finishedCount++; }
-    void handleErrorOccurred(QProcess::ProcessError) override { errorCount++; }
+    void handleErrorOccurred(QProcess::ProcessError error) override
+    {
+        qDebug() << error << backgroundProcess()->errorString();
+        errorCount++;
+    }
 };
 
 
@@ -37,7 +44,6 @@ private slots:
 
 private:
     static TBackgroundProcess *createProcess();
-    // Lists the test functions and exits
     static QString program(bool startable) { return (startable) ? QCoreApplication::applicationFilePath() : QString("/no/such/program"); }
 };
 
@@ -78,7 +84,7 @@ void TestBackgroundProcess::autoDelete()
     QFETCH(bool, startable);
 
     auto *process = createProcess();
-    process->start(program(startable), {"-functions"}, QIODevice::ReadOnly, (useHandler ? new Handler : nullptr));
+    process->start(program(startable), {CHILD_OPTION}, QIODevice::ReadOnly, (useHandler ? new Handler : nullptr));
 
     QTRY_COMPARE(processDeleted.loadAcquire(), 1);
     QCOMPARE(handlerDeleted.loadAcquire(), (int)useHandler);
@@ -103,7 +109,7 @@ void TestBackgroundProcess::notAutoDeleteProcess()
 
     auto *process = createProcess();
     process->setAutoDelete(false);
-    process->start(program(startable), {"-functions"}, QIODevice::ReadOnly, new Handler);
+    process->start(program(startable), {CHILD_OPTION}, QIODevice::ReadOnly, new Handler);
 
     QTRY_COMPARE(handlerDeleted.loadAcquire(), 1);
     QTest::qWait(200);
@@ -119,7 +125,7 @@ void TestBackgroundProcess::notAutoDeleteHandler()
     auto *handler = new Handler;
     handler->setAutoDelete(false);
     auto *process = createProcess();
-    process->start(program(true), {"-functions"}, QIODevice::ReadOnly, handler);
+    process->start(program(true), {CHILD_OPTION}, QIODevice::ReadOnly, handler);
 
     QTRY_COMPARE(processDeleted.loadAcquire(), 1);
     QTest::qWait(200);
@@ -130,5 +136,18 @@ void TestBackgroundProcess::notAutoDeleteHandler()
     QTRY_COMPARE(handlerDeleted.loadAcquire(), 1);
 }
 
-TF_TEST_MAIN(TestBackgroundProcess)
+
+int main(int argc, char *argv[])
+{
+    // Not an option of QTest such as '-functions', which calls exit() in the middle of the test
+    if (argc > 1 && qstrcmp(argv[1], CHILD_OPTION) == 0) {
+        return 0;
+    }
+
+    TWebApplication app(argc, argv);
+    Tf::setupSystemLogger(new TStdErrSystemLogger);
+    TestBackgroundProcess test;
+    return QTest::qExec(&test, argc, argv);
+}
+
 #include "main.moc"
