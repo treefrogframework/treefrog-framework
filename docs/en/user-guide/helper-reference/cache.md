@@ -31,7 +31,7 @@ Port=
 UserName=
 Password=
 ConnectOptions=
-PostOpenStatements=PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA synchronous=NORMAL; VACUUM;
+PostOpenStatements="PRAGMA journal_mode=OFF; PRAGMA busy_timeout=5; PRAGMA synchronous=OFF;"
 ```
 
 If you set up MongoDB or Redis on the backend, set the connection information as appropriate.

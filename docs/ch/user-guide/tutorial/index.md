@@ -17,9 +17,9 @@ $ tspawn new blogapp
   created   blogapp
   created   blogapp/controllers
   created   blogapp/models
-  created   blogapp/ models/ sqlobjects
-  created   blogapp/ views
-  created   blogapp/ views/ layouts
+  created   blogapp/models/sqlobjects
+  created   blogapp/views
+  created   blogapp/views/layouts
   created   blogapp/views/mailer
   created   blogapp/views/partial
    :
@@ -65,7 +65,7 @@ $ cd blogapp
 $ sqlite3 db/blogdb
 SQLite version 3.6.12
 sqlite> CREATE TABLE blog (id INTEGER PRIMARY KEY AUTOINCREMENT, title VARCHAR(20), body VARCHAR(200), created_at TIMESTAMP, updated_at TIMESTAMP, lock_revision INTEGER);
-sqlite>. quit
+sqlite> .quit
 ```
 
 表blog被创建, 有以下字段: id, title, body, created_at, updated_at, and lock_revision.
@@ -115,7 +115,7 @@ ConnectOptions=
 $ cd blogapp
 $ tspawn --show-tables
 DriverType:   QSQLITE
-DatabaseName: db\blogdb
+DatabaseName: db/blogdb
 HostName:
 Database opened successfully
 -----
@@ -137,10 +137,10 @@ QSqlDatabase: QMYSQL driver not loaded
 $ tspawn --show-drivers
 Available database drivers for Qt:
  QSQLITE
- QMYSQL3
+ QMARIADB
  QMYSQL
- QODBC3
  QODBC
+ QPSQL
 ```
 
 内建的SQL驱动可以用于SQLite, 虽然也可以通过完成一点点工作来使用SQLite驱动.
@@ -161,18 +161,21 @@ TemplateSystem=Otama
 
 ```
 $ tspawn scaffold blog
-DriverType: QSQLITE
+DriverType:   QSQLITE
 DatabaseName: db/blogdb
 HostName:
-Database open successfully
+Database opened successfully
+  created   models/sqlobjects/blogobject.h
+  created   models/objects/blog.h
+  created   models/objects/blog.cpp
+  updated   models/models.pro
   created   controllers/blogcontroller.h
   created   controllers/blogcontroller.cpp
-  updated controllers/ controllers. pro
-  created models/ sqlobjects/ blogobject. h
-  created models/objects/blog.h
-  created models/objects/blog.cpp
-  updated models/ models. pro
-  created views/ blog
+  updated   controllers/controllers.pro
+  created   models/blogservice.h
+  created   models/blogservice.cpp
+  updated   models/models.pro
+  created   views/blog
     :
 ```
 
@@ -190,17 +193,20 @@ tspawn命令的帮助:
  Type 'tspawn --show-collections' to show all collections in the MongoDB.
 
  Available subcommands:
-   new (n)         <application-name>
+   new (n)         <application-name> [--template [erb | otama | vue | vite+vue]]
    scaffold (s)    <table-name> [model-name]
    controller (c)  <controller-name> action [action ...]
    model (m)       <table-name> [model-name]
+   helper (h)      <name>
    usermodel (u)   <table-name> [username password [model-name]]
    sqlobject (o)   <table-name> [model-name]
    mongoscaffold (ms) <model-name>
    mongomodel (mm) <model-name>
+   websocket (w)   <endpoint-name>
+   api (a)         <api-name>
    validator (v)   <name>
    mailer (l)      <mailer-name> action [action ...]
-   delete (d)      <table-name or validator-name>
+   delete (d)      <table-name, helper-name or validator-name>
 ```
 
 ## Build源代码
@@ -262,19 +268,19 @@ $ treefrog -d -e dev
 停止命令:
 
 ```
-$ treefrog- k stop
+$ treefrog -k stop
 ```
 
 终止命令(强制终止):
 
 ```
-$ treefrog- k abort
+$ treefrog -k abort
 ```
 
 重启命令:
 
 ```
-$ treefrog- k restart
+$ treefrog -k restart
 ```
 
 如果有防火墙, 确保使用的端口是允许的(默认的端口号是8800).
@@ -324,119 +330,51 @@ Treefrog使用了一种方法机制(路由系统Routing system)来实现从请�
 public slot的目的是声明希望发送的操作(actions)(methods).[CRUD](https://en.wikipedia.org/wiki/Create,_read,_update_and_delete){:target="_blank"}对应的操作(actions)已被定义. 顺便说一句, 关键字slot在Qt扩展的一个功能. 更多详细信息请参考Qt文档.
 
 ```c++
-class T_CONTROLLER_EXPORT BlogController : public ApplicationController
-{
+class T_CONTROLLER_EXPORT BlogController : public ApplicationController {
     Q_OBJECT
-public:
-    Q_INVOKABLE
-    BlogController(){}
-    BlogController( const BlogController& other);
-    public slots:
+public slots:
     void index();                     // 列出所有记录
     void show(const QString &id);     // 显示记录
     void create();                    // 新建记录
     void save(const QString &id);     // 更新(保存)
     void remove(const QString &id);   // 删除一条记录
 };
-
-T_DECLARE_CONTROLLER(BlogController, blogcontroller)     //宏
 ```
 
-接下来, 看看源文件.<br>
-源文件代码有点长, 需要一点耐心.
+接下来, 看看源文件. 控制器(controller)根据请求调用服务(service), 并根据结果用render()函数调用模版, 或者用redirect()函数重定向.<br>
+把主要的处理写在服务类中, 保持控制器的逻辑简单, 这是很重要的.
 
 ```c++
-#include "blogcontroller.h"
-#include "objects/blog.h"
-
-BlogController::BlogController(const BlogController &)
-    : ApplicationController()
-{ }
+static BlogService service;
 
 void BlogController::index()
 {
-    auto blogList = Blog::getAll();  // 取得所有Blog对象的列表
-    texport(blogList);               // 传递列表的值到视图(view)
-    render();                        // 渲染视图 (模版template)
+    service.index();  // 调用服务
+    render();         // 渲染视图 index.erb
 }
 
 void BlogController::show(const QString &id)
 {
-    auto blog = Blog::get(id.toInt()) ;  // 通过主键取得Blog模型(model)
-    texport(blog); 
-    render();
+    service.show(id.toInt());  // 调用服务
+    render();                  // 渲染视图 show.erb
 }
 
 void BlogController::create()
 {
-    switch (httpRequest().method()) { // 检查http请求的方法类型(method type)
-	
-        case Tf::Get:
-                 render();
-                 break;
-				 
-        case Tf::Post: {
-                 auto blog = httpRequest().formItems("blog"); // 保存从'QVariantMap'类型来的'blog'变量的表单数据 
-                 auto model = Blog::create(blog);             // 从POST新建对象
-                 
-				 if (!model.isNull()) {
-                     QString notice = "Created successfully.";
-                     tflash(notice);                      // 设置瞬时信息
-                     redirect(urla("show", model.id()));  // 重定向到show action
-                 } else {
-                     QString error = "Failed to create."; // 对象创建失败
-                     texport(error);
-                     texport(blog);
-                     render();
-                 }
-                 break;
-        }
-        default:
-               renderErrorResponse(Tf::NotFound);       // 显示一个错误页面
-               break;
-    }
-}
+    int id;
 
-void BlogController::save(const QString &id)
-{
-    switch (httpRequest().method()) {
-    case Tf::Get: {
-        auto model = Blog::get(id.toInt()); // 取得一个要更新的对象
-        if (!model.isNull()) {
-            session().insert("blog_lockRevision", model.lockRevision()); // 设置锁版本
-            auto blog = model.toVariantMap();
-            texport(blog);                  // 发送blog到视图(view)
-            render();
-        }
-        break; 
-    }
-
-    case Tf::Post: {
-        QString error;
-        int rev = session().value("blog_lockRevision").toInt(); // 获得lock revision
-        auto model = Blog::get(id.toInt(), rev);                // 通过ID获得blog
-        
-        if (model.isNull()) {
-            error = "Original data not found. It may have been updated/removed by another transaction.";
-            tflash(error);
-            redirect(urla("save", id));
-            break;
-        }
-
-        auto blog = httpRequest().formItems("blog");
-        model.setProperties(blog);              // 设置请求的数据
-        if (model.save()) {                     // 保存对象
-            QString notice = "Updated successfully.";
-            tflash(notice);
-            redirect(urla("show", model.id())); // 重定向到 show 操作(action)
+    switch (request().method()) {  // 检查http请求的方法类型
+    case Tf::Get:         // GET方法
+        render();
+        break;
+    case Tf::Post:        // POST方法
+        id = service.create(request());  // 调用服务
+        if (id > 0) {
+            redirect(urla("show", id));  // 重定向
         } else {
-            error = "Failed to update.";
-            texport(error);
-            texport(blog);
-            render();
+            render();     // 渲染视图 create.erb
         }
-        break; 
-    }
+        break;
 
     default:
         renderErrorResponse(Tf::NotFound);
@@ -444,20 +382,122 @@ void BlogController::save(const QString &id)
     }
 }
 
-void BlogController::remove(const QString &pk)
+void BlogController::save(const QString &id)
 {
-    if (httpRequest().method() != Tf::Post) {
-        renderErrorResponse(Tf::NotFound);
-        return;
-    }
+    int res;
 
-    auto blog = Blog::get(id.toInt());   // 取得Blog对象
-    blog.remove();                       // 删除对象
-    redirect(urla("index"));
+    switch (request().method()) {
+    case Tf::Get:
+        service.edit(session(), id.toInt());  // 调用服务
+        render();
+        break;
+    case Tf::Post:
+        res = service.save(request(), session(), id.toInt());  // 调用服务
+        if (res > 0) {
+            // 保存成功
+            redirect(urla("show", id));  // 重定向到 /blog/show
+        } else if (res < 0) {
+            // 保存失败
+            render();     // 渲染视图 save.erb
+        } else {
+            // 重试
+            redirect(urla("save", id));   // 重定向到 /blog/save
+        }
+        break;
+    default:
+        renderErrorResponse(Tf::NotFound);
+        break;
+    }
+}
+
+void BlogController::remove(const QString &id)
+{
+    switch (request().method()) {
+    case Tf::Post:
+        service.remove(id.toInt());  // 调用服务
+        redirect(urla("index"));     // 重定向到 /blog/index
+        break;
+    default:
+        renderErrorResponse(Tf::NotFound);
+        break;
+    }
 }
 
 // Don't remove below this line
-T_REGISTER_CONTROLLER(blogcontroller)    // 宏
+T_DEFINE_CONTROLLER(BlogController)
+```
+
+服务(service)类实现请求应该处理的业务逻辑. 它处理从数据库取得的模型(model)对象并传递到视图(view), 或者把从请求取得的数据通过模型对象保存到数据库. 也可以验证表单数据.
+
+```c++
+void BlogService::index()
+{
+    auto blogList = Blog::getAll();  // 取得所有Blog对象的列表
+    texport(blogList);               // 传递数据到视图(view)
+}
+
+void BlogService::show(int id)
+{
+    auto blog = Blog::get(id);   // 通过主键取得Blog对象
+    texport(blog);               // 传递数据到视图(view)
+}
+
+int BlogService::create(THttpRequest &request)
+{
+    auto items = request.formItems("blog");  // 取得表单数据
+    auto model = Blog::create(items);        // 创建Blog对象
+
+    if (model.isNull()) {
+        QString error = "Failed to create.";  // 错误信息
+        texport(error);
+        return -1;
+    }
+
+    QString notice = "Created successfully.";
+    tflash(notice);           // 设置瞬时信息
+    return model.id();
+}
+
+void BlogService::edit(TSession& session, int id)
+{
+    auto model = Blog::get(id);    // 取得Blog对象
+    if (!model.isNull()) {
+        session.insert("blog_lockRevision", model.lockRevision());  // 保存lock revision到会话(session)
+        auto blog = model.toVariantMap();
+        texport(blog);      // 传递到视图(view)
+    }
+}
+
+int BlogService::save(THttpRequest &request, TSession &session, int id)
+{
+    int rev = session.value("blog_lockRevision").toInt();  // 取得lock revision
+    auto model = Blog::get(id, rev);  // 取得Blog对象
+
+    if (model.isNull()) {
+        QString error = "Original data not found. It may have been updated/removed by another transaction.";
+        tflash(error);
+        return 0;
+    }
+
+    auto blog = request.formItems("blog");  // 取得表单数据
+    model.setProperties(blog);              // 设置表单数据
+    if (!model.save()) {                    // 保存对象到数据库
+        texport(blog);
+        QString error = "Failed to update.";
+        texport(error);
+        return -1;
+    }
+
+    QString notice = "Updated successfully.";
+    tflash(notice);
+    return 1;
+}
+
+bool BlogService::remove(int id)
+{
+    auto blog = Blog::get(id);  // 取得Blog对象
+    return blog.remove();       // 从数据库删除
+}
 ```
 
 Lock revision用来实现乐观锁. 参考后续的模型(model)获取更多信息.
@@ -482,7 +522,7 @@ Lock revision用来实现乐观锁. 参考后续的模型(model)获取更多信�
 <body>
 <h1>Listing Blog</h1>
 
-<%== linkTo("New entry", urla("entry")) %><br />
+<%== linkTo("New entry", urla("create")) %><br />
 <br />
 <table border="1" cellpadding="5" style="border: 1px #d0d0d0 solid; border-collapse: collapse;">
   <tr>
@@ -553,8 +593,11 @@ Otama模版系统系统将界面逻辑从模版中完全分离出来. 模版写�
 还使用了操作符(如 == ~ =). 这些操作符控制不同的行为(更详细的信息参见后续章节)
 
 ```c++
-#include "objects/blog.h"  <-像C++代码一样include objects/blog.h
-@head_title ~= controller()->controllerName() + ": " + controller()->actionName()
+#include "objects/blog.h"
+
+@head_title ~= controller()->name() + ": " + controller()->activeAction()
+
+@link_to_entry :== linkTo("New entry", urla("create"))
 
 @for :
 tfetch(QList<Blog>, blogList);  /* 声明对象,使用从控制器(controller)传递过来的数据 */
@@ -571,7 +614,7 @@ for (QListIterator<Blog> it(blogList); it.hasNext(); ) {
 
 @linkToShow :== linkTo("Show", urla("show", i.id()))  /* 用 linkTo() 替换子元素 */
 
-@linkToEdit :== linkTo("Edit", urla("edit", i.id()))
+@linkToEdit :== linkTo("Edit", urla("save", i.id()))
 
 @linkToRemove :== linkTo("Remove", urla("remove", i.id()), Tf::Post, "confirm('Are you sure?')")
 ```
@@ -581,14 +624,14 @@ Otama操作符(及其它们的组合)是非常简单的:<br>
 \= 输出HTML转义, 因此~=设置元素的内容设置成右侧的值,然后转义, 如果不希望转义HTML, 可以使用~==.
 \: (冒号) 更换掩码以及掩码的内容为右侧的值, 因此:==没有HTML转义地更换元素.
 
-### 从控制器(controller)传递数据到视图(view)
+### 从服务(service)或控制器(controller)传递数据到视图(view)
 
 如果希望在视图(view)中使用控制器(controller)中的输出(textport)对象, 必须在视图(view)中声明tfetch(macro)方法. 参数部分, 定义变量名和变量的类型. 因为它在输出(textport)前后状态几乎是一样的, 可以像使用正常的变量一样使用它. 在上面的界面逻辑中, 像实际的变量一样使用它.
 
 这里是如何使用的例子:
 
 ```
-Controller side :
+Service side :
  int hoge;
  hoge = ...
  texport(hoge);

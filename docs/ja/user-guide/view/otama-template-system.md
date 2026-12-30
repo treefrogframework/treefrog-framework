@@ -162,7 +162,7 @@ blogList は Blog クラスのリストのエクスポートオブジェクト�
 ```
  @foreach :
  tfetch(QList<Blog>, blogList);    /* フェッチ処理 */
- for (auto &b, blogList) {
+ for (auto &b : blogList) {
      %%
  }
 
@@ -251,7 +251,7 @@ aメソッドは、HTML属性を表現する THtmlAttribute のオブジェク�
 この結果、ビューは次を出力します。
 
 ```
-<a href="/Blog/index/">Back</a>
+<a href="/Blog/index">Back</a>
 ```
 
 linkTo メソッドは a タグを生成するので、このような結果になります。  残念なことに、元々あった class 属性が消えてしまいましたね。この : 演算子にはまるごと要素を置き換える作用があるからです。
@@ -275,7 +275,7 @@ linkTo メソッドは a タグを生成するので、このような結果に�
 その結果、ビューは次を出力します。
 
 ```
-<a class="c1" href="/Blog/index/">Back</a>
+<a class="c1" href="/Blog/index">Back</a>
 ```
 
 もともと存在した class 属性が消えずに残りました。

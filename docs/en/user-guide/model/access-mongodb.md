@@ -21,24 +21,6 @@ Here is a comparison between the layered structures of an RDB and MongoDB.
 
 </div><br>
 
-## Installation
-
-Re-install the framework with the following command:
-
-```
- $ tar xvzf treefrog-x.x.x.tar.gz
- $ cd treefrog-x.x.x
- $ ./configure --enable-mongo
- $ cd src
- $ make
- $ sudo make install
- $ cd ../tools
- $ make
- $ sudo make install
-```
-
-- x.x.x represents the current version you have downloaded.
-
 ## Setting Credentials
 
 Assume that MongoDB has being installed and the server is running. Then you can make a skeleton of the application in the generator.
@@ -53,12 +35,14 @@ Then edit the *config/mongodb.ini*, specifying the host name and database name. 
 
 ```ini
  [dev]
- DatabaseName=foodb        # Database name
- HostName=192.168.x.x      # Host name or IP address
+ # Database name
+ DatabaseName=foodb
+ # Host name or IP address
+ HostName=192.168.x.x
  Port=
  UserName=
  Password=
- ConnectOptions=           # unused
+ ConnectOptions=
 ```
 
 Now, let's check the settings by execute the following command in the application root directory *when MongoDB is running*:

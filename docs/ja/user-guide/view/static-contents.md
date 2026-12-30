@@ -59,7 +59,7 @@ TreeFrog Framework は、ファイル拡張子を config/initializers/internet_m
 アクションの中から次のように関数を呼び出すことで、エラーを示す静的ファイルを返却することができます。こうすることで、レスポンスのステータスコードに 401 がセットされ、public/401.html の内容が返されます。
 
 ```c++
-renderErrorResponse(401);
+renderErrorResponse(Tf::Unauthorized);
 ```
 
 また、ブラウザへエラー画面を表示させる別の方法としては、該当する URL へリダイレクトさせることです。
@@ -92,7 +92,7 @@ sendFile("filepath.jpg", "image/jpeg");
 ```c++
 QByteArray data;
 data = ...
-sendFile(data, "text/plain");
+sendData(data, "text/plain");
 ```
 
 同様に、Webブラウザ側ではファイルのダウンロード処理が実行されることになり、このあと render() メソッドは呼べません（呼んでも動作しない）。

@@ -28,24 +28,37 @@ TreeFrog におけるプラグインとは、機能を拡張するために追�
 ```c++
 sampleplugin.h
 ---
+#include <TLoggerPlugin>
+
 class SamplePlugin : public TLoggerPlugin
 {
-    QStringList keys() const;
-    TLogger *create(const QString &key);
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID "org.treefrogframework.TreeFrog.TLoggerInterface/1.0" FILE "sample.json")
+public:
+    TLogger *create(const QString &key) override;
 };
 ```
 
-keys() メソッドでは、プラグインでサポートする機能を指すキーとなる文字列をリストで返します。create() メソッドでは、キーに対応するロガーのインスタンスを生成し、そのポインタを返却するように実装します。
+Q_PLUGIN_METADATA マクロでプラグインを登録します。第１引数の IID はプラグインインターフェースの識別子で、tloggerplugin.h ファイルに定義されています。第２引数の FILE には JSON ファイルを指定します。プラグインでサポートする機能を指すキーとなる文字列を、このファイルの Keys に並べます。
 
-このプラグインを登録するために、ソースファイルで QtPlugin をインクルードした上で、末尾に次のようなマクロをいれてください。第一引数はプラグインの名前で好きな文字列を指定できます。第二引数はプラグインクラス名です。
+```
+sample.json
+---
+{ "Keys": [ "Sample" ] }
+```
+
+create() メソッドでは、キーに対応するロガーのインスタンスを生成し、そのポインタを返却するように実装します。
 
 ```c++
 sampleplugin.cpp
 ---
-#include <QtPlugin>
-  :
-  :
-Q_EXPORT_PLUGIN2(samplePlugin, SamplePlugin)
+#include "sampleplugin.h"
+#include "samplelogger.h"
+
+TLogger *SamplePlugin::create(const QString &key)
+{
+    return (key == "Sample") ? new SampleLogger : nullptr;
+}
 ```
 
 次に、プラグインとして拡張する機能（クラス）を作ります。ここではログを出力するロガーを作ります。上と同様に、ロガーのインターフェースとなる TLogger クラスを継承して、いくつかの仮想関数をオーバライドします。
@@ -53,15 +66,17 @@ Q_EXPORT_PLUGIN2(samplePlugin, SamplePlugin)
 ```c++
 samplelogger.h
 ---
+#include <TLogger>
+
 class SampleLogger : public TLogger
 {
 public:
-    QString key() const { return "Sample"; }
-    bool isMultiProcessSafe() const;
-    bool open();
-    void close();
-    bool isOpen() const;
-    void log(const TLog &log);
+    QString key() const override { return "Sample"; }
+    bool isMultiProcessSafe() const override;
+    bool open() override;
+    void close() override;
+    bool isOpen() const override;
+    void log(const QByteArray &message) override;
       :
 };
 ```

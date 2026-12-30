@@ -67,7 +67,7 @@ QList<Blog> Blog::getBlogs(int limit, int offset)
 }
 ```
 
-※ [API リファレンス 参照](http://treefrogframework.org/tf_doxygen/tmodelutil_8h.html){:target="_blank"}
+※ [API リファレンス 参照](https://api-reference.treefrogframework.org/tmodelutil_8h.html){:target="_blank"}
 
 
 **追記：**<br>

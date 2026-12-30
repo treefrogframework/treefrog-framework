@@ -97,7 +97,7 @@ const THttpRequest & TActionController::httpRequest () const;
 その送られた先のコントローラ側で値を取得するには、次のようにします。
 
 ```c++
-QString val = httpRequest().formItemValue("title")
+QString val = httpRequest().formItemValue("title");
 ```
 
 ちなみに、*val* を int 型に変換したければ、Qt 付属の toInt() メソッドが使えるでしょう。
@@ -154,7 +154,7 @@ texport(bar);
 
 **注意：** texport の引数には必ず**変数**を指定してください。文字列("Hello world")や数値(100) などを直接指定することはできません。
 
-その後、ビューでこの変数を使う場合、まず tfetch( Type, variable ) で宣言する必要があります。詳細は[ビューの章]({{ site.baseurl }}/ja/user-guide/view/index/html){:target="_blank"}をご覧ください。
+その後、ビューでこの変数を使う場合、まず tfetch( Type, variable ) で宣言する必要があります。詳細は[ビューの章]({{ site.baseurl }}/ja/user-guide/view/index.html){:target="_blank"}をご覧ください。
 
 ##### 結論： オブジェクトは tfetch() でビューへ渡せ。
 
@@ -232,7 +232,7 @@ renderText("Hello world", true);
 
 ```c++
 // www.example.org へリダイレクトさせる
-redirect(QUrl("www.example.org"));
+redirect(QUrl("https://www.example.org"));
 ```
 
 同一ホストの他のアクションへリダイレクトさせるには次にようにします。

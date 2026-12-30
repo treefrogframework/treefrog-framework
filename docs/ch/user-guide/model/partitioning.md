@@ -30,11 +30,11 @@ Password=xxxx
 ConnectOptions=
 ```
 
-接下来在应用配置文件(*application.ini*)中定义数据库配置文件的名字. 用空格隔开各个值并写入*DatabaseSettingFiles*.
+接下来在应用配置文件(*application.ini*)中定义数据库配置文件的名字. 用空格隔开各个值并写入*SqlDatabaseSettingsFiles*.
 
 ```ini
 # 指定数据库配置文件.
-DatabaseSettingsFiles=databaseA.ini  databaseB.ini
+SqlDatabaseSettingsFiles=databaseA.ini  databaseB.ini
 ```
 
 数据库的ID像下面的例子一样,按照序列0, 1, 2...排序:
@@ -56,7 +56,7 @@ class T_MODEL_EXPORT BlogObject : public TSqlObject, public QSharedData
 
 这样, BlogObject的查询将在主机B上执行. 然后, 我们可以像往常一样使用SQlObject.
 
-这只是2个数据库服务器的例子, 但它同样支持3个或数量更多的数据库服务器. 在配置文件中简单的增加*DatabaseSettingFiles*.
+这只是2个数据库服务器的例子, 但它同样支持3个或数量更多的数据库服务器. 在配置文件中简单的增加*SqlDatabaseSettingsFiles*.
 
 这样分区将在不改变模型(model)和控制器(controller)逻辑的情况下被应用.
 
@@ -64,11 +64,11 @@ class T_MODEL_EXPORT BlogObject : public TSqlObject, public QSharedData
 
 像在[SQL查询]({{ site.baseurl }}/ch/user-guide/model/sql-query.html){:target="_blank"}中讨论的一样, TSqlQuery不仅仅是用来执行一条查询, 或者不需要提取所有的值, 你在它上面使用分区.
 
-接下来, 在创建器的第二个参数指定服务器ID:
+接下来, 在创建器的参数指定服务器ID:
 
 ```c++
-TSqlQuery query("SELECT * FROM foo WHERE ...",  1);  // 指定数据库 ID 1
-query.exec();
+TSqlQuery query(1);  // 指定数据库 ID 1
+query.exec("SELECT * FROM foo WHERE ...");
    :
 ```
 

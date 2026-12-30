@@ -11,10 +11,10 @@ TreeFrog Framework には、メーラー（メールクライアント）が搭�
 
 ```
  $ tspawn mailer information send
-   created  controllers/informationmailer.h
-   created  controllers/informationmailer.cpp
-   created  controllers/controllers.pro
-   created  views/mailer/mail.erb
+   created   controllers/informationmailer.h
+   created   controllers/informationmailer.cpp
+   updated   controllers/controllers.pro
+   created   views/mailer/mail.erb
 ```
 
 controllers ディレクトリに InformationMailer クラスと、views ディレクトリに mail.erb という名前のテンプレートが作成されました。

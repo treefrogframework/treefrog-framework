@@ -35,12 +35,14 @@ MongoDB サーバと通信するための接続情報を設定しましょう。
 
 ```ini
  [dev]
- DatabaseName=foodb        # データベース名
- HostName=192.168.x.x      # IPアドレスまたはホスト名
+ # データベース名
+ DatabaseName=foodb
+ # IPアドレスまたはホスト名
+ HostName=192.168.x.x
  Port=
  UserName=
  Password=
- ConnectOptions=           # 今回は不使用
+ ConnectOptions=
 ```
 
 設定が正しいかチェックしましょう。MongoDB が動作している時に、次のコマンドをアプリケーションルートディレクトリで実行します。

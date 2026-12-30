@@ -23,8 +23,8 @@ The validation rules are set in the construction of the generated BlogValidator 
 ```c++
 BlogValidator::BlogValidator() : TFormValidator()
 {
-   setRule("title", Tf::MinLength, 4);
-   setRule("title", Tf::MaxLength, 20);
+   setRule("title", Tf::ValidationRule::MinLength, 4);
+   setRule("title", Tf::ValidationRule::MaxLength, 20);
 }
 ```
 
@@ -35,7 +35,7 @@ There is also a fourth argument: setRule(). This sets the validation error messa
 Rules are implicitly set for "mandatory input". If you do NOT want an input to be "mandatory", describe the validation rule as follows:
 
 ```c++
-setRule("title", Tf::Required, false);
+setRule("title", Tf::ValidationRule::Required, false);
 ```
 
 <div class="center aligned" markdown="1">
@@ -80,7 +80,7 @@ if (!validator.validate(blog)) {
 Normally, since there are sets of multiple rules, there will also be multiple error messages. One-by-one processing is a little cumbersome. However, if you use the following method, you can export the all validation error messages at once (to be passed to the view):
 
 ```c++
-exportValidationErrors(valid, "err_");
+exportValidationErrors(validator, "err_");
 ```
 
 In the second argument, specify a prefix as the variable name for the export object.
@@ -96,13 +96,13 @@ The following code is an example on how a customized validation could look like:
 ```c++
 bool FooValidator::validate(const QVariantMap &hash)
 {
-    bool ret = THashValidator::validate(hash);  // ←Validation of static rules
+    bool ret = TFormValidator::validate(hash);  // ←Validation of static rules
     if (ret) {
         QDate startDate = hash.value("startDate").toDate();
         QDate endDate = hash.value("endDate").toDate();
 
         if (endDate < startDate) {
-            setValidationError("error");
+            setValidationError("endDate", "endDate must not be before startDate");
             return false;
         }
           :

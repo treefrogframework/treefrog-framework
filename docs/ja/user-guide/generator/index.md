@@ -48,13 +48,13 @@ page_id: "040.0"
 
 ```ini
 [dev]
-driverType=QMYSQL
-databaseName=blogdb
-hostName=
-port=
-userName=root
-password=root
-connectOptions=
+DriverType=QMYSQL
+DatabaseName=blogdb
+HostName=
+Port=
+UserName=root
+Password=root
+ConnectOptions=
 ```
 
 <div class="center aligned" markdown="1">
@@ -67,29 +67,29 @@ connectOptions=
 
 | 項目           | 意味           | 備考                                                                                                                                                                                                                                          |
 | -------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| driverType     | ドライバ名     | 選択肢は次のとおり：<br>- QDB2: IBM DB2<br>- QIBASE: Borland InterBase Driver<br>- QMYSQL: MySQL Driver<br>- QOCI: Oracle Call Interface Driver<br>- QODBC: ODBC Driver<br>- QPSQL: PostgreSQL Driver<br>- QSQLITE: SQLite version 3 or above |
-| databaseName   | データベース名 | SQLite の場合はファイルパスを指定します。<br>例： db/blogdb                                                                                                                                                                                   |
-| hostName       | ホスト名       | 空欄の場合は localhost                                                                                                                                                                                                                        |
-| port           | ポート番号     | 空欄の場合は デフォルトポート                                                                                                                                                                                                                 |
-| userName       | ユーザ名       |                                                                                                                                                                                                                                               |
-| password       | パスワード     |                                                                                                                                                                                                                                               |
-| connectOptions | 接続オプション | 詳細は Qt ドキュメント参照：<br>[QSqlDatabase::setConnectOptions()](https://doc.qt.io/qt-6/qsqldatabase.html){:target="\_blank"}                                                                                                               |
+| DriverType     | ドライバ名     | 選択肢は次のとおり：<br>- QDB2: IBM DB2<br>- QIBASE: Borland InterBase Driver<br>- QMYSQL: MySQL Driver<br>- QOCI: Oracle Call Interface Driver<br>- QODBC: ODBC Driver<br>- QPSQL: PostgreSQL Driver<br>- QSQLITE: SQLite version 3 or above |
+| DatabaseName   | データベース名 | SQLite の場合はファイルパスを指定します。<br>例： db/blogdb                                                                                                                                                                                   |
+| HostName       | ホスト名       | 空欄の場合は localhost                                                                                                                                                                                                                        |
+| Port           | ポート番号     | 空欄の場合は デフォルトポート                                                                                                                                                                                                                 |
+| UserName       | ユーザ名       |                                                                                                                                                                                                                                               |
+| Password       | パスワード     |                                                                                                                                                                                                                                               |
+| ConnectOptions | 接続オプション | 詳細は Qt ドキュメント参照：<br>[QSqlDatabase::setConnectOptions()](https://doc.qt.io/qt-6/qsqldatabase.html){:target="\_blank"}                                                                                                               |
 
 </div><br>
 
-データベースドライバが Qt SDK に組み込まれていないとデータベースへアクセスできません。もし組み込まれていなければ、FAQ を参照して組み込んでください。あるいは、[ダウンロードページ](https://www.treefrogframework.org/ja/%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89){:target="\_blank"}からデータベースドライバをダウンロードし、組み込んでください。
+データベースドライバが Qt SDK に組み込まれていないとデータベースへアクセスできません。もし組み込まれていなければ、FAQ を参照して組み込んでください。あるいは、[ダウンロードページ]({{ site.baseurl }}/ja/download/){:target="\_blank"}からデータベースドライバをダウンロードし、組み込んでください。
 
 そうしてからジェネレータコマンドを実行すると、足場が生成されます。コマンドは必ずアプリケーションルートディレクトリで実行してください。
 
 ```
  $ cd blogapp
  $ tspawn scaffold blog
- driverType: QMYSQL
- databaseName: blogdb
- hostName:
- Database open successfully
-   created  controllers/blogcontroller.h
-   created  controllers/blogcontroller.cpp
+ DriverType:   QMYSQL
+ DatabaseName: blogdb
+ HostName:
+ Database opened successfully
+   created   models/sqlobjects/blogobject.h
+   created   models/objects/blog.h
    ：
 ```
 
@@ -101,9 +101,10 @@ connectOptions=
 ```
 $ tree
 .
+├── AGENTS.md
 ├── CMakeLists.txt
 ├── appbase.pri
-├── blogapp10.pro
+├── blogapp.pro
 ├── cmake
 │   ├── CacheClean.cmake
 │   └── TargetCmake.cmake
@@ -114,6 +115,7 @@ $ tree
 │   ├── development.ini
 │   ├── internet_media_types.ini
 │   ├── logger.ini
+│   ├── memcached.ini
 │   ├── mongodb.ini
 │   ├── redis.ini
 │   ├── routes.cfg
@@ -126,7 +128,7 @@ $ tree
 │   ├── blogcontroller.h
 │   └── controllers.pro
 ├── db
-│   └── dbfile
+│   └── blogdb
 ├── helpers
 │   ├── CMakeLists.txt
 │   ├── applicationhelper.cpp
@@ -147,10 +149,18 @@ $ tree
 │       └── blogobject.h
 ├── plugin
 ├── public
+│   ├── 403.html
+│   ├── 404.html
+│   ├── 413.html
+│   ├── 500.html
 │   ├── css
 │   ├── images
 │   └── js
 ├── script
+│   ├── JSXTransformer.js
+│   ├── react-dom-server.js
+│   ├── react-with-addons.js
+│   └── react.js
 ├── sql
 ├── test
 ├── tmp
@@ -195,7 +205,7 @@ Type 'tspawn --show-tables' to show all tables to user in the setting of 'dev'.
 Type 'tspawn --show-collections' to show all collections in the MongoDB.
 
 Available subcommands:
-  new (n)         <application-name>
+  new (n)         <application-name> [--template [erb | otama | vue | vite+vue]]
   scaffold (s)    <table-name> [model-name]
   controller (c)  <controller-name> action [action ...]
   model (m)       <table-name> [model-name]

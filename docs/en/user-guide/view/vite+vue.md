@@ -61,20 +61,21 @@ Before proceeding to scaffold generation, please ensure that the database has be
 ```
  $ cd ..
  $ tspawn scaffold blog
-  driverType: QSQLITE
-  databaseName: blogdb
-  hostName:
-  Database open successfully
+  DriverType:   QSQLITE
+  DatabaseName: db/blogdb
+  HostName:
+  Database opened successfully
   created   models/sqlobjects/blogobject.h
   created   models/objects/blog.h
   created   models/objects/blog.cpp
-  created   models/models.pro
+  updated   models/models.pro
   created   controllers/blogcontroller.h
   created   controllers/blogcontroller.cpp
-  created   controllers/controllers.pro
+  updated   controllers/controllers.pro
   created   models/blogservice.h
   created   models/blogservice.cpp
-  created   models/models.pro
+  updated   models/models.pro
+  created   views/blog
   created   views/blog/index.erb
   created   views/blog/show.erb
   created   views/blog/create.erb

@@ -61,8 +61,9 @@ src/test/testall.sh                                    # all; cleans and rebuild
 - Servers (MPM), chosen by `MultiProcessingModule` in `application.ini`:
   - `thread`: `tthreadapplicationserver_*`, `tactionthread`. All platforms
   - `uring`: `turingserver_linux`, `turingcoroutine`, `turingawaiter`. Linux
-  - `epoll`: `tmultiplexingserver_linux`, `tepoll*`. Linux. Deprecated; don't
-    add features, but keep it working and keep its settings in `application.ini`
+  - `epoll`: `tmultiplexingserver_linux`, `tepoll*`. Linux. Deprecated and
+    no longer supported: don't add features or fix bugs, including security
+    ones. Only keep it compiling, and keep its settings in `application.ini`
 - SQL: `TSqlObject` and `TSqlORMapper` → `TCriteriaConverter` → `TSqlQuery`.
   Connections belong to `TSqlDatabasePool`.
 - KVS: `TRedis`, `TMemcached`, `TMongoQuery` → `t*driver` → `TKvsDatabasePool`.

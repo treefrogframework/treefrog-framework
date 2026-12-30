@@ -26,27 +26,37 @@ We'll create a plug-in wrapper class (TLoggerPlugin in this example). We do this
 ```c++
 sampleplugin.h
 ---
+#include <TLoggerPlugin>
+
 class SamplePlugin : public TLoggerPlugin
 {
-    QStringList keys() const;
-    TLogger *create(const QString &key);
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID "org.treefrogframework.TreeFrog.TLoggerInterface/1.0" FILE "sample.json")
+public:
+    TLogger *create(const QString &key) override;
 };
 ```
 
-In the keys() method, the string that can be the key for supporting the plug-in, is returned as a list. In the create() method, the instance of the logger that corresponds to the key is created and implemented in a way to be returned as a pointer.
+The Q_PLUGIN_METADATA macro registers the plug-in. The first argument, IID, is the identifier of the plug-in interface, which is defined in the *tloggerplugin.h* file. The second argument, FILE, is a JSON file. The strings that can be the keys for supporting the plug-in are listed in *Keys* of this file.
 
-After including the QtPlugin in the source file, you can register the plug-in by putting a macro, such as the following:
+```
+sample.json
+---
+{ "Keys": [ "Sample" ] }
+```
 
-* The first argument can be any string such as the name of the plug-in
-* The second argument is a plug-in class name.
+In the create() method, the instance of the logger that corresponds to the key is created and implemented in a way to be returned as a pointer.
 
 ```c++
 sampleplugin.cpp
 ---
-#include <QtPlugin>
-  :
-  :
-Q_EXPORT_PLUGIN2(samplePlugin, SamplePlugin)
+#include "sampleplugin.h"
+#include "samplelogger.h"
+
+TLogger *SamplePlugin::create(const QString &key)
+{
+    return (key == "Sample") ? new SampleLogger : nullptr;
+}
 ```
 
 Next, we create a function to extend the plug-in (class). We'll make a logger that outputs a log here. As above, we do this by inheriting the TLogger class as an interface from logger and then override some virtual functions again.
@@ -54,15 +64,17 @@ Next, we create a function to extend the plug-in (class). We'll make a logger th
 ```c++
 samplelogger.h
 ---
+#include <TLogger>
+
 class SampleLogger : public TLogger
 {
 public:
-    QString key() const { return "Sample"; }
-    bool isMultiProcessSafe() const;
-    bool open();
-    void close();
-    bool isOpen() const;
-    void log(const TLog &log);
+    QString key() const override { return "Sample"; }
+    bool isMultiProcessSafe() const override;
+    bool open() override;
+    void close() override;
+    bool isOpen() const override;
+    void log(const QByteArray &message) override;
      ...
 };
 ```

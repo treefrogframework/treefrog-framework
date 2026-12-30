@@ -17,10 +17,13 @@ Then navigate to the application root directory and create a model class by usin
 
 ```
  $ tspawn usermodel user
-   created  models/sqlobjects/userobject.h
-   created  models/user.h
-   created  models/user.cpp
-   created  models/models.pro
+   created   models/sqlobjects/userobject.h
+   created   models/objects/user.h
+   created   models/objects/user.cpp
+   updated   models/models.pro
+   created   models/userservice.h
+   created   models/userservice.cpp
+   updated   models/models.pro
 ```
 
 By specifying the 'usermodel' option (or you can use 'u' option), the user model class, that inherits from TAbstractUser class, will be created.
@@ -60,9 +63,10 @@ The following code shows how to achieve this:
 
 ```
  > tspawn controller account form login logout
-   created  controllers/accountcontroller.h
-   created  controllers/accountcontroller.cpp
-   created  controllers/controllers.pro
+   created   controllers/accountcontroller.h
+   created   controllers/accountcontroller.cpp
+   updated   controllers/controllers.pro
+   created   views/account
 ```
 
 As a result, a skeleton code is generated.<br>

@@ -159,7 +159,7 @@ That is exported as an object in the list of Blog class named blogList. We want 
 ```
  @foreach :
  tfetch(QList<Blog>, blogList);    /* Fetch processing */
- for (auto &b, blogList) {
+ for (auto &b : blogList) {
      %%
  }
 
@@ -247,7 +247,7 @@ As an example; we can write the presentation logic of the view (of the Blog) as 
 As a result, the view outputs the following:
 
 ```
-<a href="/Blog/index/">Back</a>
+<a href="/Blog/index">Back</a>
 ```
 
 Since the linkTo() method generates the \<a\> tag, we can get this result. Unfortunately, the class attribute that was originally located has disappeared. The reason is that this operator has the effect of replacing the whole element.
@@ -272,7 +272,7 @@ So, let's rewrite the presentation logic as follows:
 As a result, the view outputs the following:
 
 ```
-<a class="c1" href="/Blog/index/">Back</a>
+<a class="c1" href="/Blog/index">Back</a>
 ```
 
 The class attribute that existed originally remains; it does NOT disappear.

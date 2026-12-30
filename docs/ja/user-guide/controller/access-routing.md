@@ -47,7 +47,7 @@ bool FooController::preFilter()
     :  // ユーザモデルのインスタンスを取得
     :
    if (!validateAccess(&loginUser)) {  // 定義したアクセスルールで検証する
-       renderErrorResponse(403);
+       renderErrorResponse(Tf::Forbidden);
        return false;
    }
    return true;

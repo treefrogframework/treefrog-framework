@@ -30,11 +30,11 @@ Password=xxxx
 ConnectOptions=
 ```
 
-次のこれらデータベース設定ファイルのファイル名をアプリケーション設定ファイル（application.ini）に定義します。DatabaseSettingsFiles の値に、スペース区切りで並べて書きます。
+次のこれらデータベース設定ファイルのファイル名をアプリケーション設定ファイル（application.ini）に定義します。SqlDatabaseSettingsFiles の値に、スペース区切りで並べて書きます。
 
 ```ini
 # Specify setting files for databases.
-DatabaseSettingsFiles=databaseA.ini  databaseB.ini
+SqlDatabaseSettingsFiles=databaseA.ini  databaseB.ini
 ```
 
 データベースIDはこの並び順に０，１，．．．と振られます。つまり、この例では
@@ -58,7 +58,7 @@ class T_MODEL_EXPORT BlogObject : public TSqlObject, public QSharedData
 
 こうすることで、BlogObject に関するクエリは常にホストBへ発行されることになります。あとは、これまで通り SqlObject  を使うだけです。
 
-ここでの例は２つのDBサーバに対する内容でしたが、３つ以上のDBサーバにも対応しています。DatabaseSettingsFiles に設定ファイルを追加するだけです。
+ここでの例は２つのDBサーバに対する内容でしたが、３つ以上のDBサーバにも対応しています。SqlDatabaseSettingsFiles に設定ファイルを追加するだけです。
 
 このように、コントローラやモデルのロジックを変更することなく、パーティショニングが適用できるのです。
 
@@ -66,11 +66,11 @@ class T_MODEL_EXPORT BlogObject : public TSqlObject, public QSharedData
 
 [SQLクエリ]({{ site.baseurl }}/ja/user-guide/model/sql-query.html){:target="_blank"}の章で説明したとおり、独自にクエリを発行するには TSqlQuery オブジェクトを使用するわけですが、これにもパーティショニングを適用することができます。
 
-次のように、コンストラクタの第２引数でデータベースIDを指定します。
+次のように、コンストラクタの引数でデータベースIDを指定します。
 
 ```c++
-TSqlQuery query("SELECT * FROM foo WHERE ...",  1);  // ID:1を指定
-query.exec();
+TSqlQuery query(1);  // ID:1を指定
+query.exec("SELECT * FROM foo WHERE ...");
   :
 ```
 

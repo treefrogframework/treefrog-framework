@@ -28,8 +28,11 @@ For generating the class for O/D mapping, execute the following command in the a
 ```
  $ tspawn mm  foo
   created   models/mongoobjects/fooobject.h
-  created   models/foo.h
-  created   models/foo.cpp
+  created   models/objects/foo.h
+  created   models/objects/foo.cpp
+  updated   models/models.pro
+  created   models/fooservice.h
+  created   models/fooservice.cpp
   updated   models/models.pro
 ```
 
@@ -91,7 +94,7 @@ Let's see how a Mongo object, which is referring to the class created by scaffol
 QString id;
 id = ...
 TMongoODMapper<FooObject> mapper;
-FooObject foo = mapper.findByObjectId(id));
+FooObject foo = mapper.findByObjectId(id);
 ```
 
 ## Create a Mongo object
@@ -113,7 +116,7 @@ Obtain the Mongo object, for example, by calling its object ID and set a new val
 
 ```c++
 TMongoODMapper<FooObject> mapper;
-FooObject foo = mapper.findByObjectId(id));
+FooObject foo = mapper.findByObjectId(id);
 foo.title = ...
 foo.update();
 ```
@@ -127,7 +130,7 @@ Deleting a Mongo object deletes the document. Use the *remove()* method to remov
 
 ```c++
 TMongoODMapper<FooObject> mapper;
-FooObject foo = mapper.findByObjectId(id));
+FooObject foo = mapper.findByObjectId(id);
 foo.remove();
 ```
 

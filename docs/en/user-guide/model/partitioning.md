@@ -30,11 +30,11 @@ Password=xxxx
 ConnectOptions=
 ```
 
-Next define the file names of the database configuration files in the application configuration file (*application.ini*). Use *DatabaseSettingsFiles* with the values written side by side and seperate them by spaces.
+Next define the file names of the database configuration files in the application configuration file (*application.ini*). Use *SqlDatabaseSettingsFiles* with the values written side by side and seperate them by spaces.
 
 ```ini
 # Specify setting files for databases.
-DatabaseSettingsFiles=databaseA.ini  databaseB.ini
+SqlDatabaseSettingsFiles=databaseA.ini  databaseB.ini
 ```
 
 The database IDs follow the sequence 0, 1, 2, … as per following the example:
@@ -56,7 +56,7 @@ class T_MODEL_EXPORT BlogObject : public TSqlObject, public QSharedData
 
 By doing this, queries for BlogObject will be issued to host B. After that, we can just use the SqlObject as in the past.
 
-The example here was made with two DB servers, but is also compatible with three or more DB servers. Simply add the *DatabaseSettingsFiles* in the configuration file.
+The example here was made with two DB servers, but is also compatible with three or more DB servers. Simply add the *SqlDatabaseSettingsFiles* in the configuration file.
 
 Thus, partitioning can be applied without changing the logic of the model and controller.
 
@@ -64,11 +64,11 @@ Thus, partitioning can be applied without changing the logic of the model and co
 
 As discussed in the [SQL query]({{ site.baseurl }}/en/user-guide/model/sql-query.html){:target="_blank"}, the TSqlQuery is not only used to issue a query on its own, or it doesn't need to extract all values, but you can use it to apply to the partitioning.
 
-As follows, the database ID is specified in the second argument to the constructor:
+As follows, the database ID is specified in the argument to the constructor:
 
 ```c++
-TSqlQuery query("SELECT * FROM foo WHERE ...",  1);  // specifies database ID 1
-query.exec();
+TSqlQuery query(1);  // specifies database ID 1
+query.exec("SELECT * FROM foo WHERE ...");
   :
 ```
 

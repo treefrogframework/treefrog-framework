@@ -28,9 +28,12 @@ MongoDB用类似于JSON格式来保存数据, 并将数据保存为一个文档.
 ```
 $ tspawn mm  foo
   created   models/mongoobjects/fooobject.h
-  created   models/foo.h
-  created   models/foo.cpp
-  updated models/ models. pro
+  created   models/objects/foo.h
+  created   models/objects/foo.cpp
+  updated   models/models.pro
+  created   models/fooservice.h
+  created   models/fooservice.cpp
+  updated   models/models.pro
 ```
 
 下一步是定义将要存储在文档中的数据. 我们编辑C++头文件*models/mongoobjects/fooobject.h*, 增加字符串变量*titel*和*body*.
@@ -91,7 +94,7 @@ $ treefrog -d -e dev
 QString id;
 id = ...
 TMongoODMapper<FooObject> mapper;
-FooObject foo = mapper.findByObjectId(id));
+FooObject foo = mapper.findByObjectId(id);
 ```
 
 ## 创建Mongo对象
@@ -113,7 +116,7 @@ foo.create();
 
 ```c++
 TMongoODMapper<FooObject> mapper;
-FooObject foo = mapper.findByObjectId(id));
+FooObject foo = mapper.findByObjectId(id);
 foo.title = ...
 foo.update();
 ```
@@ -127,7 +130,7 @@ foo.update();
 
 ```c++
 TMongoODMapper<FooObject> mapper;
-FooObject foo = mapper.findByObjectId(id));
+FooObject foo = mapper.findByObjectId(id);
 foo.remove();
 ```
 

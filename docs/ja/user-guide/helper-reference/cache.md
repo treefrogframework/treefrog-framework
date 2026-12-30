@@ -34,7 +34,7 @@ Port=
 UserName=
 Password=
 ConnectOptions=
-PostOpenStatements=PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA synchronous=NORMAL; VACUUM;
+PostOpenStatements="PRAGMA journal_mode=OFF; PRAGMA busy_timeout=5; PRAGMA synchronous=OFF;"
 ```
 
 バックエンドに MongoDB や Redis を設定した場合は、該当する箇所に接続情報を設定してください。

@@ -155,7 +155,7 @@ P标签被删除了. 这是因为冒号用结果"更换整个标记(maked)的元
 ```
 @foreach :
 tfetch(QList<Blog>, blogList);    /* 获取(fetch)处理 */
-for (auto &b, blogList) {
+for (auto &b : blogList) {
      %%
 }
 
@@ -169,7 +169,7 @@ for (auto &b, blogList) {
 %%标记是重要的, 因为它代表标记的整个元素(*@foreach*). 换句话说, 这个例子中, 它代表从\<tr\>到\</ tr\>的元素. 因此, 通过重复\<tr\>标签, 使用*@id*, *@title*, 和*@body*,设置每个内容元素的值的foreach语句在视图(view)中那个输出这样的结果:
 
 ```
-< tr>
+<tr>
   <td>100</td>
   <td>Hello</td>
   <td>Hello world!</td>
@@ -243,7 +243,7 @@ a()方法创建一个表示HTML属性的THtmlAttribute对象, 使用\|(竖线)�
 视图(view)输出下面的结果:
 
 ```
-<a href="/Blog/index/">Back</a>
+<a href="/Blog/index">Back</a>
 ```
 
 因为linkTo()方法生成一个\<a\>标签, 我们可以得到这结果. 不幸, 类原来的属性已经消失了. 原因就是这个操作符有替换整个元素的效果.
@@ -268,7 +268,7 @@ a()方法创建一个表示HTML属性的THtmlAttribute对象, 使用\|(竖线)�
 视图(view)输出下面的结果:
 
 ```
-<a class="c1" href="/Blog/index/">Back</a>
+<a class="c1" href="/Blog/index">Back</a>
 ```
 
 原来的类属性保留下来的, 没有消失.

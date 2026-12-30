@@ -33,13 +33,13 @@ query.exec();  // クエリ実行
 TSqlQuery query;
 query.exec("SELECT id, title FROM blog");  // クエリ実行
 while (query.next()) {
-int id = query.value(0).toInt(); // 最初のフィールドをint型へ変換
+    int id = query.value(0).toInt(); // 最初のフィールドをint型へ変換
     QString str = query.value(1).toString(); // 2番目のフィールドをQString型へ変換
     // do something
 }
 ```
 
-TSqlQueryクラスは Qt の[QSqlQuery クラス](https://doc.qt.io/qt-5/qsqlquery.html){:target="_blank"}を継承しているので、同じメソッドが使用できます。詳しくは、Qtドキュメントを参照ください。
+TSqlQueryクラスは Qt の[QSqlQuery クラス](https://doc.qt.io/qt-6/qsqlquery.html){:target="_blank"}を継承しているので、同じメソッドが使用できます。詳しくは、Qtドキュメントを参照ください。
 
 ##### 結論： プレースホルダを使ってクエリを生成せよ。
 
@@ -59,7 +59,7 @@ INSERT INTO blog (id, title, body) VALUES (?, ?, ?)
 
 ```c++
 TSqlQuery query;
-query.load("insert_blog.sql")
+query.load("insert_blog.sql");
 query.addBind(100).addBind(tr("Hello")).addBind(tr("Hello world"));
 query.exec();  // クエリ実行
 ```
@@ -82,7 +82,7 @@ load メソッドの内部ではキャッシュが働きます（ただし [MPM]
 
 上記の方法では、クエリの結果から１フィールド毎に値を取り出す必要がありますが、次の方法ではレコードを ORM オブジェクトとして取り出すことができるのです。
 
-TSqlQueryMapper オブジェクトを使ってクエリを実行します。その結果からイテレータを使って ORM オブジェクトを取り出します。SELECT 文では 'blog.*' と指定し、すべてのフィールドを選択対象とするのがポイントです。
+TSqlQueryORMapper オブジェクトを使ってクエリを実行します。その結果からイテレータを使って ORM オブジェクトを取り出します。SELECT 文では 'blog.*' と指定し、すべてのフィールドを選択対象とするのがポイントです。
 
 ```c++
 TSqlQueryORMapper<BlogObject> mapper;

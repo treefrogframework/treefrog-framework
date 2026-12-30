@@ -85,7 +85,7 @@ TreeFrog Framework でも同じように、<% … %> で **C++ コード** を�
 
 ```
  <% tfetch(Blog, blog); %>
- <%= blog.title %>            // blog.title を出力
+ <%= blog.title() %>       ← blog.title() の値を出力
 ```
 
 フェッチされた変数（オブジェクト）は、同一ファイル内のそれ以降で参照することができます。つまり、ローカル変数だということですね。
@@ -176,14 +176,14 @@ Qt 付属の foreach 文を使えば、より短く書けます。
  <a href="/Blog/index">Back</a>
 ```
 
-linkTo() メソッドには他にも引数が指定可能です。詳細は [API リファレンス](http://treefrogframework.org/tf_doxygen/classes.html){:target="_blank"} をご覧ください。
+linkTo() メソッドには他にも引数が指定可能です。詳細は [API リファレンス](https://api-reference.treefrogframework.org/classes.html){:target="_blank"} をご覧ください。
 
 URL を指定するのに url() メソッドを使えば、このようにも書けます。第１引数、第２引数にそれぞれコントローラ名、アクション名を指定します。
 
 ```
  <%== linkTo("Back", url("Blog", "index")) %>
                    ↓
- <a href="/Blog/index/">Back</a>
+ <a href="/Blog/index">Back</a>
 ```
 
 同じコントローラのテンプレートであれば、urla() メソッドを使ってアクション名だけ指定すればよいです。
@@ -191,7 +191,7 @@ URL を指定するのに url() メソッドを使えば、このようにも書
 ```
  <%== linkTo("Back", urla("index")) %>
                   ↓
- <a href="/Blog/index/">Back</a>
+ <a href="/Blog/index">Back</a>
 ```
 
 JavaScript の確認ダイアログつきのリンクは、次のように書けます。
@@ -199,7 +199,7 @@ JavaScript の確認ダイアログつきのリンクは、次のように書け
 ```
  <%== linkTo(tr("削除"), urla("remove", 1), Tf::Post, "confirm('Are you sure?')") %>
                       ↓
- <a href="/Blog/remove/1/" onclick="if (confirm('Are you sure?')) {
+ <a href="/Blog/remove/1" onclick="if (confirm('Are you sure?')) {
           var f = document.createElement('form');
             :  (省略)
           f.submit();
@@ -211,7 +211,7 @@ JavaScript の確認ダイアログつきのリンクは、次のように書け
 ```
  <%== linkTo("Back", urla("index"), Tf::Get, "", THtmlAttribute("class", "menu")) %>
                  ↓
- <a href="/Blog/index/" class="menu">Back</a>
+ <a href="/Blog/index" class="menu">Back</a>
 ```
 
 同じ出力結果を、THtmlAttribute を生成する a() メソッドを使って少しだけ短く書けます。
@@ -230,7 +230,7 @@ JavaScript の確認ダイアログつきのリンクは、次のように書け
 
 ちなみに、anchor() メソッドという linkTo() メソッドのエイリアスもあり、全く同じように使えます。
 
-このほか、多くのメソッドが提供されています。それらは [API Document](http://treefrogframework.org/tf_doxygen/classes.html){:target="_blank"} をご覧ください。
+このほか、多くのメソッドが提供されています。それらは [API Document](https://api-reference.treefrogframework.org/classes.html){:target="_blank"} をご覧ください。
 
 ## フォーム
 

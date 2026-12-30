@@ -31,7 +31,7 @@ blogapp という名でスケルトン（ディレクトリツリーと各種設
 ここでは、MySQL と SQLite の例を示します。
 
 **MySQL の例：**<br>
-文字セットは UTF-8 に設定します。データベースの設定ファイルでその指定するか（正しく設定されたか確認しましょう。[FAQ 参照](https://www.treefrogframework.org/ja/%E3%83%89%E3%82%AD%E3%83%A5%E3%83%A1%E3%83%B3%E3%83%88/faq){:target="\_target"}）、下記のようにデータベースを生成する際に指定することもできます。また、mysql コマンドラインツールにパスを通しておいてください。
+文字セットは UTF-8 に設定します。データベースの設定ファイルでその指定するか（正しく設定されたか確認しましょう。[FAQ 参照]({{ site.baseurl }}/ja/faq/index.html){:target="\_target"}）、下記のようにデータベースを生成する際に指定することもできます。また、mysql コマンドラインツールにパスを通しておいてください。
 
 ```
  $ mysql -u root -p
@@ -120,7 +120,7 @@ SQLite の例：
  $ cd blogapp
  $ tspawn --show-tables
  DriverType:   QSQLITE
- DatabaseName: db\blogdb
+ DatabaseName: db/blogdb
  HostName:
  Database opened successfully
  -----
@@ -144,10 +144,10 @@ Qt の SQL ドライバがインストールされていない可能性があり
  $ tspawn --show-drivers
  Available database drivers for Qt:
   QSQLITE
-  QMYSQL3
+  QMARIADB
   QMYSQL
-  QODBC3
   QODBC
+  QPSQL
 ```
 
 SQLite の SQL ドライバはあらかじめ組み込まれているので、ちょっと試すだけなら SQLite を使うのがいいかもしれませんね。
@@ -167,16 +167,19 @@ _development.ini_ ファイルにある TemplateSystem パラメータに設定�
 
 ```
  $ tspawn scaffold blog
- DriverType: QSQLITE
+ DriverType:   QSQLITE
  DatabaseName: db/blogdb
  HostName:
- Database open successfully
-   created   controllers/blogcontroller.h
-   created   controllers/blogcontroller.cpp
-   updated   controllers/controllers.pro
+ Database opened successfully
    created   models/sqlobjects/blogobject.h
    created   models/objects/blog.h
    created   models/objects/blog.cpp
+   updated   models/models.pro
+   created   controllers/blogcontroller.h
+   created   controllers/blogcontroller.cpp
+   updated   controllers/controllers.pro
+   created   models/blogservice.h
+   created   models/blogservice.cpp
    updated   models/models.pro
    created   views/blog
  　 　:
@@ -201,7 +204,7 @@ tspawn の オプションによって、コントローラだけあるいはモ
  Type 'tspawn --show-collections' to show all collections in the MongoDB.
 
  Available subcommands:
-   new (n)         <application-name>
+   new (n)         <application-name> [--template [erb | otama | vue | vite+vue]]
    scaffold (s)    <table-name> [model-name]
    controller (c)  <controller-name> action [action ...]
    model (m)       <table-name> [model-name]
@@ -318,17 +321,16 @@ Windows では、Web アプリケーションをデバッグモードでビル�
 $ treefrog -h
 Usage: treefrog [-d] [-p port] [-e environment] [-r] [app-directory]
 Usage: treefrog -k [stop|abort|restart|status] [app-directory]
-Usage: treefrog -m [app-directory]
 Options:
   -d              : run as a daemon process
   -p port         : run server on specified port
   -e environment  : specify an environment of the database settings
-  -k              : send signal to a manager process
-  -m              : show the process ID of a running main program
+  -k              : send signal to the manager process
   -r              : reload app automatically when updated (for development)
 
 Type 'treefrog --show-routes [app-directory]' to show routing information.
 Type 'treefrog --settings [app-directory]' to show application settings.
+Type 'treefrog -m [app-directory]' to show process ID of the running manager process.
 Type 'treefrog -l' to show your running applications.
 Type 'treefrog -h' to show this information.
 Type 'treefrog -v' to show the program version.
@@ -561,7 +563,7 @@ index.erb の中身を見てみましょう。<br>
 <body>
 <h1>Listing Blog</h1>
 
-<%== linkTo("New entry", urla("entry")) %><br />
+<%== linkTo("New entry", urla("create")) %><br />
 <br />
 <table border="1" cellpadding="5" style="border: 1px #d0d0d0 solid; border-collapse: collapse;">
   <tr>

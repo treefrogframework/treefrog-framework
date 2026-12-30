@@ -85,18 +85,18 @@ on:
 jobs:
   build:
 
-    runs-on: ubuntu-18.04
+    runs-on: ubuntu-26.04
 
     steps:
-    - uses: actions/checkout@v2
+    - uses: actions/checkout@v7
 
     # build treefrog
     - name: dependency install
-      run: sudo apt-get install -y qt5-default qt5-qmake libqt5sql5-mysql libqt5sql5-psql libqt5sql5-odbc libqt5sql5-sqlite libqt5core5a libqt5qml5 libqt5xml5 qtbase5-dev qtdeclarative5-dev qtbase5-dev-tools gcc g++ make cmake
+      run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config qmake6 qt6-base-dev qt6-base-dev-tools qt6-tools-dev-tools qt6-declarative-dev libqt6sql6-mysql libqt6sql6-psql libqt6sql6-odbc libqt6sql6-sqlite libqt6core6 libqt6qml6 libqt6xml6 liburing-dev libssl-dev gcc g++ make cmake
     - name: dependency db install
-      run: sudo apt-get install -y libmysqlclient-dev libpq5 libodbc1 libmongoc-dev libbson-dev
+      run: sudo apt-get install -y libpq5 libodbc2 libmongoc-dev libbson-dev
     - name: download treefrog source archive
-      run: wget https://github.com/treefrogframework/treefrog-framework/archive/v1.30.0.tar.gz
+      run: wget https://github.com/treefrogframework/treefrog-framework/archive/v2.13.0.tar.gz
     - name: expand treefrog archive 
       run: tar zxvf v*.*.*.tar.gz
     - name: configure treefrog
@@ -116,7 +116,7 @@ jobs:
     
     # build project files
     - name: execute qmake.
-      run: qmake -r "CONFIG+=release"
+      run: qmake6 -r "CONFIG+=release"
     - name: makeing directory for build
       run: mkdir build
     - name: cmake 
@@ -129,7 +129,7 @@ jobs:
       run: tar cvfz app.tar.gz  config/  db/  lib/  plugin/  public/  sql/
     - name: staging
       run: mkdir staging && mv app.tar.gz staging/
-    - uses: actions/upload-artifact@v2
+    - uses: actions/upload-artifact@v7
       with:
         name: Package
         path: staging

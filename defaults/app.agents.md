@@ -9,6 +9,9 @@ TreeFrog is not Rails or Django. Don't guess API names; look them up:
 - Headers: the include directory of TreeFrog, such as `/usr/include/treefrog`
 - API reference: https://api-reference.treefrogframework.org/annotated.html
 - User guide: https://www.treefrogframework.org/en/user-guide/
+- Detailed behavior: the comments in `src/*.cpp` on GitHub, which the headers
+  don't have. Use the tag of the installed version (`treefrog -v`), such as
+  https://github.com/treefrogframework/treefrog-framework/tree/v2.13.0/src
 
 ## Layout
 

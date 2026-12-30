@@ -28,7 +28,7 @@ Sending All Blog Objects in List Format
 
 This is also simple! However, please note that if there are a large number of records in the blog database, results could be unexpected.
 
-In addition to this, the following methods are available. Please check the [API reference](http://treefrogframework.org/tf_doxygen/classes.html){:target="_blank"} for this.
+In addition to this, the following methods are available. Please check the [API reference](https://api-reference.treefrogframework.org/classes.html){:target="_blank"} for this.
 
 ```c++
  bool renderJson(const QJsonDocument &document);
@@ -53,5 +53,5 @@ The way to send the content of the model in XML format is not much different fro
 If the input from the output of these does not suit your requirements, you can implement a new template. How to implement it is described in the [view chapter]({{ site.baseurl }}/en/user-guide/view/index.html){:target="_blank"} section, but don't forget that you only set the content type of the response in the controller.
 
 ```c++
- setContentType("text/xml")
+ setContentType("text/xml");
 ```

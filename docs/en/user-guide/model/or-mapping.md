@@ -54,13 +54,13 @@ Parameters that can be set are the following:
 
 | Parameters     | Description                                                                    |
 |----------------|--------------------------------------------------------------------------------|
-| driverType     | Driver typeChoose from:<br>QMYSQL, QPSQL, QSQLITE, QODBC, QOCI, QDB2, QIBASE   |
-| databaseName   | Database name Specify the file path in the case of SQLite, e.g. *db/dbfile*    |
-| hostName       | Host name                                                                      |
-| port           | Port                                                                           |
-| userName       | User name                                                                      |
-| password       | Password                                                                       |
-| connectOptions | Connect options<br>Refer to Qt documentation [QSqlDatabase::setConnectOptions()](https://doc.qt.io/qt-6/qsqldatabase.html){:target="_blank"} |
+| DriverType     | Driver typeChoose from:<br>QMYSQL, QPSQL, QSQLITE, QODBC, QOCI, QDB2, QIBASE   |
+| DatabaseName   | Database name Specify the file path in the case of SQLite, e.g. *db/dbfile*    |
+| HostName       | Host name                                                                      |
+| Port           | Port                                                                           |
+| UserName       | User name                                                                      |
+| Password       | Password                                                                       |
+| ConnectOptions | Connect options<br>Refer to Qt documentation [QSqlDatabase::setConnectOptions()](https://doc.qt.io/qt-6/qsqldatabase.html){:target="_blank"} |
 
 </div><br>
 
@@ -81,16 +81,17 @@ TSqlORMapper<BlogObject> mapper;
 BlogObject blog = mapper.findByPrimaryKey(id);
 ```
 
-You can also read all records by using the findAll() method.
+You can also read all records by using the tfGetModelListByCriteria() function. It returns a list of model objects.
 
 ```c++
-TSqlORMapper<BlogObject> mapper;
-QList<BlogObject> list = mapper.findAll();
+#include <TModelUtil>
+  :
+QList<Blog> blogList = tfGetModelListByCriteria<Blog, BlogObject>(TCriteria());
 ```
 
-You must be careful with this; there is a possibility when the number of record is large, using read all would consume the memory. You can set an upper boundary using the setLimit() method.
+You must be careful with this; there is a possibility when the number of record is large, using read all would consume the memory. You can set an upper boundary with the second argument of this function, or with the setLimit() method of TSqlORMapper.
 
-The SQL statement is generated inside the ORM. To see what query was issued, please check the [query log]({{ site.baseurl }}/en/user-guide/helper-reference/logging/html){:target="_blank"}.
+The SQL statement is generated inside the ORM. To see what query was issued, please check the [query log]({{ site.baseurl }}/en/user-guide/helper-reference/logging.html){:target="_blank"}.
 
 ## Iterator
 
@@ -100,7 +101,7 @@ If you want to deal with the search results one by one, you can use the iterator
 TSqlORMapper<BlogObject> mapper;
 mapper.find();           // execute queries
 TSqlORMapperIterator<BlogObject> i(mapper);
-while (i.hasNext()) {    // Itaration
+while (i.hasNext()) {    // Iteration
     BlogObject obj = i.next();
     // do something ..
 }
@@ -111,6 +112,7 @@ while (i.hasNext()) {    // Itaration
 Search criterias are specified in the TCriteria class. Importing just a single record such as "Hello world" into the *Title* folder can be done in the following manner:
 
 ```c++
+TSqlORMapper<BlogObject> mapper;
 TCriteria crt(BlogObject::Title, "Hello world");
 BlogObject blog = mapper.findFirst(crt);
 if ( !blog.isNull() ) {
@@ -123,7 +125,7 @@ if ( !blog.isNull() ) {
 You can also combine and apply multiple conditions.
 
 ```c++
-// WHERE title = "Hello World" AND create_at > "2011-01-25T13:30:00"
+// WHERE title = "Hello World" AND created_at > "2011-01-25T13:30:00"
 TCriteria crt(BlogObject::Title, tr("Hello World"));
 QDateTime dt = QDateTime::fromString("2011-01-25T13:30:00", Qt::ISODate);
 crt.add(BlogObject::CreatedAt, TSql::GreaterThan, dt);  // AND add to the end operator
@@ -136,7 +138,7 @@ BlogObject blog = mapper.findFirst(crt);
 If you want to create conditions connect by the OR operator, use the addOr() method.
 
 ```c++
-// WHERE title = "Hello World" OR create_at > "2011-01-25T13:30:00" )
+// WHERE title = "Hello World" OR created_at > "2011-01-25T13:30:00"
 TCriteria crt(BlogObject::Title, tr("Hello World"));
 QDateTime dt = QDateTime::fromString("2011-01-25T13:30:00", Qt::ISODate);
 crt.addOr(BlogObject::CreatedAt, TSql::GreaterThan, dt);  // OR add to the end operator

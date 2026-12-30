@@ -21,24 +21,6 @@ MongoDB是一个开源的文档存储数据库. 它是NoSql体系中的一个.
 
 </div><br>
 
-## 安装
-
-使用下面的命令重新安装框架:
-
-```
-$ tar xvzf treefrog-x.x.x.tar.gz
-$ cd treefrog-x.x.x
-$ ./configure --enable-mongo
-$ cd src
-$ make
-$ sudo make install
-$ cd ../tools
-$ make
-$ sudo make install
-```
-
--x.x.x表示当前下载的版本.
-
 ## 关键设置
 
 
@@ -54,12 +36,14 @@ MongoDbSettingsFile=mongodb.ini
 
 ```ini
 [dev]
-DatabaseName=foodb        # 数据库名
-HostName=192.168.x.x      # 主机名或者IP地址
+# 数据库名
+DatabaseName=foodb
+# 主机名或者IP地址
+HostName=192.168.x.x
 Port=
 UserName=
 Password=
-ConnectOptions=           # unused
+ConnectOptions=
 ```
 
 现在, 在MongoDB运行的情况下, 让我们在应用程序根目录先执行下面的命令来检查设置.

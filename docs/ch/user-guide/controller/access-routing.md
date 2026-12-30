@@ -51,7 +51,7 @@ bool FooController::preFilter()
     :   // 获得用户模型(user model)实例
     :
    if (!validateAccess(&loginUser)) {  // 检查访问规则, 是否被禁止访问
-       renderErrorResponse(403);
+       renderErrorResponse(Tf::Forbidden);
        return false;
    }
    return true;

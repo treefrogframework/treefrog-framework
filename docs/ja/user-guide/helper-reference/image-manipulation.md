@@ -29,7 +29,7 @@ Windows の場合：
  > cd src
  > nmake install
  > cd ..\tools
- > nmake instal
+ > nmake install
  > cd ..
  > configure --enable-gui-mod
  > cd src
@@ -60,7 +60,7 @@ img.save("qvga.jpg");
 
 ※ 実際には、ファイルパスとして絶対パスで記述してください。
 
-この QImage クラスを使えば、アスペクト比を無視して変換することも可能ですし、別の画像フォーマットに変換することも容易です。詳細は [Qt ドキュメント](https://doc.qt.io/qt-5/){:target="_blank"}をご覧ください。
+この QImage クラスを使えば、アスペクト比を無視して変換することも可能ですし、別の画像フォーマットに変換することも容易です。詳細は [Qt ドキュメント](https://doc.qt.io/qt-6/){:target="_blank"}をご覧ください。
 
 ## 画像の回転
 
@@ -68,7 +68,7 @@ img.save("qvga.jpg");
 
 ```c++
 QImage img("src.jpg");
-QImage rotatedImg = img.transformed(QMatrix().rotate(90.0));
+QImage rotatedImg = img.transformed(QTransform().rotate(90.0));
 rotatedImg.save("rotated.jpg");
 ```
 
@@ -76,7 +76,7 @@ rotatedImg.save("rotated.jpg");
 
 ## 画像の合成
 
-２つの画像を重ね合わせてみましょう。大きな画像の右上の座標へ小さな画像を合成します。
+２つの画像を重ね合わせてみましょう。大きな画像の左上の座標へ小さな画像を合成します。
 
 ```c++
 QImage background("back.jpg");

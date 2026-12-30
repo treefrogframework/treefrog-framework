@@ -58,7 +58,7 @@ $ sudo make install
 ```
 - 在实际中, 使用绝对路径作为文件的路径.
 
-使用QImage类, 你可以忽略长宽比进行转换. 你也可以转换成不同的图像格式. 详细信息请看[Qt 文档](https://doc.qt.io/qt-5/){:target="_blank"}.
+使用QImage类, 你可以忽略长宽比进行转换. 你也可以转换成不同的图像格式. 详细信息请看[Qt 文档](https://doc.qt.io/qt-6/){:target="_blank"}.
 
 ## 选择图像
 
@@ -66,13 +66,13 @@ $ sudo make install
 
 ```c++
 QImage img("src.jpg");
-QImage rotatedImg = img.transformed(QMatrix().rotate(90.0));
+QImage rotatedImg = img.transformed(QTransform().rotate(90.0));
 rotatedImg.save("rotated.jpg");
 ```
 
 ## 图像合成
 
-让我们重叠两个图像. 你可以将小图片对齐到大图片坐标的右侧.
+让我们重叠两个图像. 你可以将小图片对齐到大图片坐标的左上角.
 
 ```c++
 QImage background("back.jpg");

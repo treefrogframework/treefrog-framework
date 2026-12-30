@@ -85,7 +85,7 @@ eh()方法使用HTML转义输出字符串, 这样有跨域脚本保护. 如果�
 
 ```
 <% tfetch(Blog, blog); %>
-<%= blog.title %>       ->输出blog.title的值
+<%= blog.title() %>       ->输出blog.title()的值
 ```
 
 已经获取(fetch)的变量(对象)可以在同一文件中被使用.换句话说, 它变成了局部变量.
@@ -176,14 +176,14 @@ while ( i.hasNext() ) {
 <a href="/Blog/index">Back</a>
 ```
 
-在linkTo()方法中, 其它参数也可被指定, 更多信息请查看[API 参考](http://treefrogframework.org/tf_doxygen/classes.html){:target="_blank"}
+在linkTo()方法中, 其它参数也可被指定, 更多信息请查看[API 参考](https://api-reference.treefrogframework.org/classes.html){:target="_blank"}
 
 你也可以使用url()方法指定一个URL. 用控制器(controller)名称作为第一个参数, 操作(action)名作为第二个参数.
 
 ```
 <%== linkTo("Back", url("Blog", "index")) %>
                ||
-<a href="/Blog/index/">Back</a>
+<a href="/Blog/index">Back</a>
 ```
 
 如果模版在同一个控制器(controller)上, 可以使用urla()方法并仅仅指定操作(action)名:
@@ -191,7 +191,7 @@ while ( i.hasNext() ) {
 ```
 <%== linkTo("Back", urla("index")) %>
                ||
-<a href="/Blog/index/">Back</a>
+<a href="/Blog/index">Back</a>
 ```
 
 使用脚本, 链接和确认对话框可以这样写:
@@ -199,7 +199,7 @@ while ( i.hasNext() ) {
 ```
 <%== linkTo(tr("Delete"), urla("remove", 1), Tf::Post, "confirm('Are you sure?')") %>
                ||
-<a href="/Blog/remove/1/" onclick="if (confirm('Are you sure?')) { 
+<a href="/Blog/remove/1" onclick="if (confirm('Are you sure?')) { 
 var f = document.createElement('form');
          :  (omission)
          f.submit();
@@ -211,7 +211,7 @@ var f = document.createElement('form');
 ```
 <%== linkTo("Back", urla("index"), Tf::Get, "", THtmlAttribute("class", "menu")) %>
                ||
-<a href="/Blog/index/" class="menu">Back</a>
+<a href="/Blog/index" class="menu">Back</a>
 ```
 
 你可以使用一个短的a()方法来生成同样的THtmlAttribute输出:
@@ -230,7 +230,7 @@ class="menu" title="hello"
 
 随便说一句, 还有一个LinkTo()方法的别名anchor()方法, 可以用同样的方式使用它们.
 
-此外, 还有更多可以使用的方法, 请参见[API文档](http://treefrogframework.org/tf_doxygen/classes.html){:target="_blank"}
+此外, 还有更多可以使用的方法, 请参见[API文档](https://api-reference.treefrogframework.org/classes.html){:target="_blank"}
 
 ## 表单
 

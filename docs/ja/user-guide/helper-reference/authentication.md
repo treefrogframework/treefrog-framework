@@ -16,10 +16,13 @@ TreeFrog では、簡潔な認証の仕組みを提供しています。<br>
 
 ```
  $ tspawn usermodel user
-   created  models/sqlobjects/userobject.h
-   created  models/user.h
-   created  models/user.cpp
-   created  models/models.pro
+   created   models/sqlobjects/userobject.h
+   created   models/objects/user.h
+   created   models/objects/user.cpp
+   updated   models/models.pro
+   created   models/userservice.h
+   created   models/userservice.cpp
+   updated   models/models.pro
 ```
 
 usermodel オプション（u オプションでも可）を指定することで、TAbstractUser クラスを継承したユーザモデルクラスが作られます。
@@ -58,9 +61,10 @@ User User::authenticate(const QString &username, const QString &password)
 
 ```
  > tspawn controller account form login logout
-   created  controllers/accountcontroller.h
-   created  controllers/accountcontroller.cpp
-   created  controllers/controllers.pro
+   created   controllers/accountcontroller.h
+   created   controllers/accountcontroller.cpp
+   updated   controllers/controllers.pro
+   created   views/account
 ```
 
 スケルトンコードが生成されました。

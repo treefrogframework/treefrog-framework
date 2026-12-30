@@ -27,7 +27,7 @@ page_id: "050.050"
 
 还是这么简单! 然而, 请注意如果在blog数据库中有大量的记录, 可能导致意外结果.
 
-除此之外, 还有下面的方法可以使用. 请查看[API 参考](http://treefrogframework.org/tf_doxygen/classes.html){:target="_blank"}.
+除此之外, 还有下面的方法可以使用. 请查看[API 参考](https://api-reference.treefrogframework.org/classes.html){:target="_blank"}.
 
 ```c++
  bool renderJson(const QJsonDocument &document);
@@ -52,5 +52,5 @@ page_id: "050.050"
 如果这些输出不符合你的需求, 你可以实现一个新的模版. 如何实现它在[视图(view)]({{ site.baseurl }}/ch/user-guide/view/index.html){:target="_blank"}章节中有描述, 但是不要忘记了在仅在控制器中设置content type.
 
 ```c++
- setContentType("text/xml")
+ setContentType("text/xml");
 ```

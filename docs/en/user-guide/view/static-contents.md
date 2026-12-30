@@ -58,7 +58,7 @@ By editing these static files, you can change what to display.
 By calling the function from the action as follows, you will be able to return the static file to indicate the error. In this way, when 401 is set as the status code of the response, the contents of *public/401.html* would be returned.
 
 ```c++
-renderErrorResponse(401);
+renderErrorResponse(Tf::Unauthorized);
 ```
 
 Furthermore, as another method of displaying an error screen into the browser, it is redirecting to the given URL.
@@ -90,7 +90,7 @@ To send the data into the memory, instead to a file, you can use the sendData() 
 ```c++
 QByteArray data;
 data = ...
-sendFile(data, "text/plain");
+sendData(data, "text/plain");
 ```
 
 You can omit the access process to reduce the overhead compared to the sendFile() method.<br>

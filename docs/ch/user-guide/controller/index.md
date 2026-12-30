@@ -65,7 +65,7 @@ public slots:   // 动作(action)定义在这里
 
 这些对于编程者来说, 通常意味着许多的工作和大量的代码编写. 因此, 导致的结果就是一些人编写了一些庞大而且复杂的控制器(controller). 为了防止这种情况, 请仅在模型(model)实现业务逻辑. 你应该一直保存控制器尽可能的简单.
 
-一旦你明白了操作(action)如何调用的机制, 还能够通过URL客户化操作(action). 更多信息请参见[URL 路由](https://www.treefrogframework.org/documents/controller/url-routing){:target="_blank"}.
+一旦你明白了操作(action)如何调用的机制, 还能够通过URL客户化操作(action). 更多信息请参见[URL 路由]({{ site.baseurl }}/ch/user-guide/controller/url-routing.html){:target="_blank"}.
 
 ## 获取请求
 
@@ -96,7 +96,7 @@ const THttpRequest & TActionController::httpRequest () const;
 在服务器端要获取浏览器发送给控制器的值, 使用下面的代码:
 
 ```c++
-QString val = httpRequest().formItemValue("title")
+QString val = httpRequest().formItemValue("title");
 ```
 
 同时, 如果你希望将值转变为*int整形*, 可以使用Qt的toInt()方法.
@@ -156,7 +156,7 @@ QString val = httpRequest().queryItemValue("mode");  //val ="narmal"
 
 ** 用户自定义的类的情况**
 
-当你需要传递一个新的类(自定义的类)到视图(view), 请件下面的宏增加到头文件的尾部. 更多详细的信息请参见 ["新建原始模型(original model)"](/ch/user-guide/model/index/html){:target="_blank"}节.
+当你需要传递一个新的类(自定义的类)到视图(view), 请件下面的宏增加到头文件的尾部. 更多详细的信息请参见 ["新建原始模型(original model)"]({{ site.baseurl }}/ch/user-guide/model/index.html){:target="_blank"}节.
 
 ```c++
  Q_DECLARE_METATYPE(ClassName)     // 请更换类名
@@ -221,7 +221,7 @@ TreeFrog目前为止采用了两种模版系统:**Otama**和**ERB**. 在ERB内, 
  renderText("Hello world", true);
 ```
 
-关于布局(layout)的更多详细的信息请参见 [视图(view)](/ch/user-guide/view/index/html){:target="_blank"} 章节.
+关于布局(layout)的更多详细的信息请参见 [视图(view)]({{ site.baseurl }}/ch/user-guide/view/index.html){:target="_blank"} 章节.
 
 ## 重定向
 
@@ -229,7 +229,7 @@ TreeFrog目前为止采用了两种模版系统:**Otama**和**ERB**. 在ERB内, 
 
 ```c++
  // 重定向到 www.example.org 
- redirect(QUrl("www.example.org"));
+ redirect(QUrl("https://www.example.org"));
 ```
 
 你可以重定向到同一台主机的其他操作(action)上.
@@ -272,7 +272,7 @@ Treefrog框架有一种机制(通过变量)可以实现传递信息到重定向�
 我个人认为保持每个操作(action)完全对立, 减少各个操作(action)之间的依赖是比较好的也比更容易理解. 我建议不要在单个请求上调用超过一个以上的操作(action). 尽可能的保存一个请求一个操作(action)的关系.
 
 使用瞬时对象(flash object)时, 如果为几乎相同的内容建立独立分离的显示, 代码可以变得简单些. 
-*blogapp* ([教程](/ch/user-guide/tutorial/index/html){:target="_blank"})使用*create* 和 *show* 操作(action)的方式就是一个好的例子. 虽然这些操作(action)的处理是不一样的, 但都是仅仅显示一条blog的处理结果. 在create操作, 成功完成录入后, 这个结果将显示在重定向的show操作上. 同时, 这个信息"Created successfully." 通过使用瞬时对象(flash object)显示.
+*blogapp* ([教程]({{ site.baseurl }}/ch/user-guide/tutorial/index.html){:target="_blank"})使用*create* 和 *show* 操作(action)的方式就是一个好的例子. 虽然这些操作(action)的处理是不一样的, 但都是仅仅显示一条blog的处理结果. 在create操作, 成功完成录入后, 这个结果将显示在重定向的show操作上. 同时, 这个信息"Created successfully." 通过使用瞬时对象(flash object)显示.
 
 事实上, 一个应用不会都是这么简单的, 因为不是经常需要获取和使用瞬时对象(flash object). 因此, 适度地使用它好了.
 

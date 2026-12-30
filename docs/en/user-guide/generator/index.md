@@ -47,13 +47,13 @@ If you want to use SQLite for your database, you should make the database file i
 
 ```ini
 [dev]
-driverType=QMYSQL
-databaseName=blogdb
-hostName=
-port=
-userName=root
-password=root
-connectOptions=
+DriverType=QMYSQL
+DatabaseName=blogdb
+HostName=
+Port=
+UserName=root
+Password=root
+ConnectOptions=
 ```
 
 <div class="center aligned" markdown="1">
@@ -66,29 +66,29 @@ connectOptions=
 
 | Item           | Meaning            | Remarks                                                                                                                                                                                                                                          |
 | -------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| driverType     | Driver name        | Choices are as follows:<br>- QDB2: IBM DB2<br>- QIBASE: Borland InterBase Driver<br>- QMYSQL: MySQL Driver<br>- QOCI: Oracle Call Interface Driver<br>- QODBC: ODBC Driver<br>- QPSQL: PostgreSQL Driver<br>- QSQLITE: SQLite version 3 or above |
-| databaseName   | Database name      | In the case of SQLite a file path must be specified.<br>Example: db/blogdb                                                                                                                                                                       |
-| hostName       | Host name          | _localhost_ in the case of blank                                                                                                                                                                                                                 |
-| port           | Port number        | The default port if blank                                                                                                                                                                                                                        |
-| userName       | User name          |                                                                                                                                                                                                                                                  |
-| password       | Password           |                                                                                                                                                                                                                                                  |
-| connectOptions | Connection options | For more information see Qt documents:<br>[QSqlDatabase::setConnectOptions()](https://doc.qt.io/qt-6/qsqldatabase.html){:target="\_blank"}                                                                                                        |
+| DriverType     | Driver name        | Choices are as follows:<br>- QDB2: IBM DB2<br>- QIBASE: Borland InterBase Driver<br>- QMYSQL: MySQL Driver<br>- QOCI: Oracle Call Interface Driver<br>- QODBC: ODBC Driver<br>- QPSQL: PostgreSQL Driver<br>- QSQLITE: SQLite version 3 or above |
+| DatabaseName   | Database name      | In the case of SQLite a file path must be specified.<br>Example: db/blogdb                                                                                                                                                                       |
+| HostName       | Host name          | _localhost_ in the case of blank                                                                                                                                                                                                                 |
+| Port           | Port number        | The default port if blank                                                                                                                                                                                                                        |
+| UserName       | User name          |                                                                                                                                                                                                                                                  |
+| Password       | Password           |                                                                                                                                                                                                                                                  |
+| ConnectOptions | Connection options | For more information see Qt documents:<br>[QSqlDatabase::setConnectOptions()](https://doc.qt.io/qt-6/qsqldatabase.html){:target="\_blank"}                                                                                                        |
 
 </div><br>
 
-If the database driver is not included in the Qt SDK, you won't be able to access the database. If you haven't built yet, you should setup the driver. Alternatively, you can download the database driver from the [download page](https://www.treefrogframework.org/download){:target="\_blank"}, and then install it.
+If the database driver is not included in the Qt SDK, you won't be able to access the database. If you haven't built yet, you should setup the driver. Alternatively, you can download the database driver from the [download page]({{ site.baseurl }}/en/download/){:target="\_blank"}, and then install it.
 
 When you run the generator command (after the above mentioned steps), the scaffolding will be generated. Every command should be running from the application root directory.
 
 ```
 $ cd blogapp
 $ tspawn scaffold blog
-driverType: QMYSQL
-databaseName: blogdb
-hostName:
-Database open successfully
-  created  controllers/blogcontroller.h
-  created  controllers/blogcontroller.cpp
+DriverType:   QMYSQL
+DatabaseName: blogdb
+HostName:
+Database opened successfully
+  created   models/sqlobjects/blogobject.h
+  created   models/objects/blog.h
   ：
 ```
 
@@ -100,9 +100,10 @@ Lists files and directories.
 ```
 $ tree
 .
+├── AGENTS.md
 ├── CMakeLists.txt
 ├── appbase.pri
-├── blogapp10.pro
+├── blogapp.pro
 ├── cmake
 │   ├── CacheClean.cmake
 │   └── TargetCmake.cmake
@@ -113,6 +114,7 @@ $ tree
 │   ├── development.ini
 │   ├── internet_media_types.ini
 │   ├── logger.ini
+│   ├── memcached.ini
 │   ├── mongodb.ini
 │   ├── redis.ini
 │   ├── routes.cfg
@@ -125,7 +127,7 @@ $ tree
 │   ├── blogcontroller.h
 │   └── controllers.pro
 ├── db
-│   └── dbfile
+│   └── blogdb
 ├── helpers
 │   ├── CMakeLists.txt
 │   ├── applicationhelper.cpp
@@ -146,10 +148,18 @@ $ tree
 │       └── blogobject.h
 ├── plugin
 ├── public
+│   ├── 403.html
+│   ├── 404.html
+│   ├── 413.html
+│   ├── 500.html
 │   ├── css
 │   ├── images
 │   └── js
 ├── script
+│   ├── JSXTransformer.js
+│   ├── react-dom-server.js
+│   ├── react-with-addons.js
+│   └── react.js
 ├── sql
 ├── test
 ├── tmp
@@ -193,7 +203,7 @@ Type 'tspawn --show-tables' to show all tables to user in the setting of 'dev'.
 Type 'tspawn --show-collections' to show all collections in the MongoDB.
 
 Available subcommands:
-  new (n)         <application-name>
+  new (n)         <application-name> [--template [erb | otama | vue | vite+vue]]
   scaffold (s)    <table-name> [model-name]
   controller (c)  <controller-name> action [action ...]
   model (m)       <table-name> [model-name]

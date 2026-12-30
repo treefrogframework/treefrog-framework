@@ -59,7 +59,7 @@ img.save("qvga.jpg");
 
 - In reality, use the absolute path as a the file path.
 
-Using this QImage class, you can convert while ignoring aspect ratio. Also you can convert to a different image format. Please see [Qt Document](https://doc.qt.io/qt-5/){:target="_blank"} for detail.
+Using this QImage class, you can convert while ignoring aspect ratio. Also you can convert to a different image format. Please see [Qt Document](https://doc.qt.io/qt-6/){:target="_blank"} for detail.
 
 ## Rotation of the Image
 
@@ -67,13 +67,13 @@ The following code is an example of rotating an image clockwise through 90 degre
 
 ```c++
 QImage img("src.jpg");
-QImage rotatedImg = img.transformed(QMatrix().rotate(90.0));
+QImage rotatedImg = img.transformed(QTransform().rotate(90.0));
 rotatedImg.save("rotated.jpg");
 ```
 
 ## Image Synthesis
 
-Let's superimpose two images. You can align the small image to the coordinates of the upper right corner in the big picture.
+Let's superimpose two images. You can align the small image to the coordinates of the upper left corner in the big picture.
 
 ```c++
 QImage background("back.jpg");

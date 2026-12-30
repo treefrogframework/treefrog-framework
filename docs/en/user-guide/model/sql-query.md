@@ -39,7 +39,7 @@ while (query.next()) {
 }
 ```
 
-The same method can be used for the TSqlQuery class, because it inherits the [QSqlQuery class](https://doc.qt.io/qt-5/qsqlquery.html){:target="_blank"} of Qt.
+The same method can be used for the TSqlQuery class, because it inherits the [QSqlQuery class](https://doc.qt.io/qt-6/qsqlquery.html){:target="_blank"} of Qt.
 
 ##### In brief: queries can be created using placeholders in all cases.
 
@@ -59,7 +59,7 @@ The following is the source code. We will read the *insert_blog.sql* file with t
 
 ```c++
 TSqlQuery query;
-query.load("insert_blog.sql")
+query.load("insert_blog.sql");
 query.addBind(100).addBind(tr("Hello")).addBind(tr("Hello world"));
 query.exec();  // Query execution
 ```
@@ -73,7 +73,7 @@ After the file has been updated, we need to restart the server in order to read 
 
 Or like the following:
 
-```c++
+```
  $ treefrog -k restart
 ```
 
@@ -81,7 +81,7 @@ Or like the following:
 
 In the above method, it is necessary to retrieve the value of every field from the results of the query; however, single records can be extracted as ORM objects in the following manner.
 
-Run the query using the TSqlQueryMapper object. Then extract the ORM object from the results using an iterator. It's important to specify the 'blog. *' in the SELECT statement in order to select and target all fields.
+Run the query using the TSqlQueryORMapper object. Then extract the ORM object from the results using an iterator. It's important to specify the 'blog. *' in the SELECT statement in order to select and target all fields.
 
 ```c++
 TSqlQueryORMapper<BlogObject> mapper;

@@ -17,10 +17,13 @@ Treefrog提供了一个简单的身份验证机制.<br>
 
 ```
  $ tspawn usermodel user
-   created  models/sqlobjects/userobject.h
-   created  models/user.h
-   created  models/user.cpp
-   created  models/models.pro
+   created   models/sqlobjects/userobject.h
+   created   models/objects/user.h
+   created   models/objects/user.cpp
+   updated   models/models.pro
+   created   models/userservice.h
+   created   models/userservice.cpp
+   updated   models/models.pro
 ```
 
 通过指定' usermodel'选项(或者使用'u'选项), 继承自TAbstractUser类的用户模型类将被创建.
@@ -60,9 +63,10 @@ User User::authenticate(const QString &username, const QString &password)
 
 ```
  > tspawn controller account form login logout
-   created  controllers/accountcontroller.h
-   created  controllers/accountcontroller.cpp
-   created  controllers/controllers.pro
+   created   controllers/accountcontroller.h
+   created   controllers/accountcontroller.cpp
+   updated   controllers/controllers.pro
+   created   views/account
 ```
 
 结果是, 一个代码骨架被生成.<br>

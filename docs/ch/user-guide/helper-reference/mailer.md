@@ -11,10 +11,10 @@ Treefrog框架实现了邮件程序, 它能够使用SMTP发送邮件.目前为�
 
 ```
  $ tspawn mailer information send
-   created  controllers/informationmailer.h
-   created  controllers/informationmailer.cpp
-   created  controllers/controllers.pro
-   created  views/mailer/mail.erb
+   created   controllers/informationmailer.h
+   created   controllers/informationmailer.cpp
+   updated   controllers/controllers.pro
+   created   views/mailer/mail.erb
 ```
 
 InformationMailer类在controller文件夹中被创建, 还有一个名为*mail.erb*的模版创建在views文件夹中.

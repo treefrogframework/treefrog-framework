@@ -69,7 +69,7 @@ QList<Blog> Blog::getBlogs(int limit, int offset)
 }
 ```
 
-Please refer the [API Reference](http://treefrogframework.org/tf_doxygen/tmodelutil_8h.html){:target="_blank"} page for more details about the model utility.
+Please refer the [API Reference](https://api-reference.treefrogframework.org/tmodelutil_8h.html){:target="_blank"} page for more details about the model utility.
 
 **Note:**<br>
 Since pagination is not that difficult, you can also try to challenge the implementation without using the TPaginator class at all.

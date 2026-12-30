@@ -7,14 +7,14 @@ page_id: "020.0"
 
 First of all, we need to install the Qt library in advance.
 
-On Windows and macOS, download the package from the [Qt site](http://qt-project.org/downloads){:target="_blank"} and install it.
+On Windows and macOS, download the package from the [Qt site](https://www.qt.io/download/){:target="_blank"} and install it.
 On Linux, you can install a package for each distribution.
 
 In case of Ubuntu:
 Install the Qt libraries and dev tools:
 
 ```
- $ sudo apt install -y --no-install-recommends pkg-config qmake6 qt6-base-dev qt6-base-dev-tools qt6-tools-dev-tools qt6-declarative-dev libqt6sql6-mysql libqt6sql6-psql libqt6sql6-odbc libqt6sql6-sqlite libqt6core6 libqt6qml6 libqt6xml6 gcc g++ clang make cmake
+ $ sudo apt install -y --no-install-recommends pkg-config qmake6 qt6-base-dev qt6-base-dev-tools qt6-tools-dev-tools qt6-declarative-dev libqt6sql6-mysql libqt6sql6-psql libqt6sql6-odbc libqt6sql6-sqlite libqt6core6 libqt6qml6 libqt6xml6 liburing-dev libssl-dev gcc g++ clang make cmake
 ```
 
 Now install the DB client libraries:
@@ -118,47 +118,34 @@ Options available on Windows using "Configure option":
    -h, --help          display this help and exit
    --enable-debug      compile with debugging information
    --enable-gui-mod    compile and link with QtGui module
-   --enable-mongo      compile with MongoDB driver library
 
  Installation directories:
    --prefix=PREFIX     install files in PREFIX [C:\TreeFrog\x.x.x]
 ```
 
-Options available on Linux, and UNIX-like OS:
+Options available on Linux, macOS and other UNIX-like OS:
 
 ```
  $ ./configure --help
  Usage: ./configure [OPTION]... [VAR=VALUE]...
+
  Configuration:
-   -h, --help          display this help and exit
-   --enable-debug      compile with debugging information
-   --enable-gui-mod    compile and link with QtGui module
-   --enable-mongo      compile with MongoDB driver library
-   --spec=SPEC         use SPEC as QMAKESPEC
+   -h, --help              display this help and exit
+   --enable-shared-mongoc  link the mongoc shared library
+   --enable-shared-lz4     link the lz4 shared library
+   --enable-shared-glog    link the glog shared library
+   --enable-gui-mod        compile and link with QtGui module
+   --enable-debug          compile with debugging information
+   --spec=SPEC             use SPEC as QMAKESPEC
 
  Installation directories:
-   --prefix=PREFIX     install files in PREFIX [/usr]
+   --prefix=PREFIX       install files in PREFIX [/usr]
 
  Fine tuning of the installation directories:
-   --bindir=DIR        user executables [/usr/bin]
-   --libdir=DIR        object code libraries [/usr/lib]
-   --includedir=DIR    C header files [/usr/include/treefrog]
-   --datadir=DIR       read-only architecture-independent data [/usr/share/treefrog]
+   --bindir=DIR          user executables [/usr/bin]
+   --libdir=DIR          object code libraries [/usr/lib]
+   --includedir=DIR      C++ header files [/usr/include/treefrog]
+   --datadir=DIR         read-only architecture-independent data [/usr/share/treefrog]
 ```
 
-Options available in macOS:
-
-```
- $ ./configure --help
- Usage: ./configure [OPTION]... [VAR=VALUE]...
- Configuration:
-   -h, --help          display this help and exit
-   --enable-debug      compile with debugging information
-   --enable-gui-mod    compile and link with QtGui module
-   --enable-mongo      compile with MongoDB driver library
-
- Fine tuning of the installation directories:
-   --framework=PREFIX  install framework files in PREFIX [/Library/Frameworks]
-   --bindir=DIR        user executables [/usr/bin]
-   --datadir=DIR       read-only architecture-independent data [/usr/share/treefrog
-```
+On macOS, the default of PREFIX is */usr/local*.

@@ -250,16 +250,18 @@ tspawn HELP
  Type 'tspawn --show-collections' to show all collections in the MongoDB.
 
  Available subcommands:
-   new (n)         <application-name>
+   new (n)         <application-name> [--template [erb | otama | vue | vite+vue]]
    scaffold (s)    <table-name> [model-name]
    controller (c)  <controller-name> action [action ...]
    model (m)       <table-name> [model-name]
+   helper (h)      <name>
    usermodel (u)   <table-name> [username password [model-name]]
    sqlobject (o)   <table-name> [model-name]
    mongoscaffold (ms) <model-name>
    mongomodel (mm) <model-name>
    websocket (w)   <endpoint-name>
+   api (a)         <api-name>
    validator (v)   <name>
    mailer (l)      <mailer-name> action [action ...]
-   delete (d)      <table-name or validator-name>
+   delete (d)      <table-name, helper-name or validator-name>
 ```

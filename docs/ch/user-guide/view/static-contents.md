@@ -58,7 +58,7 @@ zip=application/zip
 通过调用下面的操作(action), 你将能够返回静态文件来显示错误.这样, 当401设置成响应的状态代码时, *public/401.html*的内容将被返回.
 
 ```c++
-renderErrorResponse(401);
+renderErrorResponse(Tf::Unauthorized);
 ```
 
 还有, 在浏览器中显示错误页面的还有一个方法, 使用重定向到给定的URL.
@@ -90,7 +90,7 @@ sendFile("filepath.jpg", "image/jpeg");
 ```c++
 QByteArray data;
 data = ...
-sendFile(data, "text/plain");
+sendData(data, "text/plain");
 ``` 
 
 相比与sendFile()方法, 你可以省略访问的处理减少开销.<br>

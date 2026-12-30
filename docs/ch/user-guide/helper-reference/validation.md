@@ -23,8 +23,8 @@ $ tspawn validator blog
 ```c++
 BlogValidator::BlogValidator() : TFormValidator()
 {
-   setRule("title", Tf::MinLength, 4);
-   setRule("title", Tf::MaxLength, 20); 
+   setRule("title", Tf::ValidationRule::MinLength, 4);
+   setRule("title", Tf::ValidationRule::MaxLength, 20); 
 }
 ```
 
@@ -35,7 +35,7 @@ setRule()也有第四个参数.它用来设置验证器错误信息.如果你没
 规则是隐式设置为"强制输入的". 如果不想输入为"强制", 可将规则写成这样:
 
 ```c++
-setRule("title", Tf::Required, false);
+setRule("title", Tf::ValidationRule::Required, false);
 ``` 
 
 <div class="center aligned" markdown="1">
@@ -80,7 +80,7 @@ if (!validator.validate(blog)) {
 通常情况下, 因为有多个规则, 也就会有多个错误信息. 一个一个地处理有点太麻烦了. 然而, 如果使用下面的方法, 你可以一次导出所有的验证错误信息(传递给视图(view)).
 
 ```c++
-exportValidationErrors(valid, "err_");
+exportValidationErrors(validator, "err_");
 ``` 
 
 第二个参数, 为导出对象定义了一个变量名的前缀.
@@ -96,13 +96,13 @@ exportValidationErrors(valid, "err_");
 ```c++
 bool FooValidator::validate(const QVariantMap &hash)
 {
-    bool ret = THashValidator::validate(hash);  // 验证静态内容
+    bool ret = TFormValidator::validate(hash);  // 验证静态内容
     if (ret) {
         QDate startDate = hash.value("startDate").toDate();
         QDate endDate = hash.value("endDate").toDate();
         
         if (endDate < startDate) {
-            setValidationError("error");
+            setValidationError("endDate", "endDate must not be before startDate");
             return false;
         }
           :

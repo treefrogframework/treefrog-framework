@@ -54,13 +54,13 @@ page_id: "060.010"
 
 | 参数Parameters     | 描述Description                                                                                                                                    |
 |--------------------|----------------------------------------------------------------------------------------------------------------------------------------------------|
-| driverType         | 从这些驱动中选择Driver typeChoose from:<br>QMYSQL, QPSQL, QSQLITE, QODBC, QOCI, QDB2, QIBASE                                                       |
-| databaseName       | 如果是SQLite,含有路径的数据库文件名,如*db/dbfile    Database name Specify the file path in the case of SQLite, e.g.  *db/dbfile*                   |
-| hostName           | 主机名称Host name                                                                                                                                  |
-| port               | 端口Port                                                                                                                                           |
-| userName           | 用户名User name                                                                                                                                    |
-| password           | 密码 Password                                                                                                                                      |
-| connectOptions     | 连接选项 <br>Referto 更多信息参看Qt文档documentation[QSqlDatabase::setConnectOptions()](https://doc.qt.io/qt-6/qsqldatabase.html){:target="_blank"} |
+| DriverType         | 从这些驱动中选择Driver typeChoose from:<br>QMYSQL, QPSQL, QSQLITE, QODBC, QOCI, QDB2, QIBASE                                                       |
+| DatabaseName       | 如果是SQLite,含有路径的数据库文件名,如*db/dbfile    Database name Specify the file path in the case of SQLite, e.g.  *db/dbfile*                   |
+| HostName           | 主机名称Host name                                                                                                                                  |
+| Port               | 端口Port                                                                                                                                           |
+| UserName           | 用户名User name                                                                                                                                    |
+| Password           | 密码 Password                                                                                                                                      |
+| ConnectOptions     | 连接选项 <br>Referto 更多信息参看Qt文档documentation[QSqlDatabase::setConnectOptions()](https://doc.qt.io/qt-6/qsqldatabase.html){:target="_blank"} |
 </div><br>
 
 这样, 当你启动网页应用时, 系统将自动管理这些数据库连接. 对于开发者来说, 不需要处理数据库的连接和关闭.
@@ -80,16 +80,17 @@ TSqlORMapper<BlogObject> mapper;
 BlogObject blog = mapper.findByPrimaryKey(id);
 ```
 
-你还可以使用findAll()方法读取所有记录.
+你还可以使用tfGetModelListByCriteria()函数读取所有记录. 它返回模型(model)对象的列表.
 
 ```c++
-TSqlORMapper<BlogObject> mapper;
-QList<BlogObject> list = mapper.findAll();
+#include <TModelUtil>
+  :
+QList<Blog> blogList = tfGetModelListByCriteria<Blog, BlogObject>(TCriteria());
 ```
 
-你必须特别小心, 有这种可能性:当记录数量特别大时, 读取所有记录可能消耗内存. 你可以用setLimit()方法设置一个数组的上限.
+你必须特别小心, 有这种可能性:当记录数量特别大时, 读取所有记录可能消耗内存. 你可以用这个函数的第二个参数, 或者TSqlORMapper的setLimit()方法设置一个上限.
 
-ORM内部会生成SQL语句. 要查看执行了什么样的查询语句, 请查看[查询记录]({{ site.baseurl }}/ch/user-guide/helper-reference/logging/html){:target="_blank"}.
+ORM内部会生成SQL语句. 要查看执行了什么样的查询语句, 请查看[查询记录]({{ site.baseurl }}/ch/user-guide/helper-reference/logging.html){:target="_blank"}.
 
 ## 迭代器
 
@@ -110,6 +111,7 @@ while (i.hasNext()) {    // 迭代器
 查询条件通过Tcriteria类指定. 查询*Title*字段内容为"Hello world"的单条记录, 可以通过如下方式:
 
 ```c++
+TSqlORMapper<BlogObject> mapper;
 TCriteria crt(BlogObject::Title, "Hello world");
 BlogObject blog = mapper.findFirst(crt);
 if ( !blog.isNull() ) {
@@ -122,7 +124,7 @@ if ( !blog.isNull() ) {
 你还可以组合多个条件.
 
 ```c++
-// 条件为 title = "Hello World" 并且 create_at > "2011-01-25T13:30:00"
+// 条件为 title = "Hello World" 并且 created_at > "2011-01-25T13:30:00"
 TCriteria crt(BlogObject::Title, tr("Hello World"));
 QDateTime dt = QDateTime::fromString("2011-01-25T13:30:00", Qt::ISODate);
 crt.add(BlogObject::CreatedAt, TSql::GreaterThan, dt);  // 增加Add到运算符
@@ -135,7 +137,7 @@ BlogObject blog = mapper.findFirst(crt);
 如果希望建立一个"或"运算符, 可以使用addOr()方法.
 
 ```c++
-// 条件为 title = "Hello World" 并且 create_at > "2011-01-25T13:30:00" )
+// 条件为 title = "Hello World" 或者 created_at > "2011-01-25T13:30:00"
 TCriteria crt(BlogObject::Title, tr("Hello World"));
 QDateTime dt = QDateTime::fromString("2011-01-25T13:30:00", Qt::ISODate);
 crt.addOr(BlogObject::CreatedAt, TSql::GreaterThan, dt);  // 增加AddOr到运算符

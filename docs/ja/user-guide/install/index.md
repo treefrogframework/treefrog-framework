@@ -13,7 +13,7 @@ Linux の場合は、ディストリビューションで用意されている�
 Ubuntu の例：
 
 ```
- $ sudo apt install -y --no-install-recommends pkg-config qmake6 qt6-base-dev qt6-base-dev-tools qt6-tools-dev-tools qt6-declarative-dev libqt6sql6-mysql libqt6sql6-psql libqt6sql6-odbc libqt6sql6-sqlite libqt6core6 libqt6qml6 libqt6xml6 gcc g++ clang make cmake
+ $ sudo apt install -y --no-install-recommends pkg-config qmake6 qt6-base-dev qt6-base-dev-tools qt6-tools-dev-tools qt6-declarative-dev libqt6sql6-mysql libqt6sql6-psql libqt6sql6-odbc libqt6sql6-sqlite libqt6core6 libqt6qml6 libqt6xml6 liburing-dev libssl-dev gcc g++ clang make cmake
 ```
 
 DBクライアントライブラリもインストールします。
@@ -111,47 +111,34 @@ Windows で指定可能なオプション：
    -h, --help          display this help and exit
    --enable-debug      compile with debugging information
    --enable-gui-mod    compile and link with QtGui module
-   --enable-mongo      compile with MongoDB driver library
 
  Installation directories:
    --prefix=PREFIX     install files in PREFIX [C:\TreeFrog\x.x.x]
 ```
 
-Linux, UNIX系OSで指定可能なオプション：
+Linux, macOS など UNIX 系 OS で指定可能なオプション：
 
 ```
  $ ./configure --help
  Usage: ./configure [OPTION]... [VAR=VALUE]...
+
  Configuration:
-   -h, --help          display this help and exit
-   --enable-debug      compile with debugging information
-   --enable-gui-mod    compile and link with QtGui module
-   --enable-mongo      compile with MongoDB driver library
-   --spec=SPEC         use SPEC as QMAKESPEC
+   -h, --help              display this help and exit
+   --enable-shared-mongoc  link the mongoc shared library
+   --enable-shared-lz4     link the lz4 shared library
+   --enable-shared-glog    link the glog shared library
+   --enable-gui-mod        compile and link with QtGui module
+   --enable-debug          compile with debugging information
+   --spec=SPEC             use SPEC as QMAKESPEC
 
  Installation directories:
-   --prefix=PREFIX     install files in PREFIX [/usr]
+   --prefix=PREFIX       install files in PREFIX [/usr]
 
  Fine tuning of the installation directories:
-   --bindir=DIR        user executables [/usr/bin]
-   --libdir=DIR        object code libraries [/usr/lib]
-   --includedir=DIR    C header files [/usr/include/treefrog]
-   --datadir=DIR       read-only architecture-independent data [/usr/share/treefrog]
+   --bindir=DIR          user executables [/usr/bin]
+   --libdir=DIR          object code libraries [/usr/lib]
+   --includedir=DIR      C++ header files [/usr/include/treefrog]
+   --datadir=DIR         read-only architecture-independent data [/usr/share/treefrog]
 ```
 
-macOS で指定できるオプション：
-
-```
- $ ./configure --help
- Usage: ./configure [OPTION]... [VAR=VALUE]...
- Configuration:
-   -h, --help          display this help and exit
-   --enable-debug      compile with debugging information
-   --enable-gui-mod    compile and link with QtGui module
-   --enable-mongo      compile with MongoDB driver library
-
- Fine tuning of the installation directories:
-   --framework=PREFIX  install framework files in PREFIX [/Library/Frameworks]
-   --bindir=DIR        user executables [/usr/bin]
-   --datadir=DIR       read-only architecture-independent data [/usr/share/treefrog]
-```
+macOS では、PREFIX のデフォルトは /usr/local です。

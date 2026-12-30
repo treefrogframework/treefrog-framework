@@ -19,7 +19,7 @@ Cookies由用户访问的网页应用生成. 根据Cookies的规范, 它们应�
 addCookie("key1", "Hello world.");
 ```
 
-Cookie可以设置失效日期. Cookie是附在HTTP请求上的, 在服务器和浏览器之间发送.一旦到达失效日期, Cookie会被自动的从浏览器擦除并最终消失. 失效日期被定义成addCookie()函数的第三个参数. 更多信息请参见[API参考](http://treefrogframework.org/tf_doxygen/classes.html){:target="_blank"}.
+Cookie可以设置失效日期. Cookie是附在HTTP请求上的, 在服务器和浏览器之间发送.一旦到达失效日期, Cookie会被自动的从浏览器擦除并最终消失. 失效日期被定义成addCookie()函数的第三个参数. 更多信息请参见[API参考](https://api-reference.treefrogframework.org/classTActionController.html){:target="_blank"}.
 
 ## 从Cookie读取字符串
 

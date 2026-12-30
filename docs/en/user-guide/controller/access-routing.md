@@ -52,7 +52,7 @@ bool FooController::preFilter()
     :   // Get an instance of the user model
     :
    if (!validateAccess(&loginUser)) {  // to verify the access rules you have defined
-       renderErrorResponse(403);
+       renderErrorResponse(Tf::Forbidden);
        return false;
    }
    return true;

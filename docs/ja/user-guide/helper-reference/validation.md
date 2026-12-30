@@ -23,8 +23,8 @@ page_id: "080.030"
 ```c++
 BlogValidator::BlogValidator() : TFormValidator()
 {
-   setRule("title", Tf::MinLength, 4);
-   setRule("title", Tf::MaxLength, 20);
+   setRule("title", Tf::ValidationRule::MinLength, 4);
+   setRule("title", Tf::ValidationRule::MaxLength, 20);
 }
 ```
 
@@ -34,7 +34,7 @@ setRule() の第４引数には、検証エラー時のメッセージを設定�
 「入力必須」のルールについては暗黙的に設定されます。もし「入力必須」**でない**ようにするには、次のように記述します。
 
 ```c++
-setRule("title", Tf::Required, false);
+setRule("title", Tf::ValidationRule::Required, false);
 ```
 
 <div class="center aligned" markdown="1">
@@ -80,7 +80,7 @@ if (!validator.validate(blog)) {
 次のメソッドを使えば、検証エラーのメッセージを一括でエクスポートする（ビューに渡す）ことができます。第2引数には、エクスポートオブジェクトの変数名へのプレフィックスを指定します。
 
 ```c++
-exportValidationErrors(valid, "err_");
+exportValidationErrors(validator, "err_");
 ```
 
 ##### 結論： フォームのデータはルールを設定し、validate() で検証せよ。
@@ -94,12 +94,12 @@ exportValidationErrors(valid, "err_");
 ```c++
 bool FooValidator::validate(const QVariantMap &hash)
 {
-    bool ret = THashValidator::validate(hash);  // ← 静的ルールのバリデーション
+    bool ret = TFormValidator::validate(hash);  // ← 静的ルールのバリデーション
     if (ret) {
         QDate startDate = hash.value("startDate").toDate();
         QDate endDate = hash.value("endDate").toDate();
         if (endDate < startDate) {
-            setValidationError("error");
+            setValidationError("endDate", "endDate must not be before startDate");
             return false;
         }
           :

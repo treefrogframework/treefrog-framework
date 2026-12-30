@@ -67,7 +67,7 @@ QList<Blog> Blog::getBlogs(int limit, int offset)
 }
 ```
 
-请参阅[API 参考](http://treefrogframework.org/tf_doxygen/tmodelutil_8h.html){:target="_blank"}获得更多关于模型(model)工具的信息.
+请参阅[API 参考](https://api-reference.treefrogframework.org/tmodelutil_8h.html){:target="_blank"}获得更多关于模型(model)工具的信息.
 
 **说明:**<br>
 因为分页不是这么困难, 你也可以尝试完全不用Tpaginator类来实现.

@@ -19,7 +19,7 @@ When the relevant action occurs, the following functions are called and the key-
 addCookie("key1", "Hello world.");
 ```
 
-An expiration date can be set on a cookie as well. The cookie rides on the HTTP request, and it is sent between server and browser. Once it reaches the expiration date the cookie will be automatically erased from the browser and eventually disappears. The expiration date is specified in the third argument of the addCookie() function. For more information, refer to the [API reference](http://treefrogframework.org/tf_doxygen/classes.html){:target="_blank"}.
+An expiration date can be set on a cookie as well. The cookie rides on the HTTP request, and it is sent between server and browser. Once it reaches the expiration date the cookie will be automatically erased from the browser and eventually disappears. The expiration date is specified in the third argument of the addCookie() function. For more information, refer to the [API reference](https://api-reference.treefrogframework.org/classes.html){:target="_blank"}.
 
 ## Reading a String from a Cookie
 

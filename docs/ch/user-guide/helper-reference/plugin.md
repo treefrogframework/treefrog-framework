@@ -26,27 +26,37 @@ page_id: "080.060"
 ```c++
 sampleplugin.h
 ---
+#include <TLoggerPlugin>
+
 class SamplePlugin : public TLoggerPlugin
 {
-    QStringList keys() const;
-    TLogger *create(const QString &key);
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID "org.treefrogframework.TreeFrog.TLoggerInterface/1.0" FILE "sample.json")
+public:
+    TLogger *create(const QString &key) override;
 };
 ```
 
-在keys()方法中, 字符串(能够被插件支持的key)将以列表的形式返回. 在create()方法中, 对应这些key的logger的实例被创建, 并且用某种方式实现后返回一个指针.
+Q_PLUGIN_METADATA宏用来注册这个插件. 第一个参数IID是插件接口的标识符, 它定义在*tloggerplugin.h*文件中. 第二个参数FILE指定一个JSON文件. 在这个文件的*Keys*中列出能够被插件支持的key(字符串).
 
-在源文件中包含这个Qt插件后, 你可以通过设置宏注册这个插件,如下:
+```
+sample.json
+---
+{ "Keys": [ "Sample" ] }
+```
 
-* 第一个参数也可是任何字符串,如插件的名字
-* 第二个参数是插件类名.
+在create()方法中, 创建对应key的logger的实例, 并返回它的指针.
 
 ```c++
 sampleplugin.cpp
 ---
-#include <QtPlugin>
-   :
-   :
-Q_EXPORT_PLUGIN2(samplePlugin, SamplePlugin)
+#include "sampleplugin.h"
+#include "samplelogger.h"
+
+TLogger *SamplePlugin::create(const QString &key)
+{
+    return (key == "Sample") ? new SampleLogger : nullptr;
+}
 ```
 
 接下来, 我们创建一个函数来扩展这个插件(类). 我们将创建一个logger输出记录. 按上面的做法, 再次通过继承这个类, 然后重新一些虚拟函数.
@@ -54,15 +64,17 @@ Q_EXPORT_PLUGIN2(samplePlugin, SamplePlugin)
 ```c++
 samplelogger.h
 ---
+#include <TLogger>
+
 class SampleLogger : public TLogger
 {
 public:
-    QString key() const { return "Sample"; }
-    bool isMultiProcessSafe() const;
-    bool open();
-    void close();
-    bool isOpen() const;
-    void log(const TLog &log);
+    QString key() const override { return "Sample"; }
+    bool isMultiProcessSafe() const override;
+    bool open() override;
+    void close() override;
+    bool isOpen() const override;
+    void log(const QByteArray &message) override;
     ...
 };
 ```

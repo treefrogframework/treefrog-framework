@@ -65,7 +65,7 @@ For each action that is called, the following process will be carried out in mos
 
 This usually means a lot of work and code to be written for the programmer. Therefore, as a result, some people may end up with a large and complex controllers. To combat this, try to keep the implementation of the model side business logic only. You should always try to keep the controller as simple and as small as possible.
 
-Once you have learned the mechanism on how an action is invoked, it is possible to customize the action that is determined by the URL. Please see the section on [URL routing](https://www.treefrogframework.org/documents/controller/url-routing){:target="_blank"} for more details.
+Once you have learned the mechanism on how an action is invoked, it is possible to customize the action that is determined by the URL. Please see the section on [URL routing]({{ site.baseurl }}/en/user-guide/controller/url-routing.html){:target="_blank"} for more details.
 
 ## Acquisition of the Request
 
@@ -96,7 +96,7 @@ Let's consider that you've made an \<input> tag in the view.
 To get the value that has been sent from the browser to the controller (server-side), use the following code:
 
 ```c++
- QString val = httpRequest().formItemValue("title")
+ QString val = httpRequest().formItemValue("title");
 ```
 
 By the way, if you want to convert a value into *int*, you can use the Qt included toInt() method.
@@ -159,7 +159,7 @@ To use a variable inside a view, you must first declare the variable in *tfetch 
 
 **In case of an user-defined class:**
 
-When you make the new class passing to the view (user-defined class), please add the following charm at the end of the header class. For more information about this, see the section on ["Creating original model"](/en/user-guide/model/index/html){:target="_blank"}.
+When you make the new class passing to the view (user-defined class), please add the following charm at the end of the header class. For more information about this, see the section on ["Creating original model"]({{ site.baseurl }}/en/user-guide/model/index.html){:target="_blank"}.
 
 ```c++
  Q_DECLARE_METATYPE(ClassName)     // ← Please replace the class name
@@ -224,7 +224,7 @@ By default, the layout is not applied. If you want to apply a layout, you must s
  renderText("Hello world", true);
 ```
 
-For more information about layouts, please refer to the [view](/en/user-guide/view/index/html){:target="_blank"} chapter.
+For more information about layouts, please refer to the [view]({{ site.baseurl }}/en/user-guide/view/index.html){:target="_blank"} chapter.
 
 ## Redirect
 
@@ -232,13 +232,13 @@ In order to redirect the browser to another URL, you can use the redirect method
 
 ```c++
  // redirecting to www.example.org
- redirect(QUrl("www.example.org"));
+ redirect(QUrl("https://www.example.org"));
 ```
 
 You are then able to redirect to other actions on the same host.
 
 ```c++
- / redirecting to the incdex action of the Blog controller
+ // redirecting to the index action of the Blog controller
  redirect( url("blog", "index") );
 ```
 
@@ -277,7 +277,7 @@ Personally, I think it's better and easier to understand, to have each action co
 
 If the action creates separate independent displays of almost the same content, the code becomes simpler when using the flash object.
 
-The way the *blogapp* (the subject of the [tutorial chapter](/en/user-guide/tutorial/index/html){:target="_blank"}) uses the *create* and *show* action are good examples. But processing of these actions is different, but both only display the contents of the blog 1 as a result of this processing. In the create action, after the successful data registration, the data will be displayed by redirecting to the show action. At the same time, the message "Created successfully." is displayed by using the flash object.
+The way the *blogapp* (the subject of the [tutorial chapter]({{ site.baseurl }}/en/user-guide/tutorial/index.html){:target="_blank"}) uses the *create* and *show* action are good examples. But processing of these actions is different, but both only display the contents of the blog 1 as a result of this processing. In the create action, after the successful data registration, the data will be displayed by redirecting to the show action. At the same time, the message "Created successfully." is displayed by using the flash object.
 
 Actually, an application is not always this simple, because it isn't always necessarily possible to capture and use the flash object. Therefore, please try to use it to strike a balance.
 

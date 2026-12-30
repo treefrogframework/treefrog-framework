@@ -124,7 +124,7 @@ $ tspawn new chatapp
 $ cd chatapp
 $ tspawn websocket chat
   created   controllers/applicationendpoint.h
-  updated controllers/ controllers. pro
+  updated   controllers/controllers.pro
   created   controllers/applicationendpoint.cpp
     :
 ```
@@ -205,7 +205,7 @@ $ qmake -r
 $ make   (nmake on Windows)
 $ treefrog -d
  (停止命令)
-$ treefrog- k stop
+$ treefrog -k stop
 ```
 
 让我们启动浏览器并访问*http://(host):8800/index.html*.
@@ -248,16 +248,18 @@ tspawn HELP
  Type 'tspawn --show-collections' to show all collections in the MongoDB.
 
  Available subcommands:
-   new (n)         <application-name>
+   new (n)         <application-name> [--template [erb | otama | vue | vite+vue]]
    scaffold (s)    <table-name> [model-name]
    controller (c)  <controller-name> action [action ...]
    model (m)       <table-name> [model-name]
+   helper (h)      <name>
    usermodel (u)   <table-name> [username password [model-name]]
    sqlobject (o)   <table-name> [model-name]
    mongoscaffold (ms) <model-name>
    mongomodel (mm) <model-name>
    websocket (w)   <endpoint-name>
+   api (a)         <api-name>
    validator (v)   <name>
    mailer (l)      <mailer-name> action [action ...]
-   delete (d)      <table-name or validator-name>
+   delete (d)      <table-name, helper-name or validator-name>
 ```

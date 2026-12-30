@@ -19,7 +19,7 @@ page_id: "050.020"
 addCookie("key1", "Hello world.");
 ```
 
-クッキーには有効期限を設定することができます。有効期限内であれば、HTTPリクエストに乗って、ブラウザから送られてきます。もし有効期限を過ぎたら、そのクッキーは自動的に消滅します（ブラウザが消してくれる）。有効期限は addCookie()関数の第３引数で指定します。詳細は、[APIリファレンス](http://treefrogframework.org/tf_doxygen/classTActionController.html){:target="_blank"}をご覧ください。
+クッキーには有効期限を設定することができます。有効期限内であれば、HTTPリクエストに乗って、ブラウザから送られてきます。もし有効期限を過ぎたら、そのクッキーは自動的に消滅します（ブラウザが消してくれる）。有効期限は addCookie()関数の第３引数で指定します。詳細は、[APIリファレンス](https://api-reference.treefrogframework.org/classTActionController.html){:target="_blank"}をご覧ください。
 
 ## クッキーから文字列を読み込む
 

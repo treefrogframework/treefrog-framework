@@ -11,10 +11,10 @@ First, let's create a mail skeleton with the following command:
 
 ```
  $ tspawn mailer information send
-   created  controllers/informationmailer.h
-   created  controllers/informationmailer.cpp
-   created  controllers/controllers.pro
-   created  views/mailer/mail.erb
+   created   controllers/informationmailer.h
+   created   controllers/informationmailer.cpp
+   updated   controllers/controllers.pro
+   created   views/mailer/mail.erb
 ```
 
 The class of InformationMailer is created in the controller directory, and the template with the name *mail.erb* is created in the views directory.

@@ -28,8 +28,11 @@ MongoDB のドキュメントは JSON ライクな形式であることから、
 ```
  $ tspawn mm  foo
   created   models/mongoobjects/fooobject.h
-  created   models/foo.h
-  created   models/foo.cpp
+  created   models/objects/foo.h
+  created   models/objects/foo.cpp
+  updated   models/models.pro
+  created   models/fooservice.h
+  created   models/fooservice.cpp
   updated   models/models.pro
 ```
 
@@ -93,7 +96,7 @@ public:
 QString id;
 id = ...
 TMongoODMapper<FooObject> mapper;
-FooObject foo = mapper.findByObjectId(id));
+FooObject foo = mapper.findByObjectId(id);
 ```
 
 ## Mongo オブジェクトを生成する
@@ -115,7 +118,7 @@ foo.create();
 
 ```c++
 TMongoODMapper<FooObject> mapper;
-FooObject foo = mapper.findByObjectId(id));
+FooObject foo = mapper.findByObjectId(id);
 foo.title = ...
 foo.update();
 ```
@@ -129,7 +132,7 @@ Mongo オブジェクトを削除すると、そのドキュメントが削除�
 
 ```c++
 TMongoODMapper<FooObject> mapper;
-FooObject foo = mapper.findByObjectId(id));
+FooObject foo = mapper.findByObjectId(id);
 foo.remove();
 ```
 

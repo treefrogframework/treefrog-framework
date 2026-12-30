@@ -47,13 +47,13 @@ page_id: "040.0"
 
 ```ini
 [dev]
-driverType=QMYSQL
-databaseName=blogdb
-hostName=
-port=
-userName=root
-password=root
-connectOptions=
+DriverType=QMYSQL
+DatabaseName=blogdb
+HostName=
+Port=
+UserName=root
+Password=root
+ConnectOptions=
 ```
 
 <div class="center aligned" markdown="1">
@@ -65,29 +65,29 @@ connectOptions=
 <div class="table-div" markdown="1">
 | 项目           | 含义           | 说明                                                                              |
 | -------------- |----------------|-----------------------------------------------------------------------------------|
-| driverType     | 驱动名称       | 有以下选项:<br>- QDB2: IBM DB2<br>- QIBASE: Borland InterBase Driver<br>- QMYSQL: MySQL Driver<br>- QOCI: Oracle Call Interface Driver<br>- QODBC: ODBC Driver<br>- QPSQL: PostgreSQL Driver<br>- QSQLITE: SQLite version 3 or above |
-| databaseName   | 数据库名称     | 如果是SQLite必须定义文件路径.<br>如:db/blogdb                                     |
-| hostName       | 主机名称       |  留空表示*localhost*                                                              |
-| port           | 端口           | 留空表示默认端口                                                                  |
-| userName       | 用户名         |                                                                                   |
-| password       | 密码           |                                                                                   |
-| connectOptions | 连接选项       | 更多信息参看Qt文档:<br>[QSqlDatabase::setConnectOptions()](https://doc.qt.io/qt-6/qsqldatabase.html){:target="_blank"} |
+| DriverType     | 驱动名称       | 有以下选项:<br>- QDB2: IBM DB2<br>- QIBASE: Borland InterBase Driver<br>- QMYSQL: MySQL Driver<br>- QOCI: Oracle Call Interface Driver<br>- QODBC: ODBC Driver<br>- QPSQL: PostgreSQL Driver<br>- QSQLITE: SQLite version 3 or above |
+| DatabaseName   | 数据库名称     | 如果是SQLite必须定义文件路径.<br>如:db/blogdb                                     |
+| HostName       | 主机名称       |  留空表示*localhost*                                                              |
+| Port           | 端口           | 留空表示默认端口                                                                  |
+| UserName       | 用户名         |                                                                                   |
+| Password       | 密码           |                                                                                   |
+| ConnectOptions | 连接选项       | 更多信息参看Qt文档:<br>[QSqlDatabase::setConnectOptions()](https://doc.qt.io/qt-6/qsqldatabase.html){:target="_blank"} |
 
 </div><br>
 
-如果Qt SDK没有包含数据库驱动, 将不能访问数据库. 如果还没有构建, 你必须设置好驱动. 作为替代, 你可以从[下载页](https://www.treefrogframework.org/download){:target="_blank"}下载数据库驱动, 然后安装它.
+如果Qt SDK没有包含数据库驱动, 将不能访问数据库. 如果还没有构建, 你必须设置好驱动. 作为替代, 你可以从[下载页]({{ site.baseurl }}/ch/download/){:target="_blank"}下载数据库驱动, 然后安装它.
 
 当你执行完生成器命令(完成上面提到的步骤), 骨架就会生成. 每条命令都应该在应用程序的根目录下执行.
 
 ```
 $ cd blogapp
 $ tspawn scaffold blog
-driverType: QMYSQL
-databaseName: blogdb
-hostName:
-Database open successfully
-  created  controllers/blogcontroller.h
-  created  controllers/blogcontroller.cpp
+DriverType:   QMYSQL
+DatabaseName: blogdb
+HostName:
+Database opened successfully
+  created   models/sqlobjects/blogobject.h
+  created   models/objects/blog.h
   :
 ```
 
@@ -119,7 +119,7 @@ Type 'tspawn --show-tables' to show all tables to user in the setting of 'dev'.
 Type 'tspawn --show-collections' to show all collections in the MongoDB.
 
 Available subcommands:
-  new (n)         <application-name>
+  new (n)         <application-name> [--template [erb | otama | vue | vite+vue]]
   scaffold (s)    <table-name> [model-name]
   controller (c)  <controller-name> action [action ...]
   model (m)       <table-name> [model-name]

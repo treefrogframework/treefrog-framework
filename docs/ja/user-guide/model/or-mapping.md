@@ -55,13 +55,13 @@ page_id: "060.010"
 
 | パラメータ     | 説明                                                                    |
 |----------------|--------------------------------------------------------------------------------|
-| driverType     | ドライバタイプ<br>QMYSQL, QPSQL, QSQLITE, QODBC, QOCI, QDB2, QIBASE から選択   |
-| databaseName   | データベース名<br>SQLite の場合はファイルパスを指定（例：db/dbfile）    |
-| hostName       | ホスト名                                                                      |
-| port           | ポート                                                                           |
-| userName       | ユーザ名                                                                      |
-| password       | パスワード                                                                       |
-| connectOptions | 接続オプション<br>選択肢はQt ドキュメントの[QSqlDatabase::setConnectOptions()](https://doc.qt.io/qt-6/qsqldatabase.html){:target="_blank"}を参照 |
+| DriverType     | ドライバタイプ<br>QMYSQL, QPSQL, QSQLITE, QODBC, QOCI, QDB2, QIBASE から選択   |
+| DatabaseName   | データベース名<br>SQLite の場合はファイルパスを指定（例：db/dbfile）    |
+| HostName       | ホスト名                                                                      |
+| Port           | ポート                                                                           |
+| UserName       | ユーザ名                                                                      |
+| Password       | パスワード                                                                       |
+| ConnectOptions | 接続オプション<br>選択肢はQt ドキュメントの[QSqlDatabase::setConnectOptions()](https://doc.qt.io/qt-6/qsqldatabase.html){:target="_blank"}を参照 |
 
 </div><br>
 
@@ -82,14 +82,15 @@ TSqlORMapper<BlogObject> mapper;
 BlogObject blog = mapper.findByPrimaryKey(id);
 ```
 
-全てのレコードを読み込むこともできます。
+tfGetModelListByCriteria() 関数を使えば、全てのレコードを読み込むこともできます。モデルオブジェクトのリストが返されます。
 
 ```c++
-TSqlORMapper<BlogObject> mapper;
-QList<BlogObject> list = mapper.findAll();
+#include <TModelUtil>
+  :
+QList<Blog> blogList = tfGetModelListByCriteria<Blog, BlogObject>(TCriteria());
 ```
 
-大量のレコードが存在するときにその全てを読み込むと、メモリを食いつぶしてしまう恐れがあるので注意が必要です。 setLimit メソッドで上限を設定することができます。
+大量のレコードが存在するときにその全てを読み込むと、メモリを食いつぶしてしまう恐れがあるので注意が必要です。 この関数の第２引数、または TSqlORMapper の setLimit メソッドで上限を設定することができます。
 
 ORM の内部では SQL文 が生成され発行されています。どのようなクエリが発行されたかを確認するには、[クエリログ]({{ site.baseurl }}/ja/user-guide/helper-reference/logging.html){:target="_blank"}を確認してください。
 
@@ -112,6 +113,7 @@ while (i.hasNext()) {       // イテレータで回す
 検索条件は TCriteria クラスで指定します。Title フィールドが "Hello world"であるレコードを1件読み込むときは次のようにします。
 
 ```c++
+TSqlORMapper<BlogObject> mapper;
 TCriteria crt(BlogObject::Title, "Hello world");
 BlogObject blog = mapper.findFirst(crt);
 if ( !blog.isNull() ) {
@@ -124,7 +126,7 @@ if ( !blog.isNull() ) {
 複数の条件を組み合わせることもできます。
 
 ```c++
-// WHERE title = "Hello World" AND create_at > "2011-01-25T13:30:00"
+// WHERE title = "Hello World" AND created_at > "2011-01-25T13:30:00"
 TCriteria crt(BlogObject::Title, tr("Hello World"));
 QDateTime dt = QDateTime::fromString("2011-01-25T13:30:00", Qt::ISODate);
 crt.add(BlogObject::CreatedAt, TSql::GreaterThan, dt);  // AND演算子で末尾に追加
@@ -137,7 +139,7 @@ BlogObject blog = mapper.findFirst(crt);
 条件をOR演算子でつなぎたい時は、addOr メソッドを使います。
 
 ```c++
-// WHERE title = "Hello World" OR create_at > "2011-01-25T13:30:00" )
+// WHERE title = "Hello World" OR created_at > "2011-01-25T13:30:00"
 TCriteria crt(BlogObject::Title, tr("Hello World"));
 QDateTime dt = QDateTime::fromString("2011-01-25T13:30:00", Qt::ISODate);
 crt.addOr(BlogObject::CreatedAt, TSql::GreaterThan, dt);  // OR演算子で末尾に追加

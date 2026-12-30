@@ -7,14 +7,14 @@ page_id: "020.0"
 
 首先,我们需要先安装好Qt库.
 
-对于Windows和macOS,从[Qt 网站](http://qt-project.org/downloads){:target="_blank"} 下载并安装它.
+对于Windows和macOS,从[Qt 网站](https://www.qt.io/download/){:target="_blank"} 下载并安装它.
 对于Linux,你可以安装一个发布的包.
 
 如果是Ubuntu:
 安装Qt库和开发工具:
 
 ```
- $ sudo apt install -y --no-install-recommends pkg-config qmake6 qt6-base-dev qt6-base-dev-tools qt6-tools-dev-tools qt6-declarative-dev libqt6sql6-mysql libqt6sql6-psql libqt6sql6-odbc libqt6sql6-sqlite libqt6core6 libqt6qml6 libqt6xml6 gcc g++ clang make cmake
+ $ sudo apt install -y --no-install-recommends pkg-config qmake6 qt6-base-dev qt6-base-dev-tools qt6-tools-dev-tools qt6-declarative-dev libqt6sql6-mysql libqt6sql6-psql libqt6sql6-odbc libqt6sql6-sqlite libqt6core6 libqt6qml6 libqt6xml6 liburing-dev libssl-dev gcc g++ clang make cmake
 ```
 
 现在安装数据库客户端库:
@@ -24,7 +24,7 @@ $ sudo apt-get install -y libmongoc-dev libbson-dev
 ```
 
 ### 安装说明
-1. 解压已[下载](https://www.treefrogframework.org/ja/%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89){:target="_blank"}的文件.
+1. 解压已[下载]({{ site.baseurl }}/ch/download/){:target="_blank"}的文件.
 
    以下命令应用到版本'x.x.x'.请对于的替换.
 
@@ -117,46 +117,34 @@ Configuration:
    -h, --help          display this help and exit
    --enable-debug      compile with debugging information
    --enable-gui-mod    compile and link with QtGui module
-   --enable-mongo      compile with MongoDB driver library
 
 Installation directories:
   --prefix=PREFIX     install files in PREFIX [C:\TreeFrog\x.x.x]
 ```
 
-在Linux和类UNIX OS上使用选项:
+在Linux, macOS和其他类UNIX OS上使用选项:
 
 ```
  $ ./configure --help
  Usage: ./configure [OPTION]... [VAR=VALUE]...
+
  Configuration:
-   -h, --help          display this help and exit
-   --enable-debug      compile with debugging information
-   --enable-gui-mod    compile and link with QtGui module
-   --enable-mongo      compile with MongoDB driver library
+   -h, --help              display this help and exit
+   --enable-shared-mongoc  link the mongoc shared library
+   --enable-shared-lz4     link the lz4 shared library
+   --enable-shared-glog    link the glog shared library
+   --enable-gui-mod        compile and link with QtGui module
+   --enable-debug          compile with debugging information
+   --spec=SPEC             use SPEC as QMAKESPEC
 
  Installation directories:
-   --prefix=PREFIX     install files in PREFIX [/usr]
+   --prefix=PREFIX       install files in PREFIX [/usr]
 
  Fine tuning of the installation directories:
-   --bindir=DIR        user executables [/usr/bin]
-   --libdir=DIR        object code libraries [/usr/lib]
-   --includedir=DIR    C header files [/usr/include/treefrog]
-   --datadir=DIR       read-only architecture-independent data [/usr/share/treefrog]
+   --bindir=DIR          user executables [/usr/bin]
+   --libdir=DIR          object code libraries [/usr/lib]
+   --includedir=DIR      C++ header files [/usr/include/treefrog]
+   --datadir=DIR         read-only architecture-independent data [/usr/share/treefrog]
 ```
 
-在Max OS X上使用选项:
-
-```
- $ ./configure --help
- Usage: ./configure [OPTION]... [VAR=VALUE]...
- Configuration:
-   -h, --help          display this help and exit
-   --enable-debug      compile with debugging information
-   --enable-gui-mod    compile and link with QtGui module
-   --enable-mongo      compile with MongoDB driver library
-
- Fine tuning of the installation directories:
-   --framework=PREFIX  install framework files in PREFIX [/Library/Frameworks]
-   --bindir=DIR        user executables [/usr/bin]
-   --datadir=DIR       read-only architecture-independent data [/usr/share/treefrog
-```
+在macOS上, PREFIX的默认值是*/usr/local*.

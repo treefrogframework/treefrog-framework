@@ -86,7 +86,7 @@ In order to display the object that is exported from the controller by the texpo
 
 ```
  <% tfetch(Blog, blog); %>
- <%= blog.title %>       ← output tha value of blog.title
+ <%= blog.title() %>       ← output the value of blog.title()
 ```
 
 The variable (object) that has been fetched, can be accessed later in the same file. In other words, it becomes a local variable.
@@ -177,14 +177,14 @@ To create an \<a\> tag, use the linkTo() method:
  <a href="/Blog/index">Back</a>
 ```
 
-In the linkTo() method, other arguments can be specified; see the [API reference](http://treefrogframework.org/tf_doxygen/classes.html){:target="_blank"} for more information.
+In the linkTo() method, other arguments can be specified; see the [API reference](https://api-reference.treefrogframework.org/classes.html){:target="_blank"} for more information.
 
 You could also use the url() method to specify a URL. Specify the controller name, with the url as the first argument, and the action name as the second argument.
 
 ```
  <%== linkTo("Back", url("Blog", "index")) %>
                    ↓
- <a href="/Blog/index/">Back</a>
+ <a href="/Blog/index">Back</a>
 ```
 
 If the template is on the same controller, you use the urla() method and specify only the action name:
@@ -192,7 +192,7 @@ If the template is on the same controller, you use the urla() method and specify
 ```
  <%== linkTo("Back", urla("index")) %>
                   ↓
- <a href="/Blog/index/">Back</a>
+ <a href="/Blog/index">Back</a>
 ```
 
 Using JavaScript, the link and confirmation dialog can be written as follows:
@@ -200,7 +200,7 @@ Using JavaScript, the link and confirmation dialog can be written as follows:
 ```
  <%== linkTo(tr("Delete"), urla("remove", 1), Tf::Post, "confirm('Are you sure?')") %>
                       ↓
- <a href="/Blog/remove/1/" onclick="if (confirm('Are you sure?')) {
+ <a href="/Blog/remove/1" onclick="if (confirm('Are you sure?')) {
           var f = document.createElement('form');
             :  (omission)
           f.submit();
@@ -212,7 +212,7 @@ Now let's add an attribute to the tag, using the THtmlAttribute class:
 ```
  <%== linkTo("Back", urla("index"), Tf::Get, "", THtmlAttribute("class", "menu")) %>
                  ↓
- <a href="/Blog/index/" class="menu">Back</a>
+ <a href="/Blog/index" class="menu">Back</a>
 ```
 
 You can use the short a() method code to generate the same THtmlAttribute output:
@@ -231,7 +231,7 @@ If there is more than one attribute, use '\|' operator:
 
 By the way, there is the anchor() method, that aliases the linkTo() method; they can be used in exactly the same way.
 
-In addition, many other methods are available, see the [API Document](http://treefrogframework.org/tf_doxygen/classes.html){:target="_blank"}
+In addition, many other methods are available, see the [API Document](https://api-reference.treefrogframework.org/classes.html){:target="_blank"}
 
 ## Form
 
