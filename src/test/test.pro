@@ -15,6 +15,7 @@ SUBDIRS += httpheader
 SUBDIRS += jscontext
 SUBDIRS += mailmessage
 SUBDIRS += malloc
+SUBDIRS += mpmsettings
 SUBDIRS += multipartformdata
 SUBDIRS += paginator
 SUBDIRS += queue

@@ -394,42 +394,62 @@ QString TWebApplication::validationErrorMessage(int rule) const
     return _validationSetting.value("ErrorMessage/" + QString::number(rule)).toString();
 }
 
+// Returns the name of the module to be used, i.e. thread, epoll or uring, which is also
+// a part of the keys of its settings, such as MPM.thread.MaxAppServers.
+// Returns 'thread' if the module in the application.ini is unknown or not supported.
+static QString multiProcessingModuleString()
+{
+    static const QString module = []() {
+        const QStringList modules {"thread", "uring", "epoll"};
+        QString mpm = Tf::appSettings()->value(Tf::MultiProcessingModule).toString().trimmed().toLower();
+
+        if (!modules.contains(mpm)) {
+            tSystemWarn("Unsupported MPM: {}. Uses thread instead.", mpm);
+            Tf::warn("Unsupported MPM: {}. Uses thread instead.", mpm);
+            return modules[0];
+        }
+
+        if (mpm == "epoll") {
+#ifdef Q_OS_LINUX
+            tSystemWarn("MPM epoll is deprecated. Use thread or uring instead.");
+            Tf::warn("MPM epoll is deprecated. Use thread or uring instead.");
+#else
+            tSystemWarn("Unsupported MPM: epoll (Linux only). Uses thread instead.");
+            Tf::warn("Unsupported MPM: epoll (Linux only). Uses thread instead.");
+            return modules[0];
+#endif
+        } else if (mpm == "uring") {
+#ifndef Q_OS_LINUX
+            tSystemWarn("Unsupported MPM: uring (Linux only). Uses thread instead.");
+            Tf::warn("Unsupported MPM: uring (Linux only). Uses thread instead.");
+            return modules[0];
+#endif
+        }
+        return mpm;
+    }();
+    return module;
+}
+
 /*!
   Returns the multi-processing module that is set by the setting
   \a MultiProcessingModule in the application.ini, i.e.\ thread, epoll or uring.
   Since epoll and uring are supported only on Linux, Thread is returned for them
-  on other platforms. The module epoll is deprecated; use uring or thread.
+  on other platforms, and also for an unknown value. In these cases the settings
+  of \a MPM.thread are used. The module epoll is deprecated; use thread or uring.
 */
 TWebApplication::MultiProcessingModule TWebApplication::multiProcessingModule() const
 {
     static TWebApplication::MultiProcessingModule module = []() {
-        QString str = Tf::appSettings()->value(Tf::MultiProcessingModule).toString().toLower();
-        tSystemDebug("Multi-Processing Module: {}", qUtf8Printable(str));
+        QString mpm = multiProcessingModuleString();
+        tSystemDebug("Multi-Processing Module: {}", qUtf8Printable(mpm));
 
-        if (str == "thread") {
-            return MultiProcessingModule::Thread;
-        } else if (str == "epoll") {
-#ifdef Q_OS_LINUX
-            tSystemWarn("MPM epoll is deprecated. Use uring or thread instead.");
-            Tf::warn("MPM epoll is deprecated. Use uring or thread instead.");
-            return MultiProcessingModule::Epoll;
-#else
-            tSystemWarn("Unsupported MPM: epoll  (Linux only). Uses thread instead.");
-            Tf::warn("Unsupported MPM: epoll  (Linux only). Uses thread instead.");
-            return MultiProcessingModule::Thread;
-#endif
-        } else if (str == "uring") {
-#ifdef Q_OS_LINUX
-            return MultiProcessingModule::Uring;
-#else
-            tSystemWarn("Unsupported MPM: uring  (Linux only). Uses thread instead.");
-            Tf::warn("Unsupported MPM: uring  (Linux only). Uses thread instead.");
-            return MultiProcessingModule::Thread;
-#endif
-        }
-        tSystemWarn("Unsupported MPM: {}. Uses thread instead.", str);
-        Tf::warn("Unsupported MPM: {}. Uses thread instead.", str);
-        return MultiProcessingModule::Thread;
+        const QMap<QString, MultiProcessingModule> mpmmap {
+            {"thread", MultiProcessingModule::Thread},
+            {"epoll", MultiProcessingModule::Epoll},
+            {"uring", MultiProcessingModule::Uring},
+        };
+
+        return mpmmap.value(mpm, MultiProcessingModule::Thread);
     }();
     return module;
 }
@@ -443,8 +463,7 @@ TWebApplication::MultiProcessingModule TWebApplication::multiProcessingModule() 
 int TWebApplication::maxNumberOfAppServers() const
 {
     static const int maxServers = ([]() -> int {
-        QString mpmstr = Tf::appSettings()->value(Tf::MultiProcessingModule).toString().toLower();
-        int num = Tf::appSettings()->readValue(QLatin1String("MPM.") + mpmstr + ".MaxAppServers").toInt();
+        int num = Tf::appSettings()->readValue(QLatin1String("MPM.") + multiProcessingModuleString() + ".MaxAppServers").toInt();
 
         if (num <= 0) {
             num = qMax(std::thread::hardware_concurrency(), (uint)1);
@@ -466,12 +485,11 @@ int TWebApplication::maxNumberOfThreadsPerAppServer() const
 {
     static int maxNumber = []() {
         int maxNum = 0;
-        QString mpm = Tf::appSettings()->value(Tf::MultiProcessingModule).toString().toLower();
 
         switch (Tf::app()->multiProcessingModule()) {
         case MultiProcessingModule::Thread:
         case MultiProcessingModule::Uring:
-            maxNum = Tf::appSettings()->readValue(QLatin1String("MPM.") + mpm + ".MaxThreadsPerAppServer").toInt();
+            maxNum = Tf::appSettings()->readValue(QLatin1String("MPM.") + multiProcessingModuleString() + ".MaxThreadsPerAppServer").toInt();
             maxNum = (maxNum > 0) ? maxNum : 16;
             break;
 

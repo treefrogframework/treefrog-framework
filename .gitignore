@@ -51,6 +51,7 @@ src/test/mailmessage/mailmessage
 src/test/malloc/malloc
 src/test/memcached/memcached
 src/test/mongodb/mongodb
+src/test/mpmsettings/mpmsettings
 src/test/multipartformdata/multipartformdata
 src/test/paginator/paginator
 src/test/queue/queue
