@@ -4,6 +4,7 @@
 #include <TfTest/TfTest>
 #include "tthreadapplicationserver.h"
 #include "../uringserver/client.h"
+#include "../uringserver/invalidrequest.h"
 #include <TActionController>
 #include <THttpRequest>
 #include <QDir>
@@ -20,6 +21,7 @@ class ApplicationController : public TActionController {
     Q_OBJECT
 public:
     bool sessionEnabled() const override { return false; }
+    bool csrfProtectionEnabled() const override { return false; }
 };
 T_DEFINE_CONTROLLER(ApplicationController)
 
@@ -28,6 +30,12 @@ class TestController : public ApplicationController {
     Q_OBJECT
 public slots:
     void echo() { renderText("[" + httpRequest().queryItemValue("s") + "]"); }
+    void body()
+    {
+        QIODevice *body = httpRequest().rawBody();
+        const bool opened = body && (body->isOpen() || body->open(QIODevice::ReadOnly));
+        sendData("[" + (opened ? body->readAll() : QByteArray()) + "]", "text/plain");
+    }
     void data() { sendData(QByteArray(httpRequest().queryItemValue("s").toInt(), 'a'), "application/octet-stream"); }
     void removed()
     {
@@ -66,6 +74,11 @@ private slots:
     void connectionClose_data();
     void connectionClose();
     void flushResponse();
+    void requestBody_data();
+    void requestBody();
+    void ambiguousRequest_data();
+    void ambiguousRequest();
+    void smuggling();
     void responseBody();
     void staticFiles();
     void slowReceiver();
@@ -153,6 +166,65 @@ void TestThreadServer::flushResponse()
     QCOMPARE(res.body, "flushed");
     QVERIFY(res.header.contains("Connection: close\r\n"));
     QVERIFY(client.isClosed());
+}
+
+
+void TestThreadServer::requestBody_data()
+{
+    QTest::addColumn<QByteArray>("header");
+    QTest::addColumn<QByteArray>("body");
+    QTest::newRow("no length") << QByteArray() << QByteArray();
+    QTest::newRow("0") << QByteArray("Content-Length: 0\r\n") << QByteArray();
+    QTest::newRow("1") << QByteArray("Content-Length: 1\r\n") << QByteArray("a");
+    QTest::newRow("spaces") << QByteArray("content-length:  \t0003 \r\n") << QByteArray("abc");
+    QTest::newRow("file") << QByteArray("Content-Length: 3000000\r\n") << QByteArray(3000000, 'a');
+}
+
+
+void TestThreadServer::requestBody()
+{
+    QFETCH(QByteArray, header);
+    QFETCH(QByteArray, body);
+
+    Client client;
+    for (int i = 0; i < 2; i++) {
+        client.send("POST /test/body HTTP/1.1\r\nHost: x\r\n" + header + "\r\n" + body);
+        auto res = client.receive();
+        QCOMPARE(res.status, 200);
+        QVERIFY(res.body == "[" + body + "]");
+    }
+}
+
+
+void TestThreadServer::ambiguousRequest_data()
+{
+    QTest::addColumn<QByteArray>("request");
+    QTest::addColumn<int>("status");
+    addAmbiguousRequests();
+}
+
+
+void TestThreadServer::ambiguousRequest()
+{
+    QFETCH(QByteArray, request);
+    QFETCH(int, status);
+
+    Client client;
+    client.send(request);
+    QCOMPARE(client.receive().status, status);
+    QVERIFY(client.isClosed());
+}
+
+
+// The body of a request must not be handled as another request
+void TestThreadServer::smuggling()
+{
+    Client client;
+    client.send("POST /test/echo?s=first HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n");
+    Tf::msleep(200);
+    client.send("GET /test/echo?s=smuggled HTTP/1.1\r\nHost: x\r\n\r\n");
+    QCOMPARE(client.receive().status, 501);
+    QVERIFY(client.receive().body != "[smuggled]");
 }
 
 

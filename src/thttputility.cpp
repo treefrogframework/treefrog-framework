@@ -11,6 +11,8 @@
 #include <QMap>
 #include <QUrl>
 #include <QStringEncoder>
+#include <THttpRequestHeader>
+#include <algorithm>
 #include <cstdlib>
 #include <format>
 #include <string>
@@ -469,4 +471,47 @@ QByteArray THttpUtility::getUTCTimeString()
         lastTime = now;
     }
     return lastString;
+}
+
+/*!
+  Validates the request line and the header fields about the message body of the
+  \a header. Returns 0 if valid; otherwise returns the status code of the error.
+  In this case the connection must be closed, because the end of the request is
+  unknown and a part of the body could be handled as a next request (request
+  smuggling). Internal use only.
+
+  A request with Transfer-Encoding, such as chunked, is not supported.
+*/
+int THttpUtility::validateRequestHeader(const THttpRequestHeader &header)
+{
+    if (header.method().isEmpty() || header.path().isEmpty()) {
+        return (int)Tf::StatusCode::BadRequest;
+    }
+
+    // A line without a colon is joined to the name of the next header, which would be
+    // missed by the checks below
+    const QByteArrayList names = header.rawHeaderList();
+    for (const QByteArray &name : names) {
+        if (name.isEmpty() || std::any_of(name.begin(), name.end(), [](char c) { return (uchar)c <= ' ' || c == 0x7f; })) {
+            return (int)Tf::StatusCode::BadRequest;
+        }
+    }
+
+    if (header.hasRawHeader(QByteArrayLiteral("Transfer-Encoding"))) {
+        return (int)Tf::StatusCode::NotImplemented;
+    }
+
+    const QByteArrayList lengths = header.rawHeaders(QByteArrayLiteral("Content-Length"));
+    if (!lengths.isEmpty()) {
+        const QByteArray length = lengths.first().trimmed();
+        bool valid = lengths.count() == 1 && !length.isEmpty()
+            && std::all_of(length.begin(), length.end(), [](char c) { return c >= '0' && c <= '9'; });
+        if (valid) {
+            length.toLongLong(&valid);  // Checks overflow
+        }
+        if (!valid) {
+            return (int)Tf::StatusCode::BadRequest;
+        }
+    }
+    return 0;
 }

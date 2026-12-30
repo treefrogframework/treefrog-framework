@@ -16,6 +16,7 @@
 #include <TApplicationServerBase>
 #include <THttpHeader>
 #include <THttpResponse>
+#include <THttpUtility>
 #include <TTemporaryFile>
 #include <chrono>
 #include <ctime>
@@ -336,11 +337,15 @@ bool THttpSocket::waitForReadyReadRequest(int msecs)
                     _header = THttpRequestHeader{_readBuffer};
                 }
 
+                if (int status = THttpUtility::validateRequestHeader(_header); status) [[unlikely]] {
+                    throw ClientErrorException(status);
+                }
+
                 if (systemLimitBodyBytes > 0 && _header.contentLength() > systemLimitBodyBytes) [[unlikely]] {
                     throw ClientErrorException((int)Tf::StatusCode::RequestEntityTooLarge);  // Request Entity Too Large
                 }
 
-                _lengthToRead = std::max(idx + 4 + _header.contentLength() - (int64_t)_readBuffer.length(), (int64_t)0);
+                _lengthToRead = std::max(_header.contentLength() - ((int64_t)_readBuffer.length() - idx - 4), (int64_t)0);
 
                 if (_header.contentLength() > READ_THRESHOLD_LENGTH || (_header.contentLength() > 0 && _header.contentType().trimmed().startsWith("multipart/form-data"))) {
                     // Writes to file buffer

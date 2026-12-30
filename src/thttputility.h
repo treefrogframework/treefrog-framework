@@ -6,6 +6,7 @@
 #include <QVariant>
 #include <TGlobal>
 
+class THttpRequestHeader;
 
 class T_CORE_EXPORT THttpUtility {
 public:
@@ -38,6 +39,7 @@ public:
     static QDateTime fromHttpDateTimeString(const QByteArray &dateTime);
     static QDateTime fromHttpDateTimeUTCString(const QByteArray &utc);
     static QByteArray getUTCTimeString();
+    static int validateRequestHeader(const THttpRequestHeader &header);
 
 private:
     THttpUtility();

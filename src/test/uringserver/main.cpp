@@ -3,6 +3,7 @@
 //
 #include <TfTest/TfTest>
 #include "turingserver.h"
+#include "invalidrequest.h"
 #include "websocketclient.h"
 #include <TActionController>
 #include <TWebSocketEndpoint>
@@ -634,11 +635,7 @@ void TestUringServer::invalidRequest_data()
     const QByteArray post = "POST /test/body HTTP/1.1\r\nHost: x\r\n";
     QTest::newRow("too large body") << post + "Content-Length: 9000000\r\n\r\n" + QByteArray(3000000, 'a') << 413;
     QTest::newRow("too large header") << "GET / HTTP/1.1\r\nX: " + QByteArray(40000, 'a') << 431;
-    QTest::newRow("chunked") << post + "Transfer-Encoding: chunked\r\n\r\n1c\r\nGET /test/echo HTTP/1.1\r\n\r\n\r\n0\r\n\r\n" << 501;
-    QTest::newRow("negative length") << post + "Content-Length: -1\r\n\r\n" << 400;
-    QTest::newRow("not number") << post + "Content-Length: 1x\r\n\r\na" << 400;
-    QTest::newRow("duplicate length") << post + "Content-Length: 1\r\ncontent-length: 2\r\n\r\nab" << 400;
-    QTest::newRow("no request line") << QByteArray("abc\r\n\r\n") << 400;
+    addAmbiguousRequests();
 }
 
 

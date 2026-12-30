@@ -7,6 +7,7 @@
 #include "TSystemGlobal"
 #include "TAppSettings"
 #include "THttpRequest"
+#include "THttpUtility"
 #include "TTemporaryFile"
 #include <QElapsedTimer>
 #include <QStack>
@@ -89,36 +90,6 @@ void TUringCoroutine::closeIfWaitingRequest()
         ::shutdown(_sd, SHUT_RD);  // Completes the recv request
     }
 }
-
-//
-// Validates the headers about the message body. Returns 0 if valid.
-//
-static int validateBodyHeaders(const THttpRequestHeader &header)
-{
-    if (header.method().isEmpty() || header.path().isEmpty()) {
-        return (int)Tf::StatusCode::BadRequest;
-    }
-
-    // Chunked request is not supported. It must be rejected, or the body would be
-    // parsed as a next request.
-    if (header.hasRawHeader(QByteArrayLiteral("Transfer-Encoding"))) {
-        return (int)Tf::StatusCode::NotImplemented;
-    }
-
-    if (header.hasRawHeader(QByteArrayLiteral("Content-Length"))) {
-        const QByteArray length = header.rawHeader(QByteArrayLiteral("Content-Length")).trimmed();
-        bool valid = !length.isEmpty() && std::all_of(length.begin(), length.end(), [](char c) { return c >= '0' && c <= '9'; });
-        if (valid) {
-            length.toLongLong(&valid);  // Checks overflow
-        }
-        // Duplicate headers cause request smuggling
-        if (!valid || header.rawHeaders(QByteArrayLiteral("Content-Length")).count() > 1) {
-            return (int)Tf::StatusCode::BadRequest;
-        }
-    }
-    return 0;
-}
-
 
 static bool isContinueExpected(const THttpRequestHeader &header)
 {
@@ -209,7 +180,7 @@ TUringTask TUringCoroutine::start(int socketDescriptor)
                     receiveTimer.start();  // Restarts for the body
                     self._waitingRequest = false;
 
-                    errorStatus = validateBodyHeaders(header);
+                    errorStatus = THttpUtility::validateRequestHeader(header);
                     if (errorStatus) {
                         break;
                     }
