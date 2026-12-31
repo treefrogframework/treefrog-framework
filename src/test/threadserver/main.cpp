@@ -4,6 +4,7 @@
 #include <TfTest/TfTest>
 #include "tthreadapplicationserver.h"
 #include "../uringserver/client.h"
+#include "../uringserver/exceptions.h"
 #include "../uringserver/invalidrequest.h"
 #include "../uringserver/methods.h"
 #include <TActionController>
@@ -57,6 +58,28 @@ public slots:
         renderText("flushed");
         flushResponse();
     }
+    void exception()
+    {
+        const QByteArray type = httpRequest().queryItemValue("s").toLatin1();
+        if (type.startsWith("rendered") || type.startsWith("flushed") || type.startsWith("filter")) {
+            renderText("rendered");
+        }
+        if (type.startsWith("flushed")) {
+            flushResponse();
+        }
+        if (!type.contains("filter")) {
+            throwException(type);
+        }
+    }
+
+protected:
+    void postFilter() override
+    {
+        const QByteArray type = httpRequest().queryItemValue("s").toLatin1();
+        if (type.contains("filter")) {
+            throwException(type);
+        }
+    }
 };
 T_DEFINE_CONTROLLER(TestController)
 
@@ -80,6 +103,8 @@ private slots:
     void connectionClose_data();
     void connectionClose();
     void flushResponse();
+    void exceptions_data();
+    void exceptions();
     void requestBody_data();
     void requestBody();
     void ambiguousRequest_data();
@@ -174,6 +199,18 @@ void TestThreadServer::flushResponse()
     QCOMPARE(res.body, "flushed");
     QVERIFY(res.header.contains("Connection: close\r\n"));
     QVERIFY(client.isClosed());
+}
+
+
+void TestThreadServer::exceptions_data()
+{
+    addExceptions();
+}
+
+
+void TestThreadServer::exceptions()
+{
+    checkException();
 }
 
 
@@ -335,6 +372,7 @@ int main(int argc, char *argv[])
 {
     TWebApplication app(argc, argv);
     QDir().mkpath("log");
+    QFile::remove("log/access.log");
     Tf::setupSystemLogger(new TStdErrSystemLogger);
     Tf::setupAccessLogger();
     Tf::setupAppLoggers();

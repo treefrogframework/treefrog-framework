@@ -23,7 +23,7 @@ void TActionContextRoutine::start(THttpRequest &request, const std::function<voi
     TActionContext::setCurrentActionContext(this);
     execute(request);
     if (result.response.isEmpty()) {
-        // An exception was thrown
+        // Failed to create any response
         createErrorResponse(Tf::StatusCode::InternalServerError);
     }
     if (_flushed && result.autoRemove) {

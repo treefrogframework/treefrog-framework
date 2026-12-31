@@ -3,6 +3,7 @@
 //
 #include <TfTest/TfTest>
 #include "turingserver.h"
+#include "exceptions.h"
 #include "invalidrequest.h"
 #include "methods.h"
 #include "websocketclient.h"
@@ -100,6 +101,28 @@ public slots:
             file.close();
         }
         sendFile(RemoveFile, "application/octet-stream", QString(), true);
+    }
+    void exception()
+    {
+        const QByteArray type = httpRequest().queryItemValue("s").toLatin1();
+        if (type.startsWith("rendered") || type.startsWith("flushed") || type.startsWith("filter")) {
+            renderText("rendered");
+        }
+        if (type.startsWith("flushed")) {
+            flushResponse();
+        }
+        if (!type.contains("filter")) {
+            throwException(type);
+        }
+    }
+
+protected:
+    void postFilter() override
+    {
+        const QByteArray type = httpRequest().queryItemValue("s").toLatin1();
+        if (type.contains("filter")) {
+            throwException(type);
+        }
     }
 };
 T_DEFINE_CONTROLLER(TestController)
@@ -274,6 +297,8 @@ private slots:
     void keepAlive();
     void notReuseResponse();
     void errorResponse();
+    void exceptions_data();
+    void exceptions();
     void connectionClose_data();
     void connectionClose();
     void largeResponse();
@@ -390,6 +415,18 @@ void TestUringServer::errorResponse()
     QCOMPARE(res.status, 500);
     QVERIFY(res.header.contains("Connection: close"));
     QVERIFY(client.isClosed());
+}
+
+
+void TestUringServer::exceptions_data()
+{
+    addExceptions();
+}
+
+
+void TestUringServer::exceptions()
+{
+    checkException();
 }
 
 

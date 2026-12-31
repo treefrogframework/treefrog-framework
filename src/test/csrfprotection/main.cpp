@@ -111,11 +111,11 @@ void TestCsrfProtection::withoutToken()
     const bool hasBody = (method != "GET");
     executedCount = 0;
     auto res = request(method, query, header, hasBody ? "f=attack" : "");
-    QVERIFY(res.status != 200);
+    QCOMPARE(res.status, 403);
     res = request(method, query, header, hasBody ? "f=attack&authenticity_token=invalid" : "");
-    QVERIFY(res.status != 200);
+    QCOMPARE(res.status, 403);
     res = request(method, query + sep + "authenticity_token=invalid", header, hasBody ? "f=attack" : "");
-    QVERIFY(res.status != 200);
+    QCOMPARE(res.status, 403);
     QCOMPARE(executedCount.load(), 0);
 }
 

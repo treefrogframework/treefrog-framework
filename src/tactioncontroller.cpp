@@ -1073,6 +1073,10 @@ void TActionController::publish(const QString &topic, const QByteArray &binary)
   postFilter() is called, and the transactions are committed and the session is
   stored at this time.
 
+  The response isn't changed by an exception thrown after this function; it is
+  only written to the application log, and the changes to the database since then
+  are rolled back.
+
   \code
   void MailController::send()
   {

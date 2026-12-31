@@ -86,6 +86,38 @@ void TActionContext::execute(THttpRequest &request)
     static const bool SessionAutoIdRegeneration = Tf::appSettings()->value(Tf::SessionAutoIdRegeneration).toBool();
 
     THttpResponseHeader responseHeader;
+    bool responded = false;  // The response of the action has been written
+    bool flushed = false;  // The action sent the response and the access log by flushResponse()
+    _immediateResponse = false;
+
+    // Responds with an error, instead of the response of the action unless it has been written.
+    // The message of the exception must not be included in the response
+    auto responseError = [&](int statusCode) {
+        _currController = nullptr;  // Deleted already
+        flushed = _immediateResponse;
+
+        try {
+            // Not to be committed by the next request of the connection
+            rollbackTransactions();
+            releaseKvsDatabases();
+
+            if (responded || flushed) {
+                return;
+            }
+
+            if (statusCode >= Tf::StatusCode::InternalServerError) {
+                _immediateResponse = true;  // Closes the connection after the response
+            }
+            THttpResponseHeader header;
+            _accessLogger.setStatusCode(statusCode);
+            _accessLogger.setResponseBytes(0);
+            _accessLogger.setResponseBytes(writeResponse(static_cast<Tf::StatusCode>(statusCode), header));
+        } catch (std::exception &e) {
+            Tf::error("Failed to respond with an error: {}", e.what());
+            tSystemError("Failed to respond with an error: {}", e.what());
+            closeSocket();
+        }
+    };
 
     try {
         _httpRequest = &request;
@@ -223,6 +255,8 @@ void TActionContext::execute(THttpRequest &request)
 
             // Flushes response and sets access log
             flushResponse(_currController, false);
+            responded = true;
+            flushed = _immediateResponse;
 
             // Session
             if (_currController->sessionEnabled()) {
@@ -306,24 +340,29 @@ void TActionContext::execute(THttpRequest &request)
     } catch (ClientErrorException &e) {
         Tf::warn("Caught {}: status code:{}", e.className(), e.statusCode());
         tSystemWarn("Caught {}: status code:{}", e.className(), e.statusCode());
-        int responseBytes = writeResponse(static_cast<Tf::StatusCode>(e.statusCode()), responseHeader);
-        _accessLogger.setResponseBytes(responseBytes);
-        _accessLogger.setStatusCode(e.statusCode());
+        responseError(e.statusCode());
+    } catch (SecurityException &e) {
+        Tf::warn("Caught {}: {}  [{}:{}]", e.className(), e.message(), e.fileName(), e.lineNumber());
+        tSystemWarn("Caught {}: {}  [{}:{}]", e.className(), e.message(), e.fileName(), e.lineNumber());
+        responseError(Tf::StatusCode::Forbidden);
     } catch (TfException &e) {
         Tf::error("Caught {}: {}  [{}:{}]", e.className(), e.message(), e.fileName(), e.lineNumber());
         tSystemError("Caught {}: {}  [{}:{}]", e.className(), e.message(), e.fileName(), e.lineNumber());
-        closeSocket();
-        _accessLogger.setResponseBytes(0);
-        _accessLogger.setStatusCode(Tf::StatusCode::InternalServerError);
+        responseError(Tf::StatusCode::InternalServerError);
     } catch (std::exception &e) {
         Tf::error("Caught Exception: {}", e.what());
         tSystemError("Caught Exception: {}", e.what());
-        closeSocket();
-        _accessLogger.setResponseBytes(0);
-        _accessLogger.setStatusCode(Tf::StatusCode::InternalServerError);
+        responseError(Tf::StatusCode::InternalServerError);
+    } catch (...) {
+        // Otherwise the process would be terminated
+        Tf::error("Caught an exception of unknown type");
+        tSystemError("Caught an exception of unknown type");
+        responseError(Tf::StatusCode::InternalServerError);
     }
 
-    _accessLogger.write();  // Writes access log
+    if (!flushed) {
+        _accessLogger.write();  // Writes access log
+    }
     _currController = nullptr;
     _httpRequest = nullptr;  // The caller may respond with an error after deleting the request
 }
@@ -359,7 +398,6 @@ void TActionContext::flushResponse(TActionController *controller, bool immediate
         return;
     }
 
-    _immediateResponse = immediate;
     _autoRemoveFiles << controller->_autoRemoveFiles;  // Adds auto-remove files
 
     // Post filter
@@ -426,6 +464,11 @@ void TActionContext::flushResponse(TActionController *controller, bool immediate
         }
         controller->_taskList.clear();
     }
+
+    if (_immediateResponse) {
+        return;  // Has been sent already, with the access log
+    }
+    _immediateResponse = immediate;
 
     // Sets charset to the content-type
     QByteArray ctype = controller->_response.header().contentType().toLower();
