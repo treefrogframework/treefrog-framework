@@ -115,7 +115,8 @@ QByteArray THttpUtility::toUrlEncoding(const QString &input, const QByteArray &e
 
 /*!
   Parses \a enc of the format application/x-www-form-urlencoded, such as
-  "a=1&b=2", and returns the list of the pairs of the decoded name and value.
+  "a=1&b=2", and returns the list of the pairs of the decoded name and value. The
+  value can contain '=' that isn't encoded.
 */
 QList<QPair<QString, QString>> THttpUtility::fromFormUrlEncoded(const QByteArray &enc)
 {
@@ -124,10 +125,13 @@ QList<QPair<QString, QString>> THttpUtility::fromFormUrlEncoded(const QByteArray
     if (!enc.isEmpty()) {
         const QByteArrayList formdata = enc.split('&');
         for (auto &f : formdata) {
-            QByteArrayList kv = f.split('=');
-            if (!kv.value(0).isEmpty()) {
-                QString key = THttpUtility::fromUrlEncoding(kv.value(0));
-                QString val = THttpUtility::fromUrlEncoding(kv.value(1));
+            // Only the first '=' is the delimiter
+            const auto idx = f.indexOf('=');
+            const QByteArray name = (idx < 0) ? f : f.left(idx);
+            const QByteArray value = (idx < 0) ? QByteArray() : f.mid(idx + 1);
+            if (!name.isEmpty()) {
+                QString key = THttpUtility::fromUrlEncoding(name);
+                QString val = THttpUtility::fromUrlEncoding(value);
                 items << QPair<QString, QString>(key, val);
             }
         }

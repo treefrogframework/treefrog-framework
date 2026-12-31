@@ -15,9 +15,74 @@ private slots:
     void parseRequestVariantList();
     void parseRequestVariantMap_data();
     void parseRequestVariantMap();
+    void parameterValue_data();
+    void parameterValue();
+    void queryOfMultipartFile();
     void bearerToken_data();
     void bearerToken();
 };
+
+
+void TestHttpHeader::parameterValue_data()
+{
+    QTest::addColumn<QByteArray>("data");
+    QTest::addColumn<QString>("result");  // of all the parameters
+
+    QTest::newRow("normal") << QByteArray("a=1&b=2") << "a:1|b:2";
+    QTest::newRow("Base64") << QByteArray("a=YWJj==&b=2") << "a:YWJj==|b:2";
+    QTest::newRow("= in the value") << QByteArray("a=x=y=z&b=2") << "a:x=y=z|b:2";
+    QTest::newRow("only = in the value") << QByteArray("a==&b=2") << "a:=|b:2";
+    QTest::newRow("? in the value") << QByteArray("a=/x?y&b=2") << "a:/x?y|b:2";
+    QTest::newRow("URL") << QByteArray("a=http://x/?p=1?q=2&b=2") << "a:http://x/?p=1?q=2|b:2";
+    QTest::newRow("? at the end") << QByteArray("a=1&b=2?") << "a:1|b:2?";
+    QTest::newRow("? at the beginning") << QByteArray("?a=1&b=2") << "?a:1|b:2";
+    QTest::newRow("encoded") << QByteArray("a=%3D%3F%26+%2B&b=2") << "a:=?& +|b:2";
+    QTest::newRow("encoded = in the name") << QByteArray("a%3Dx=1&b=2") << "a=x:1|b:2";
+    QTest::newRow("no value") << QByteArray("a=&b=2") << "a:|b:2";
+    QTest::newRow("no =") << QByteArray("a&b=2") << "a:|b:2";
+    QTest::newRow("no name") << QByteArray("=1&&b=2") << "b:2";
+}
+
+
+// Query string and form
+void TestHttpHeader::parameterValue()
+{
+    QFETCH(QByteArray, data);
+    QFETCH(QString, result);
+
+    auto join = [](const QVariantMap &map) {
+        QStringList list;
+        for (auto it = map.begin(); it != map.end(); ++it) {
+            list << it.key() + ":" + it.value().toString();
+        }
+        return list.join("|");
+    };
+
+    const THttpRequest get(THttpRequestHeader("GET /path?" + data + " HTTP/1.1\r\nHost: x\r\n\r\n"), QByteArray(), QHostAddress(), nullptr);
+    QCOMPARE(join(get.queryItems()), result);
+
+    const THttpRequest post(THttpRequestHeader("POST /path HTTP/1.1\r\nHost: x\r\nContent-Type: application/x-www-form-urlencoded\r\n\r\n"), data, QHostAddress(), nullptr);
+    QCOMPARE(join(post.formItems()), result);
+    QVERIFY(!post.hasQuery());
+}
+
+
+// A large body is read from a file
+void TestHttpHeader::queryOfMultipartFile()
+{
+    const QByteArray body = "--abc\r\nContent-Disposition: form-data; name=\"f\"\r\n\r\nform\r\n--abc--\r\n";
+    QTemporaryFile file;
+    QVERIFY(file.open());
+    QCOMPARE(file.write(body), (qint64)body.size());
+    file.close();
+
+    const THttpRequestHeader header("POST /path?a=1&b=2 HTTP/1.1\r\nHost: x\r\nContent-Type: multipart/form-data; boundary=abc\r\n\r\n");
+    const THttpRequest req(header, file.fileName(), QHostAddress(), nullptr);
+    QCOMPARE(req.queryItemValue("a"), "1");
+    QCOMPARE(req.queryItemValue("b"), "2");
+    QCOMPARE(req.formItemValue("f"), "form");
+    QCOMPARE(req.queryItems().count(), 2);
+}
 
 
 void TestHttpHeader::bearerToken_data()

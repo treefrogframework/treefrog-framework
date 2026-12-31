@@ -67,8 +67,8 @@ static bool isSafeMethod(Tf::HttpMethod method)
   QJsonObject json = request().jsonData().object();
   \endcode
 
-  The body is parsed if the method is POST, PUT, PATCH or QUERY, and the query
-  string is parsed if the method is one of them or GET.
+  The body is parsed if the method is POST, PUT, PATCH or QUERY. The query string
+  is parsed regardless of the method.
   The values are given by clients; validate them before using.
   \sa TActionController::request(), TFormValidator, TMultipartFormData
 */
@@ -106,14 +106,15 @@ THttpRequest::THttpRequest(const THttpRequestHeader &header, const QString &file
     _d->clientAddress = clientAddress;
 
     if (_d->header.contentType().trimmed().toLower().startsWith(QByteArrayLiteral("multipart/form-data"))) {
+        parseBody(QByteArray(), _d->header, context);  // Only for the query string; the body is read from the file
         multipartFormData() = TMultipartFormData(filePath, boundary(), context);
         formItemList() = multipartFormData()._postParameters;
     } else {
         QFile file(filePath);
         if (file.open(QIODevice::ReadOnly)) {
             bodyArray() = file.readAll();
-            parseBody(bodyArray(), _d->header, context);
         }
+        parseBody(bodyArray(), _d->header, context);
     }
 }
 
@@ -540,12 +541,13 @@ void THttpRequest::parseBody(const QByteArray &body, const THttpRequestHeader &h
         break;
     }
 
-    // query parameter, regardless of the method
-    QByteArrayList data = header.path().split('?');
-    QString query = QString::fromLatin1(data.value(1));
+    // Query parameters, regardless of the method. Parse them after the body,
+    // because the parameter '_method' may override the method.
+    const QByteArray path = header.path();
+    const auto idx = path.indexOf('?');  // The query can contain '?' too (RFC 3986, section 3.4)
 
-    if (!query.isEmpty()) {
-        queryItemList() = THttpRequest::fromQuery(query);
+    if (idx >= 0 && idx + 1 < path.length()) {
+        queryItemList() = THttpRequest::fromQuery(QString::fromLatin1(path.mid(idx + 1)));
     }
 }
 
