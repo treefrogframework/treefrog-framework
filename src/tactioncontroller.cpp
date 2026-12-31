@@ -83,10 +83,11 @@ const QByteArray DEFAULT_CONTENT_TYPE("text/html");
   An action must generate one response by calling one of the functions
   render(), renderText(), renderJson(), sendFile(), redirect() and so on. The
   second and subsequent calls are ignored with a warning message. If no response
-  is generated, 404 Not Found is sent. If an exception derived from TfException
-  or std::exception is thrown, the transactions are not committed and the
-  connection is closed without a response, except for ClientErrorException,
-  whose status code is sent.
+  is generated, 404 Not Found is sent.
+
+  If an exception is thrown, the transactions are rolled back and an error is
+  sent instead of the generated response: the status code of
+  ClientErrorException, 403 for SecurityException or 500 for the others.
   \sa TActionView, TAbstractModel, TSession
 */
 
@@ -674,6 +675,9 @@ QByteArray TActionController::renderView(TActionView *view)
   with the \a statusCode. Sends an empty body and returns false if the file
   doesn't exist.
 
+  If the Accept header of the request asks for JSON, sends an error in JSON
+  (application/problem+json, RFC 9457) instead of the page and returns true.
+
   \code
   if (blog.isNull()) {
       renderErrorResponse(Tf::StatusCode::NotFound);  // public/404.html
@@ -690,8 +694,16 @@ bool TActionController::renderErrorResponse(Tf::StatusCode statusCode)
         return ret;
     }
 
+    QByteArray json;
+    if ((int)statusCode >= 400) {
+        json = TActionContext::createJsonError(statusCode, httpRequest().header(), _response.header());
+    }
+
     QString file = Tf::app()->publicPath() + QString::number((int)statusCode) + QLatin1String(".html");
-    if (QFileInfo(file).exists()) {
+    if (!json.isEmpty()) {
+        _response.setBody(json);
+        ret = true;
+    } else if (QFileInfo(file).exists()) {
         ret = sendFile(file, "text/html", "", false);
     } else {
         _response.setBody("");

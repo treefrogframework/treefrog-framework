@@ -164,11 +164,13 @@ $ curl -sS -X QUERY -H "Content-Type: application/json" -d '{"title":"Hello"}'  
 
 </div><br>
 
-The body of an error is as follows. `fields` has the messages of the properties, and exists only if there are any.
+An error is returned in the format of [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html){:target="_blank"} (Problem Details), whose Content-Type is `application/problem+json`. `detail` is the description of the error. `errors` has the messages of the properties, and exists only if there are any; `pointer` is the position in the request body.
 
 ```
-{"error":{"message":"Invalid values","fields":{"title":"Required"}}}
+{"detail":"Invalid values","errors":[{"detail":"Required","pointer":"#/title"}],"status":422,"title":"Unprocessable Content","type":"about:blank"}
 ```
+
+The framework itself returns errors without executing the action or if it throws an exception, such as 404 for an unknown URL and 500. They are in the same format without `detail` and `errors`, but only if the client sends `Accept: application/json`; otherwise they are in HTML. See [Error Display](/en/user-guide/view/static-contents.html){:target="_blank"}.
 
 ## Validate the values
 

@@ -7,6 +7,7 @@
 #include "../uringserver/exceptions.h"
 #include "../uringserver/invalidrequest.h"
 #include "../uringserver/methods.h"
+#include "../uringserver/problemdetails.h"
 #include <TActionController>
 #include <THttpRequest>
 #include <QDir>
@@ -58,6 +59,7 @@ public slots:
         renderText("flushed");
         flushResponse();
     }
+    void forbidden() { renderErrorResponse(Tf::StatusCode::Forbidden); }
     void exception()
     {
         const QByteArray type = httpRequest().queryItemValue("s").toLatin1();
@@ -105,6 +107,10 @@ private slots:
     void flushResponse();
     void exceptions_data();
     void exceptions();
+    void acceptHeader_data();
+    void acceptHeader();
+    void problemDetails_data();
+    void problemDetails();
     void requestBody_data();
     void requestBody();
     void ambiguousRequest_data();
@@ -211,6 +217,30 @@ void TestThreadServer::exceptions_data()
 void TestThreadServer::exceptions()
 {
     checkException();
+}
+
+
+void TestThreadServer::acceptHeader_data()
+{
+    addAcceptHeaders();
+}
+
+
+void TestThreadServer::acceptHeader()
+{
+    checkAccept();
+}
+
+
+void TestThreadServer::problemDetails_data()
+{
+    addProblems();
+}
+
+
+void TestThreadServer::problemDetails()
+{
+    checkProblem();
 }
 
 

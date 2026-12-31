@@ -57,6 +57,14 @@ TreeFrog Framework は、ファイル拡張子を config/initializers/internet_m
 
 これらの静的ファイルを編集することで、表示する内容を変更することができます。
 
+クライアントが `Accept: application/json` のように Accept ヘッダで JSON を求めている場合は、静的ファイルの代わりに、[RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html){:target="_blank"} で定義された JSON でこれらのエラーを返します。Content-Type は *application/problem+json* です。ブラウザでページを開く場合など、JSON を求めていないクライアントには静的ファイルの内容を返します。
+
+```
+{"status":404,"title":"Not Found","type":"about:blank"}
+```
+
+ただし、形式が不正である、大きすぎるなどの理由で、読み込みの途中で拒否したリクエストには、常に HTML で応答します。
+
 アクションが例外を投げた場合のレスポンスは、次のとおりです。render() などの関数を呼び出した後であっても同じです。
 
 <div class="table-div" markdown="1">
@@ -71,7 +79,7 @@ TreeFrog Framework は、ファイル拡張子を config/initializers/internet_m
 
 トランザクションはロールバックされます。例外のメッセージはアプリケーションログ（*log/app.log*）に出力され、レスポンスには含まれません。flushResponse() で送信したレスポンスは、その後に例外が発生しても変わりません。
 
-アクションの中から次のように関数を呼び出すことで、エラーを示す静的ファイルを返却することができます。こうすることで、レスポンスのステータスコードに 401 がセットされ、public/401.html の内容が返されます。
+アクションの中から次のように関数を呼び出すことで、エラーを示す静的ファイルを返却することができます。こうすることで、レスポンスのステータスコードに 401 がセットされ、public/401.html の内容が返されます。クライアントが JSON を求めている場合は、JSON のエラーが返されます。
 
 ```c++
 renderErrorResponse(Tf::Unauthorized);

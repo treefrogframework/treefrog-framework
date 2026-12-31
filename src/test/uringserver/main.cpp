@@ -6,6 +6,7 @@
 #include "exceptions.h"
 #include "invalidrequest.h"
 #include "methods.h"
+#include "problemdetails.h"
 #include "websocketclient.h"
 #include <TActionController>
 #include <TWebSocketEndpoint>
@@ -102,6 +103,7 @@ public slots:
         }
         sendFile(RemoveFile, "application/octet-stream", QString(), true);
     }
+    void forbidden() { renderErrorResponse(Tf::StatusCode::Forbidden); }
     void exception()
     {
         const QByteArray type = httpRequest().queryItemValue("s").toLatin1();
@@ -299,6 +301,10 @@ private slots:
     void errorResponse();
     void exceptions_data();
     void exceptions();
+    void acceptHeader_data();
+    void acceptHeader();
+    void problemDetails_data();
+    void problemDetails();
     void connectionClose_data();
     void connectionClose();
     void largeResponse();
@@ -427,6 +433,30 @@ void TestUringServer::exceptions_data()
 void TestUringServer::exceptions()
 {
     checkException();
+}
+
+
+void TestUringServer::acceptHeader_data()
+{
+    addAcceptHeaders();
+}
+
+
+void TestUringServer::acceptHeader()
+{
+    checkAccept();
+}
+
+
+void TestUringServer::problemDetails_data()
+{
+    addProblems();
+}
+
+
+void TestUringServer::problemDetails()
+{
+    checkProblem();
 }
 
 

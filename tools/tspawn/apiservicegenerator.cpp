@@ -43,6 +43,7 @@ constexpr auto SERVICE_SOURCE_FILE_TEMPLATE = R"(#include "api%name%service.h"
 #include "sqlobjects/%name%object.h"
 #include <TreeFrogModel>
 #include <THttpRequest>
+#include <THttpUtility>
 %include%#include <algorithm>
 
 constexpr int DEFAULT_LIMIT = 50;
@@ -53,13 +54,23 @@ static const QStringList writableProperties = {
 %writable%};
 
 
-static Api%clsname%Service::Response error(Tf::StatusCode status, const QString &message, const QJsonObject &fields = QJsonObject())
+// Problem details (RFC 9457). The errors are the messages of the properties.
+static Api%clsname%Service::Response error(Tf::StatusCode status, const QString &detail, const QList<QPair<QString, QString>> &errors = {})
 {
-    QJsonObject err {{"message", message}};
-    if (!fields.isEmpty()) {
-        err.insert("fields", fields);  // messages of the properties
+    QJsonObject problem {
+        {"type", "about:blank"},
+        {"title", QString::fromLatin1(THttpUtility::getResponseReasonPhrase(status))},
+        {"status", (int)status},
+        {"detail", detail},
+    };
+    if (!errors.isEmpty()) {
+        QJsonArray array;
+        for (auto &[name, message] : errors) {
+            array.append(QJsonObject {{"pointer", "#/" + name}, {"detail", message}});
+        }
+        problem.insert("errors", array);
     }
-    return {status, {{"error", err}}};
+    return {status, problem};
 }
 
 
@@ -113,7 +124,7 @@ Api%clsname%Service::Response Api%clsname%Service::get(%arg%)
 {
     const auto model = %clsname%::get(%id%);
     if (model.isNull()) {
-        return error(Tf::StatusCode::NotFound, "Not found");
+        return error(Tf::StatusCode::NotFound, "There is no such item");
     }
     return {Tf::StatusCode::OK, {{"data", model.toJsonObject()}}};
 }
@@ -147,7 +158,7 @@ Api%clsname%Service::Response Api%clsname%Service::save(const THttpRequest &requ
 
     auto model = %clsname%::get(%id%);
     if (model.isNull()) {
-        return error(Tf::StatusCode::NotFound, "Not found");
+        return error(Tf::StatusCode::NotFound, "There is no such item");
     }
 
     const QJsonObject json = request.jsonData().object();
@@ -166,7 +177,7 @@ Api%clsname%Service::Response Api%clsname%Service::remove(%arg%)
 {
     auto model = %clsname%::get(%id%);
     if (model.isNull()) {
-        return error(Tf::StatusCode::NotFound, "Not found");
+        return error(Tf::StatusCode::NotFound, "There is no such item");
     }
 
 %remove%    return {Tf::StatusCode::NoContent, {}};

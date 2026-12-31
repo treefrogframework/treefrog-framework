@@ -35,6 +35,7 @@ public:
     void flushResponse(TActionController *controller, bool immediate);
     static int keepAliveTimeout();
     static bool isKeepAliveRequested(const THttpRequestHeader &header);
+    static QByteArray createJsonError(Tf::StatusCode statusCode, const THttpRequestHeader &requestHeader, THttpResponseHeader &responseHeader);
     static TActionContext *currentActionContext();
     static void setCurrentActionContext(TActionContext *context);
 

@@ -164,11 +164,13 @@ $ curl -sS -X QUERY -H "Content-Type: application/json" -d '{"title":"Hello"}'  
 
 </div><br>
 
-エラーのボディは次のとおりです。`fields` はプロパティごとのメッセージで、ある場合だけ含まれます。
+エラーは [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html){:target="_blank"}（Problem Details）の形式で返され、Content-Type は `application/problem+json` です。`detail` はエラーの説明です。`errors` はプロパティごとのメッセージで、ある場合だけ含まれます。`pointer` はリクエストボディ内の位置を表します。
 
 ```
-{"error":{"message":"Invalid values","fields":{"title":"Required"}}}
+{"detail":"Invalid values","errors":[{"detail":"Required","pointer":"#/title"}],"status":422,"title":"Unprocessable Content","type":"about:blank"}
 ```
+
+存在しない URL への 404 や例外による 500 など、アクションの代わりにフレームワークが返すエラーも、`detail` と `errors` がないことを除いて同じ形式です。ただし、JSON になるのはクライアントが `Accept: application/json` を送った場合だけで、それ以外は HTML です。[エラー表示](/ja/user-guide/view/static-contents.html){:target="_blank"}を参照してください。
 
 ## 値を検証する
 

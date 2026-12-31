@@ -56,6 +56,14 @@ In this framework, the contents of the following files will be returned as the r
 
 By editing these static files, you can change what to display.
 
+If the client asks for JSON in the Accept header, such as `Accept: application/json`, these errors are returned in JSON as defined in [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html){:target="_blank"}, instead of the static files. The Content-Type is *application/problem+json*. The clients that don't ask for it, such as browsers opening a page, receive the static files.
+
+```
+{"status":404,"title":"Not Found","type":"about:blank"}
+```
+
+However, a request that is refused while being read, for example because it is malformed or too large, is always answered with HTML.
+
 If an action throws an exception, the response is as follows, even if a function such as render() has been called.
 
 <div class="table-div" markdown="1">
@@ -70,7 +78,7 @@ If an action throws an exception, the response is as follows, even if a function
 
 The transactions are rolled back. The message of the exception is written to the application log (*log/app.log*) and is not included in the response. The response that has been sent by flushResponse() is not changed by an exception thrown after that.
 
-By calling the function from the action as follows, you will be able to return the static file to indicate the error. In this way, when 401 is set as the status code of the response, the contents of *public/401.html* would be returned.
+By calling the function from the action as follows, you will be able to return the static file to indicate the error. In this way, when 401 is set as the status code of the response, the contents of *public/401.html* would be returned, or an error in JSON if the client asks for it.
 
 ```c++
 renderErrorResponse(Tf::Unauthorized);
