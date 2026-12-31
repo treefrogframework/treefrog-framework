@@ -6,8 +6,9 @@
  */
 
 #include <QCoreApplication>
-#include <QMutexLocker>
+#include <QReadLocker>
 #include <QSettings>
+#include <QWriteLocker>
 #include <TAppSettings>
 #include <TSystemGlobal>
 #include <cstdio>
@@ -147,24 +148,35 @@ QString TAppSettings::key(Tf::AppAttribute attr) const
 /*!
   Returns the value of the attribute \a attr. If the key doesn't exist in the
   application.ini, returns the default value of the framework. The value is
-  cached.
+  cached. This function is thread-safe.
 */
 QVariant TAppSettings::value(Tf::AppAttribute attr) const
 {
-    QVariant ret = _settingsCache.value((int)attr, QVariant());
-    if (ret.isNull()) {
-        QMutexLocker locker(&_mutex);
-        const QString &keystr = (attributeMap)[attr];
-        if (!_appIniSettings->contains(keystr)) {
-            return defaultValueMap.value(attr);
+    {
+        QReadLocker locker(&_lock);
+        auto it = _settingsCache.constFind(attr);
+        if (it != _settingsCache.constEnd()) {
+            return it.value();
         }
+    }
 
+    QWriteLocker locker(&_lock);
+    auto it = _settingsCache.constFind(attr);
+    if (it != _settingsCache.constEnd()) {  // Another thread has read it
+        return it.value();
+    }
+
+    const QString keystr = attributeMap.value(attr);
+    QVariant ret;
+    if (_appIniSettings->contains(keystr)) {
         ret = readValue(keystr);
         if (ret.isNull()) {
             ret = QVariant("");
         }
-        _settingsCache.insert(attr, ret);
+    } else {
+        ret = defaultValueMap.value(attr);
     }
+    _settingsCache.insert(attr, ret);
     return ret;
 }
 

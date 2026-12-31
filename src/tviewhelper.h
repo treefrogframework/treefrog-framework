@@ -1,5 +1,6 @@
 #pragma once
 #include <QFileInfo>
+#include <QJsonObject>
 #include <QPair>
 #include <QPoint>
 #include <QSize>
@@ -175,6 +176,10 @@ public:
     QString scriptTag(const QString &src, bool withTimestamp = true, const THtmlAttribute &attributes = THtmlAttribute()) const;
 
     QString viteScriptTag(const QString &name, const THtmlAttribute &attributes) const;
+
+    QString viteTags(const QString &entry) const;
+
+    QString vueComponent(const QString &name, const QJsonObject &props = QJsonObject()) const;
 
     QString tag(const QString &name, const THtmlAttribute &attributes);
 

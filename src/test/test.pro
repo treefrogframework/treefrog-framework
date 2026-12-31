@@ -3,6 +3,7 @@ CONFIG  += testcase
 SUBDIRS  = backgroundprocess
 SUBDIRS += buildtest
 SUBDIRS += compression
+SUBDIRS += configthreads
 SUBDIRS += criteria
 SUBDIRS += dbenvironment
 SUBDIRS += fieldnametovariablename

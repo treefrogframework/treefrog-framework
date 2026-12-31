@@ -25,9 +25,9 @@ TreeFrog では、MPA スタイルの Vite+Vue 向けスキャフォールド（
 
 ## Vite + Vue 向けのアプリケーションスケルトンを生成
 
-まず[チュートリアル](/ja/user-guide/tutorial/index.html){:target="_blank"}のページを読み、大まかな流れを理解しておいてください。次では、チュートリアルと同様に blogapp という名で Vite+Vue 向けのスケルトンを作ります。下記では Yarn コマンドを使用するので予めインストールしておいてください。
+まず[チュートリアル](/ja/user-guide/tutorial/index.html){:target="_blank"}のページを読み、大まかな流れを理解しておいてください。次では、チュートリアルと同様に blogapp という名で Vite+Vue 向けのスケルトンを作ります。Node.js と Yarn が必要なので、予めインストールしておいてください。Yarn がない場合、次の`tspawn new`コマンドは何も作成せずに終了します。
 
-まず、アプリケーション生成時に`--template`オプションを指定します。フロントエンドのソースコードは _frontend_ ディレクトリに置きます。
+まず、アプリケーション生成時に`--template`オプションを指定します。フロントエンドのソースコードは、`tspawn` が`yarn create vite`コマンドを実行して _frontend_ ディレクトリに作成します。ネットワーク接続が必要です。
 
 ```
  $ tspawn new blogapp --template vite+vue
@@ -35,26 +35,19 @@ TreeFrog では、MPA スタイルの Vite+Vue 向けスキャフォールド（
   created   blogapp/controllers
   created   blogapp/models
   created   blogapp/models/sqlobjects
-  created   blogapp/views
-  created   blogapp/views/layouts
-  created   blogapp/views/mailer
-  created   blogapp/views/partial
    :
+  created   blogapp/frontend
+  created   blogapp/frontend/src/main.js
+  created   blogapp/frontend/vite.config.js
 
- $ cd blogapp
- $ yarn create vite frontend --template vue
-    :
-    :  （frontendディレクトリにViteとVueのコードが作られる）
-    :
-  
- $ cd frontend
+ $ cd blogapp/frontend
  $ yarn
     :
     :  （必要なモジュールがインストールされる）
     :
 ```
 
-`yarn create vite`コマンドで作成されたファイルの中は不要なコードがあるので、適宜変更または削除して構いません。
+_src/main.js_ と _vite.config.js_ は TreeFrog 用のファイルです。_frontend_ ディレクトリのその他のファイルには _App.vue_ や _HelloWorld.vue_ など不要なコードがあるので、適宜変更または削除して構いません。
 
 次にスキャフォールドを作ります。その前に、チュートリアルを参考にしてデータベースの設定（config/database.ini）やテーブルの作成は済ませておいてください。
 
@@ -88,36 +81,39 @@ TreeFrog では、MPA スタイルの Vite+Vue 向けスキャフォールド（
 
 ERBファイルとともに、Vueファイルも作成されました。index.erb を見てみましょう。
 ```
+<% tfetch(QJsonObject, props); %>
 <!DOCTYPE html>
 <html>
 <head>
   <meta charset="UTF-8">
   <title>Blog: index</title>
-<% if (databaseEnvironment() == "dev") { %>
-  <script type="module" src="http://localhost:5173/src/main.js"></script>
-<% } else { %>
-  <%== viteScriptTag("src/main.js", a("type", "module")) %>
-<% } %>
+  <%== viteTags("src/main.js") %>
   <meta name="authenticity_token" content="<%= authenticityToken() %>">
 </head>
 <body>
-<div data-vue-component="BlogIndex"></div>
-<script id="BlogIndex-props" type="application/json"><%==$ props %></script>
+<%== vueComponent("BlogIndex", props) %>
 </body>
 </html>
 ```
 
-この例では、エントリーポイントは main.jsであり、フロントエンドアプリケーションは `<div data-vue-component="Foo"></div>` の部分に差し込まれます。データは `<script id="Foo-props" type="application/json"> ... </script>` に JSON 形式で書き込んでいます。データに含まれる `<` は `\u003c` として出力されるので、`</script>` のような文字列があってもタグは途中で終わりません。
+この例では、エントリーポイントは main.js です。`viteTags()` は、それを読み込むタグを出力します。`-e dev` で起動したときは Vite 開発サーバ（_config/development.ini_ の `Vite.DevServerUrl`）から読み込み、それ以外のときは Vite がビルドした JavaScript と CSS のファイルを読み込みます。
+
+`vueComponent()` は次の2つの要素を出力します。フロントエンドアプリケーションは `<div>` の部分に差し込まれ、データは `<script>` の中に JSON 形式で書き込まれます。データに含まれる `<` は `\u003C` として出力されるので、`</script>` のような文字列があってもタグは途中で終わりません。
+
+```
+<div data-vue-component="BlogIndex"></div>
+<script id="BlogIndex-props" type="application/json">{"items":[ ... ]}</script>
+```
 
 
-JSON データを渡してフロントエンドアプリケーションを起動するために、src/main.js ファイルを次のように書き換えます。手動で編集してください。
+生成された _src/main.js_ は、次のように JSON データを渡してフロントエンドアプリケーションを起動します。以前のバージョンで作ったアプリケーションでは、手動で編集してください。
 ```
 import { createApp, defineAsyncComponent } from 'vue'
 
 // Import components
 const modules = import.meta.glob('./components/*.vue')
 
-// Execute createApp()
+// Mount the components that vueComponent() of TreeFrog outputs in the page
 document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('[data-vue-component]').forEach(element => {
     const name = element.dataset.vueComponent
@@ -156,59 +152,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
 バックエンドサーバは`-r`オプションを指定したことでビルドが完了すると自動的に再読み込みされますが、ブラウザで再読み込みしないと修正後のページを確認できません。HMR はフロントエンド向けの機能だからです。
 
-これでは不便なので、バックエンドの修正も即座に反映させるために、次のエントリーを vite.config.ts の _plugins_ に追加します。このサンプルでは`.so`ファイルを監視し、変更があったらフルリロードさせています。macOS の場合は`.dylib`に変更するとよいでしょう（10行目付近）。
-```
-import { defineConfig } from 'vite'
-import vue from '@vitejs/plugin-vue'
-import { watch } from 'fs'   // <-- ここ追加
+そのため、生成された _vite.config.js_ は _lib_ ディレクトリのライブラリ（`.so`、`.dylib`、`.dll`）を監視し、変更があったらページをフルリロードさせます。
 
-export default defineConfig({
-  plugins: [
-    vue(),
-    // --------------ここから
-    {
-      name: 'treefrog-watcher',
-      configureServer(server) {
-        let timer = null;
-        const watcher = watch('../lib', (e, f) => {
-          if (f && f.endsWith('.so') && !timer) {
-            timer = setTimeout(() => {
-              console.log(`${new Date().toTimeString().slice(0, 8)} hmr full reload: ${f}`);
-              server.ws.send({type: 'full-reload', path: '*'});
-              timer = null;
-            }, 1000);  // trigger after 1000s
-          }
-        });
-      }
-    },
-    // --------------ここまで
-  ],
-  :
-  :
-```
+Vite 開発サーバはポート 5173 を使用します。変更する場合は、_vite.config.js_ の `port` と _config/development.ini_ の `Vite.DevServerUrl` を修正してください。
 
-これによって、バックエンドは make コマンドでビルドが正常に完了すると、約1秒後にブラウザ画面に反映されます。サーバがバックエンドアプリケーションの読み込みを完了するのに少し時間がかかるため、この例ではページフルリロードのトリガーはその1秒後に発火させています。
+これによって、バックエンドは make コマンドでビルドが正常に完了すると、約1秒後にブラウザ画面に反映されます。サーバがバックエンドアプリケーションの読み込みを完了するのに少し時間がかかるため、ページフルリロードのトリガーはその1秒後に発火させています。
 
 
 ## リリース版起動
 
-リリース版では Vueファイルは全て JavaScript ファイルに変換し、 _public_ ディレクトリに置く必要があります。次の _build_ エントリを vite.config.ts に追加します。バックエンドサーバが JavaScript のファイル名を識別する必要があるため、manifest ファイルを生成するのは必須です。
-
-```
-export default defineConfig({
-    :
-    :
-  // --------------ここから
-  build: {
-    manifest: true,
-    outDir: '../public',
-    rollupOptions: {
-      input: 'src/main.js'
-    }
-  },
-  // --------------ここまで
-})
-```
+リリース版では Vueファイルは全て JavaScript ファイルに変換し、 _public_ ディレクトリに置く必要があります。生成された _vite.config.js_ の _build_ エントリは、そのように設定されています。バックエンドサーバが JavaScript のファイル名を識別するために必要な manifest ファイルも生成されます。
 
 フロントエンドのコードをビルドして、JavaScript に変換します。
 

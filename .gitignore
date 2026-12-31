@@ -39,6 +39,7 @@ src/test/accessvalidator/accessvalidator
 src/test/backgroundprocess/backgroundprocess
 src/test/buildtest/buildtest
 src/test/compression/compression
+src/test/configthreads/configthreads
 src/test/criteria/criteria
 src/test/csrfprotection/csrfprotection
 src/test/dbenvironment/dbenvironment

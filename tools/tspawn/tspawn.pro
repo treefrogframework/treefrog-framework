@@ -96,6 +96,10 @@ defaults_views.files += defaults/views/CMakeLists.txt
 defaults_views.path   = $${datadir}/defaults/views
 defaults_helpers.files += defaults/helpers/CMakeLists.txt
 defaults_helpers.path   = $${datadir}/defaults/helpers
+# Vite
+defaults_frontend.files += defaults/frontend/main.js
+defaults_frontend.files += defaults/frontend/vite.config.js
+defaults_frontend.path   = $${datadir}/defaults/frontend
 
 windows {
   defaults.files += defaults/_dummymodel.h
@@ -105,7 +109,7 @@ windows {
 cmake.files += defaults/cmake/TreeFrogConfig.cmake
 cmake.path   = $${datadir}/cmake
 
-INSTALLS += target defaults defaults_controllers defaults_models defaults_views defaults_helpers cmake
+INSTALLS += target defaults defaults_controllers defaults_models defaults_views defaults_helpers defaults_frontend cmake
 
 windows {
   contains(QMAKE_TARGET.arch, x86_64) {
@@ -140,7 +144,7 @@ windows {
 # Erases CR codes on UNIX
 !exists(defaults) : system( mkdir defaults )
 
-INS_LIST = defaults.files defaults_controllers.files defaults_models.files defaults_views.files defaults_helpers.files cmake.files
+INS_LIST = defaults.files defaults_controllers.files defaults_models.files defaults_views.files defaults_helpers.files defaults_frontend.files cmake.files
 for(T, INS_LIST) {
   for(F, $${T}) {
     windows {

@@ -11,78 +11,18 @@
 #include <QPair>
 
 
-constexpr auto INDEX_TEMPLATE =
+constexpr auto PAGE_TEMPLATE =
+    "<% tfetch(QJsonObject, props); %>\n"
     "<!DOCTYPE html>\n"
     "<html>\n"
     "<head>\n"
     "  <meta charset=\"UTF-8\">\n"
-    "  <title>%ClassName%: index</title>\n"
-    "<% if (databaseEnvironment() == \"dev\") { %>\n"
-    "  <script type=\"module\" src=\"http://localhost:5173/src/main.js\"></script>\n"
-    "<% } else { %>\n"
-    "  <%== viteScriptTag(\"src/main.js\", a(\"type\", \"module\")) %>\n"
-    "<% } %>\n"
+    "  <title>%ClassName%: %action%</title>\n"
+    "  <%== viteTags(\"src/main.js\") %>\n"
     "  <meta name=\"authenticity_token\" content=\"<%= authenticityToken() %>\">\n"
     "</head>\n"
     "<body>\n"
-    "<div data-vue-component=\"%ClassName%Index\"></div>\n"
-    "<script id=\"%ClassName%Index-props\" type=\"application/json\"><%==$ props %></script>\n"
-    "</body>\n"
-    "</html>\n";
-
-constexpr auto CREATE_TEMPLATE =
-    "<!DOCTYPE html>\n"
-    "<html>\n"
-    "<head>\n"
-    "  <meta charset=\"UTF-8\">\n"
-    "  <title>%ClassName%: create</title>\n"
-    "<% if (databaseEnvironment() == \"dev\") { %>\n"
-    "  <script type=\"module\" src=\"http://localhost:5173/src/main.js\"></script>\n"
-    "<% } else { %>\n"
-    "  <%== viteScriptTag(\"src/main.js\", a(\"type\", \"module\")) %>\n"
-    "<% } %>\n"
-    "  <meta name=\"authenticity_token\" content=\"<%= authenticityToken() %>\">\n"
-    "</head>\n"
-    "<body>\n"
-    "<div data-vue-component=\"%ClassName%Create\"></div>\n"
-    "<script id=\"%ClassName%Create-props\" type=\"application/json\"><%==$ props %></script>\n"
-    "</body>\n"
-    "</html>\n";
-
-constexpr auto SHOW_TEMPLATE =
-    "<!DOCTYPE html>\n"
-    "<html>\n"
-    "<head>\n"
-    "  <meta charset=\"UTF-8\">\n"
-    "  <title>%ClassName%: show</title>\n"
-    "<% if (databaseEnvironment() == \"dev\") { %>\n"
-    "  <script type=\"module\" src=\"http://localhost:5173/src/main.js\"></script>\n"
-    "<% } else { %>\n"
-    "  <%== viteScriptTag(\"src/main.js\", a(\"type\", \"module\")) %>\n"
-    "<% } %>\n"
-    "</head>\n"
-    "<body>\n"
-    "<div data-vue-component=\"%ClassName%Show\"></div>\n"
-    "<script id=\"%ClassName%Show-props\" type=\"application/json\"><%==$ props %></script>\n"
-    "</body>\n"
-    "</html>\n";
-
-constexpr auto SAVE_TEMPLATE =
-    "<!DOCTYPE html>\n"
-    "<html>\n"
-    "<head>\n"
-    "  <meta charset=\"UTF-8\">\n"
-    "  <title>%ClassName%: save</title>\n"
-    "<% if (databaseEnvironment() == \"dev\") { %>\n"
-    "  <script type=\"module\" src=\"http://localhost:5173/src/main.js\"></script>\n"
-    "<% } else { %>\n"
-    "  <%== viteScriptTag(\"src/main.js\", a(\"type\", \"module\")) %>\n"
-    "<% } %>\n"
-    "  <meta name=\"authenticity_token\" content=\"<%= authenticityToken() %>\">\n"
-    "</head>\n"
-    "<body>\n"
-    "<div data-vue-component=\"%ClassName%Save\"></div>\n"
-    "<script id=\"%ClassName%Save-props\" type=\"application/json\"><%==$ props %></script>\n"
+    "<%== vueComponent(\"%ClassName%%Action%\", props) %>\n"
     "</body>\n"
     "</html>\n";
 
@@ -339,28 +279,16 @@ bool ViteVueGenerator::generate(const QString &dstDir) const
     FileWriter fw;
     QString output;
 
-    output = replaceholder(INDEX_TEMPLATE, replaceList);
-    fw.setFilePath(dir.filePath("index.erb"));
-    if (!fw.write(output, false)) {
-        return false;
-    }
+    // ERB files, which only mount the Vue components
+    for (const QString &action : QStringList {"index", "show", "create", "save"}) {
+        QString actionName = action;
+        actionName[0] = actionName[0].toUpper();
 
-    output = replaceholder(SHOW_TEMPLATE, replaceList);
-    fw.setFilePath(dir.filePath("show.erb"));
-    if (!fw.write(output, false)) {
-        return false;
-    }
-
-    output = replaceholder(CREATE_TEMPLATE, replaceList);
-    fw.setFilePath(dir.filePath("create.erb"));
-    if (!fw.write(output, false)) {
-        return false;
-    }
-
-    output = replaceholder(SAVE_TEMPLATE, replaceList);
-    fw.setFilePath(dir.filePath("save.erb"));
-    if (!fw.write(output, false)) {
-        return false;
+        output = replaceholder(PAGE_TEMPLATE, replaceList + QList<QPair<QString, QString>> {{"action", action}, {"Action", actionName}});
+        fw.setFilePath(dir.filePath(action + ".erb"));
+        if (!fw.write(output, false)) {
+            return false;
+        }
     }
 
     // Vue files

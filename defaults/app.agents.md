@@ -130,25 +130,22 @@ texport(props);
 ```
 
 ```erb
-<div data-vue-component="BlogIndex"></div>
-<script id="BlogIndex-props" type="application/json"><%==$ props %></script>
+<% tfetch(QJsonObject, props); %>
+<%== viteTags("src/main.js") %>  <%# in the head element %>
+<%== vueComponent("BlogIndex", props) %>  <%# in the body element %>
 ```
 
-Set up once, before the first scaffold. `tspawn` doesn't do this:
-
-1. `yarn create vite frontend --template vue && cd frontend && yarn`
-2. Replace `frontend/src/main.js` with code that mounts the component named in
-   `data-vue-component`, and add `build` to `vite.config.js` (`manifest: true`,
-   `outDir: '../public'`, input `src/main.js`). Copy both from
-   https://www.treefrogframework.org/en/user-guide/view/vite+vue.html
+`tspawn new <app> --template vite+vue` creates `frontend/` by `yarn create vite`,
+so it needs Node.js, Yarn and the network. Then run `yarn` in `frontend/` once.
+`src/main.js`, which mounts the components, and `vite.config.js` are those for
+TreeFrog. For an application created without them, see
+https://www.treefrogframework.org/en/user-guide/view/vite+vue.html
 
 - Development: run `yarn dev` in `frontend/` (port 5173) with `treefrog -e dev`.
   A change of `.vue` needs no build; a change of C++ or `.erb` needs `make`.
 - Otherwise: `yarn build` in `frontend/`, then restart the server. It writes to
-  `public/assets/` and `public/.vite/`, so don't edit them. If `main.js` imports
-  CSS, add `<%== viteStyleSheetTag("src/main.js") %>` next to
-  `viteScriptTag()` in the `.erb`.
-- To add a page, add the action, an `.erb` with the two elements above, and the
+  `public/assets/` and `public/.vite/`, so don't edit them.
+- To add a page, add the action, an `.erb` with the three lines above, and the
   component in `frontend/src/components/`.
 - `curl` shows only the JSON of the props. Check the display in a browser.
 

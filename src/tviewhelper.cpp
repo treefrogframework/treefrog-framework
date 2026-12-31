@@ -6,7 +6,9 @@
  */
 
 #include <QFileInfo>
+#include <QMutexLocker>
 #include <QRegularExpression>
+#include <QSettings>
 #include <TActionView>
 #include <TAppSettings>
 #include <THttpUtility>
@@ -645,6 +647,9 @@ QString TViewHelper::styleSheetTag(const QString &src, bool withTimestamp, const
 }
 
 
+constexpr auto MANIFEST_PATH = ".vite/manifest.json";
+
+
 static QJsonObject readManifest(const QString &path)
 {
     QJsonObject json;
@@ -667,6 +672,36 @@ static QJsonObject readManifest(const QString &path)
 }
 
 
+// Reads the URL of the development server of Vite, and returns it with a slash at the end
+static QString viteDevServerUrl()
+{
+    const QSettings settings(Tf::app()->configPath() + "development.ini", QSettings::IniFormat);
+    QString url = settings.value("Vite.DevServerUrl").toString().trimmed();
+
+    if (url.isEmpty()) {
+        url = QLatin1String("http://localhost:5173");
+    }
+    if (!url.endsWith(QLatin1Char('/'))) {
+        url += QLatin1Char('/');
+    }
+    return url;
+}
+
+
+// Returns the manifest of Vite, which is read only once unless it's empty
+static QJsonObject viteManifest()
+{
+    static QMutex mutex;
+    static QJsonObject manifestJson;
+
+    QMutexLocker locker(&mutex);
+    if (manifestJson.isEmpty()) {
+        manifestJson = readManifest(Tf::app()->publicPath() + MANIFEST_PATH);
+    }
+    return manifestJson;
+}
+
+
 /*!
   Creates \<link\> tags of the style sheets that were built by Vite for the entry
   point \a src, such as "src/main.js". The names of the files are read from the
@@ -676,15 +711,9 @@ static QJsonObject readManifest(const QString &path)
 */
 QString TViewHelper::viteStyleSheetTag(const QString &src, const THtmlAttribute &attributes) const
 {
-    constexpr auto MANIFEST_PATH = ".vite/manifest.json";
-    static QJsonObject manifestJson;
     QString tag;
 
-    if (manifestJson.isEmpty()) {
-        manifestJson = readManifest(Tf::app()->publicPath() + MANIFEST_PATH);
-    }
-
-    auto array = manifestJson.value(src).toObject().value("css").toArray();
+    const auto array = viteManifest().value(src).toObject().value("css").toArray();
     for (auto item : array) {
         tag += styleSheetTag("/" + item.toString(), false, attributes);
     }
@@ -736,14 +765,7 @@ QString TViewHelper::scriptTag(const QString &src, bool withTimestamp, const THt
 */
 QString TViewHelper::viteScriptTag(const QString &name, const THtmlAttribute &attributes) const
 {
-    constexpr auto MANIFEST_PATH = ".vite/manifest.json";
-    static QJsonObject manifestJson;
-
-    if (manifestJson.isEmpty()) {
-        manifestJson = readManifest(Tf::app()->publicPath() + MANIFEST_PATH);
-    }
-
-    QString src = manifestJson.value(name).toObject().value("file").toString();
+    QString src = viteManifest().value(name).toObject().value("file").toString();
 
     if (src.isEmpty()) {
         tSystemWarn("'{}' not found in manifest [{}]", name, MANIFEST_PATH);
@@ -752,6 +774,55 @@ QString TViewHelper::viteScriptTag(const QString &name, const THtmlAttribute &at
         src = "/" + src;
     }
     return scriptTag(src, false, attributes);
+}
+
+/*!
+  Creates the tags that load the entry point \a entry of Vite, such as
+  "src/main.js". Write them in the \<head\> element.
+
+  If the database environment is "dev", the tag loads the entry point from the
+  development server of Vite, whose URL is Vite.DevServerUrl in development.ini.
+  If it isn't set, the URL is http://localhost:5173. Otherwise the tags load the style sheets and the JavaScript file that were
+  built by Vite.
+
+  \code
+  <%== viteTags("src/main.js") %>
+  \endcode
+  \sa vueComponent(), viteStyleSheetTag(), viteScriptTag(), databaseEnvironment()
+*/
+QString TViewHelper::viteTags(const QString &entry) const
+{
+    if (databaseEnvironment() == QLatin1String("dev")) {
+        static const QString devServerUrl = viteDevServerUrl();
+        return tag("script", a("type", "module") | a("src", devServerUrl + entry), QString());
+    }
+    return viteStyleSheetTag(entry) + viteScriptTag(entry, a("type", "module"));
+}
+
+/*!
+  Creates the elements for mounting the Vue component \a name with the \a props:
+  a \<div\> element whose attribute data-vue-component is \a name, and a
+  \<script\> element of JSON whose id is "\a name-props". The entry point of the
+  front end must find them and mount the component; this function doesn't load it.
+
+  The JSON is escaped so that it can't end the \<script\> element, but users can
+  read all of the \a props in the source of the page. The ids are the same if a
+  component is output twice in a page, so give it a different name for other
+  \a props.
+
+  \code
+  <% tfetch(QJsonObject, props); %>
+  <%== vueComponent("BlogIndex", props) %>
+  \endcode
+  \sa viteTags()
+*/
+QString TViewHelper::vueComponent(const QString &name, const QJsonObject &props) const
+{
+    const QString json = QString::fromUtf8(QJsonDocument(props).toJson(QJsonDocument::Compact));
+    QString html = tag("div", a("data-vue-component", name), QString());
+    html += QLatin1Char('\n');
+    html += tag("script", a("id", name + QLatin1String("-props")) | a("type", "application/json"), THttpUtility::jsonEscape(json));
+    return html;
 }
 
 /*!

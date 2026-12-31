@@ -11,6 +11,8 @@
 #include <QDir>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QReadLocker>
+#include <QWriteLocker>
 #include <TAppSettings>
 #include <TSystemGlobal>
 #include <TCache>
@@ -616,12 +618,26 @@ TDatabaseContext *TWebApplication::mainDatabaseContext() const
   first time, so the application must be restarted to reflect changes to it. For
   an INI file, the key of an item in a section is "section/key". If the file
   doesn't exist, returns an empty map.
+
+  This function is thread-safe. The reference is valid until the application
+  exits, because the maps are never changed or removed.
   \sa getConfigValue(), Tf::conf()
 */
 const QVariantMap &TWebApplication::getConfig(const QString &configName)
 {
-    auto cnf = configName.toLower();
+    static QReadWriteLock lock;
+    const auto cnf = configName.toLower();
 
+    {
+        QReadLocker locker(&lock);
+        auto it = _configMap.constFind(cnf);
+        if (it != _configMap.constEnd()) {
+            return it.value();
+        }
+    }
+
+    QWriteLocker locker(&lock);
+    // Another thread may have read the file while waiting for the lock
     if (!_configMap.contains(cnf)) {
         QDir dir(configPath());
         QStringList filters = {configName + ".*", configName};
@@ -658,7 +674,7 @@ const QVariantMap &TWebApplication::getConfig(const QString &configName)
             }
         }
     }
-    return _configMap[cnf];
+    return _configMap[cnf];  // Adds an empty map if the file wasn't read
 }
 
 

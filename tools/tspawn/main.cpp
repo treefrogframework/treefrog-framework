@@ -333,6 +333,73 @@ QByteArray randomString(int length)
 }
 
 
+// Returns true if Yarn can be executed. Another command of the same name, which
+// the package 'cmdtest' of Debian has, is excluded by the version.
+bool isYarnAvailable()
+{
+    const QString yarn = QStandardPaths::findExecutable("yarn");
+    if (yarn.isEmpty()) {
+        return false;
+    }
+
+    QProcess proc;
+    proc.setStandardInputFile(QProcess::nullDevice());
+    proc.start(yarn, {"--version"});
+    if (!proc.waitForFinished(30000) || proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0) {
+        return false;
+    }
+    return QVersionNumber::fromString(QString::fromLatin1(proc.readAllStandardOutput()).trimmed()).majorVersion() >= 1;
+}
+
+
+// Creates the directory 'frontend' of Vite and Vue in the application
+bool createFrontend(const QString &appName)
+{
+    constexpr int TIMEOUT_MSEC = 120 * 1000;
+
+    std::printf("\nCreating the frontend by `yarn create vite` ...\n");
+    std::fflush(stdout);
+
+    QProcess proc;
+    proc.setWorkingDirectory(appName);
+    proc.setProcessChannelMode(QProcess::MergedChannels);
+    proc.setStandardInputFile(QProcess::nullDevice());  // never wait for an answer
+    proc.start(QStandardPaths::findExecutable("yarn"), {"create", "vite", "frontend", "--template", "vue", "--no-interactive"});
+
+    const bool finished = proc.waitForFinished(TIMEOUT_MSEC);
+    if (!finished) {
+        proc.kill();
+        proc.waitForFinished();
+    }
+    const QString dir = appName + "/frontend/";
+    if (!finished || proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0 || !QFile::exists(dir + "package.json")) {
+        std::printf("%s\n", proc.readAll().constData());
+        std::fflush(stdout);
+        qCritical("Failed to create the frontend%s", finished ? "." : ": timed out.");
+        qCritical("Check the network connection, remove the directory '%s' and try again.", qUtf8Printable(appName));
+        return false;
+    }
+    std::printf("  created   %s\n", qUtf8Printable(QDir::cleanPath(dir)));
+
+    // Replaces the files of Vite with those for TreeFrog
+    const QList<QPair<QString, QString>> files = {
+        {"frontend/main.js", "src/main.js"},
+        {"frontend/vite.config.js", "vite.config.js"},
+    };
+    for (auto &file : files) {
+        QFile::remove(dir + file.second);
+        copy(dataDirPath + file.first, dir + file.second);
+        if (!QFile::exists(dir + file.second)) {
+            qCritical("Failed to create %s", qUtf8Printable(dir + file.second));
+            return false;
+        }
+    }
+
+    std::printf("\nRun `yarn` in the directory '%s' to install the packages.\n", qUtf8Printable(QDir::cleanPath(dir)));
+    return true;
+}
+
+
 bool createNewApplication(const QString &name, const QByteArray &templateSystem)
 {
     if (name.isEmpty()) {
@@ -345,6 +412,14 @@ bool createNewApplication(const QString &name, const QByteArray &templateSystem)
         qCritical("directory already exists");
         return false;
     }
+
+    const bool needsFrontend = (templateSystemMap.value(templateSystem) == TemplateSystem::Vite_Vue);
+    if (needsFrontend && !isYarnAvailable()) {
+        qCritical("Yarn is not available. The template 'vite+vue' requires Node.js and Yarn.");
+        qCritical("Install Node.js (https://nodejs.org/), install Yarn by `npm install -g yarn`, and try again.");
+        return false;
+    }
+
     if (!dir.mkdir(name)) {
         qCritical("failed to create a directory %s", qUtf8Printable(name));
         return false;
@@ -391,7 +466,7 @@ bool createNewApplication(const QString &name, const QByteArray &templateSystem)
     progen.add(dummy);
 #endif
 
-    return true;
+    return needsFrontend ? createFrontend(name) : true;
 }
 
 

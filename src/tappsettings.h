@@ -1,6 +1,6 @@
 #pragma once
 #include <QMap>
-#include <QMutex>
+#include <QReadWriteLock>
 #include <QVariant>
 #include <TGlobal>
 
@@ -20,7 +20,7 @@ private:
     TAppSettings(const QString &path);
     static void instantiate(const QString &path);
 
-    mutable QMutex _mutex;
+    mutable QReadWriteLock _lock;
     mutable QMap<int, QVariant> _settingsCache;
     QSettings *_appIniSettings {nullptr};
 

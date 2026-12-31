@@ -55,6 +55,9 @@ private slots:
     void jsonInScript_data();
     void jsonInScript();
     void echoString();
+    void viteTagsInDevelopment();
+    void viteTagsOfBuiltFiles();
+    void vueComponent();
 };
 
 
@@ -267,6 +270,54 @@ void TestViewHelper::echoString()
     QCOMPARE(view.echoed(QString("<b>")), QString("<b>"));
     QCOMPARE(view.echoed(QVariant("<b>")), QString("<b>"));
     QCOMPARE(view.escaped(QString("<b>")), QString("&lt;b&gt;"));
+}
+
+// The files are loaded from the development server of Vite
+void TestViewHelper::viteTagsInDevelopment()
+{
+    ViewHelper helper;
+    const QString env = Tf::app()->databaseEnvironment();
+    Tf::app()->setDatabaseEnvironment("dev");
+    const QString actual = helper.viteTags("src/main.js");
+    Tf::app()->setDatabaseEnvironment(env);
+    QCOMPARE(actual, QString("<script type=\"module\" src=\"http://localhost:5173/src/main.js\"></script>"));
+}
+
+// Not only the script but the style sheets that it imports are loaded
+void TestViewHelper::viteTagsOfBuiltFiles()
+{
+    const QString publicPath = Tf::app()->publicPath();
+    QVERIFY(!QFile::exists(publicPath));
+    QVERIFY(QDir().mkpath(publicPath + ".vite"));
+    QFile manifest(publicPath + ".vite/manifest.json");
+    QVERIFY(manifest.open(QIODevice::WriteOnly));
+    manifest.write(R"({"src/main.js": {"file": "assets/main-1.js", "isEntry": true, "css": ["assets/main-2.css"]}})");
+    manifest.close();
+
+    ViewHelper helper;
+    const QString actual = helper.viteTags("src/main.js");
+    QDir(publicPath).removeRecursively();
+
+    QVERIFY2(actual.contains("href=\"/assets/main-2.css\""), qPrintable(actual));
+    QVERIFY2(actual.contains("<script src=\"/assets/main-1.js\" type=\"module\"></script>"), qPrintable(actual));
+    QVERIFY2(!actual.contains("5173"), qPrintable(actual));
+}
+
+void TestViewHelper::vueComponent()
+{
+    ViewHelper helper;
+    const QJsonObject props {{"title", QString::fromUtf8("</script>&\"日本語")}};
+    const QString html = helper.vueComponent("BlogShow", props);
+    const QString head = "<div data-vue-component=\"BlogShow\"></div>\n<script id=\"BlogShow-props\" type=\"application/json\">";
+    const QString tail = "</script>";
+
+    QVERIFY2(html.startsWith(head) && html.endsWith(tail), qPrintable(html));
+    const QString json = html.mid(head.length(), html.length() - head.length() - tail.length());
+    QVERIFY2(!json.contains('<'), qPrintable(json));
+    QCOMPARE(QJsonDocument::fromJson(json.toUtf8()).object(), props);
+
+    // Without props
+    QCOMPARE(helper.vueComponent("BlogCreate"), QString("<div data-vue-component=\"BlogCreate\"></div>\n<script id=\"BlogCreate-props\" type=\"application/json\">{}</script>"));
 }
 
 //TF_TEST_SQLLESS_MAIN(TestViewHelper)
