@@ -55,7 +55,8 @@ src/test/testall.sh                                    # all; cleans and rebuild
   directories: `serverstop` (stopping the servers) and `releasetest` (generates
   and builds applications). Set `LD_LIBRARY_PATH` to `src` to use the library in it.
 - For a bug fix, add a test that fails first, then fix the bug.
-- Add a new test directory to `SUBDIRS` in `src/test/test.pro`.
+- Add a new test directory to `SUBDIRS` in `src/test/test.pro`. Headers shared by
+  tests are in `src/test/common/`.
 
 ## Code map
 

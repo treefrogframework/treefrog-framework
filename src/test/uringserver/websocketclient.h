@@ -2,7 +2,7 @@
 //
 // WebSocket client for the tests of the servers
 //
-#include "client.h"
+#include "../common/client.h"
 #include <QtEndian>
 
 

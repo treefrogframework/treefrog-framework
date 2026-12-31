@@ -6,7 +6,7 @@
 #include "tcorspolicy.h"
 #include "tthreadapplicationserver.h"
 #include "turingserver.h"
-#include "../uringserver/client.h"
+#include "../common/client.h"
 #include <TActionController>
 #include <THttpRequest>
 #include <THttpResponseHeader>

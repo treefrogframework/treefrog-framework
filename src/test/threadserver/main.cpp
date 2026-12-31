@@ -3,12 +3,12 @@
 //
 #include <TfTest/TfTest>
 #include "tthreadapplicationserver.h"
-#include "../uringserver/client.h"
-#include "../uringserver/bearertoken.h"
-#include "../uringserver/exceptions.h"
-#include "../uringserver/invalidrequest.h"
-#include "../uringserver/methods.h"
-#include "../uringserver/problemdetails.h"
+#include "../common/client.h"
+#include "../common/bearertoken.h"
+#include "../common/exceptions.h"
+#include "../common/invalidrequest.h"
+#include "../common/methods.h"
+#include "../common/problemdetails.h"
 #include <TActionController>
 #include <THttpRequest>
 #include <QDir>

@@ -6,7 +6,7 @@
 #include <TfTest/TfTest>
 #include "tdispatcher.h"
 #include "tthreadapplicationserver.h"
-#include "../uringserver/client.h"
+#include "../common/client.h"
 #include <TActionController>
 #include <QDir>
 #include <QFile>

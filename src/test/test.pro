@@ -10,6 +10,7 @@ SUBDIRS += fieldnametovariablename
 SUBDIRS += filesession
 SUBDIRS += forlist
 SUBDIRS += forwarded
+SUBDIRS += hmac
 SUBDIRS += htmlescape
 SUBDIRS += htmlparser
 SUBDIRS += httpheader

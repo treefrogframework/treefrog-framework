@@ -3,11 +3,11 @@
 //
 #include <TfTest/TfTest>
 #include "turingserver.h"
-#include "bearertoken.h"
-#include "exceptions.h"
-#include "invalidrequest.h"
-#include "methods.h"
-#include "problemdetails.h"
+#include "../common/bearertoken.h"
+#include "../common/exceptions.h"
+#include "../common/invalidrequest.h"
+#include "../common/methods.h"
+#include "../common/problemdetails.h"
 #include "websocketclient.h"
 #include <TActionController>
 #include <TWebSocketEndpoint>

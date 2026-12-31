@@ -4,7 +4,7 @@
 //
 #include <TfTest/TfTest>
 #include "tthreadapplicationserver.h"
-#include "../uringserver/client.h"
+#include "../common/client.h"
 #include <TActionController>
 #include <THttpRequest>
 #include <QDir>

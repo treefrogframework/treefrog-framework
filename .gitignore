@@ -48,6 +48,7 @@ src/test/fieldnametovariablename/fieldnametovariablename
 src/test/filesession/filesession
 src/test/forlist/forlist
 src/test/forwarded/forwarded
+src/test/hmac/hmac
 src/test/htmlescape/htmlescape
 src/test/htmlparser/htmlparser
 src/test/httpheader/httpheader
