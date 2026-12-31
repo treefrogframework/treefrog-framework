@@ -1,0 +1,2 @@
+CREATE TABLE blog (id INTEGER PRIMARY KEY AUTOINCREMENT, title VARCHAR(20), body VARCHAR(200), created_at TIMESTAMP, updated_at TIMESTAMP, lock_revision INTEGER);
+CREATE TABLE food (food_name VARCHAR(20) PRIMARY KEY, price_yen INTEGER);
