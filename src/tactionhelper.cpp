@@ -38,6 +38,8 @@
   \a args. If \a controller is empty, the current controller is used. If
   \a action is empty, the active action is used. If all of \a controller,
   \a action and \a args are empty, the current arguments are also used.
+  Each item of \a args is encoded, so that it can contain any characters, such as
+  '/'; don't encode it in advance. To output the URL, use toEncoded().
   The items of \a query are set as the query string; their values are encoded.
   \sa urla(), urlq()
 */
@@ -68,7 +70,10 @@ QUrl TActionHelper::url(const QString &controller, const QString &action,
     Q_ASSERT(this->controller());
     const QString ctrl = (controller.isEmpty()) ? this->controller()->name() : controller;
     const QString act = (action.isEmpty()) ? this->controller()->activeAction() : action;
-    const QStringList args = (controller.isEmpty() && action.isEmpty() && arguments.isEmpty()) ? this->controller()->arguments() : arguments;
+    QStringList args = (controller.isEmpty() && action.isEmpty() && arguments.isEmpty()) ? this->controller()->arguments() : arguments;
+    for (auto &a : args) {
+        a = QString::fromLatin1(QUrl::toPercentEncoding(a));  // including '/' and '?'
+    }
     QString path = TUrlRoute::instance().findUrl(ctrl, act, args);
 
     if (path.isEmpty()) {

@@ -92,6 +92,8 @@ const QMap<int, QByteArray> reasonPhrase = {
 /*!
   Decodes the URL-encoded string \a enc of UTF-8. A plus sign is decoded to a
   space.
+  \note For the names and values of queries and forms, not for URL paths, in which
+  a plus sign is a literal one.
   \sa toUrlEncoding()
 */
 QString THttpUtility::fromUrlEncoding(const QByteArray &enc)

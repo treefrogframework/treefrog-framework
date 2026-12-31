@@ -109,6 +109,8 @@ void BlogService::show(int id)                 // models/blogservice.cpp
   request in its members or in static variables.
 - Input: `request().formItems("blog")` for `blog[title]`,
   `request().queryItemValue("q")`, `request().jsonData()`.
+- Arguments of actions can contain `/` and `..`. Check them before using them as
+  file names.
 
 `tspawn api` adds the routes to `config/routes.cfg`. The generated API has no
 authentication: check the user in `preFilter()`, for example with

@@ -19,6 +19,8 @@ TSPAWN=tspawn
 PORT=8887
 URL=http://127.0.0.1:$PORT
 ORIGIN=https://www.example.com
+# Prints the status code, method and URL. The response is checked by status()
+CURL="curl -sS -m 20 -i -o $WORKDIR/response -w %{http_code}\t%{method}\t%{url_effective}\n"
 JSON="Content-Type: application/json"
 TOKEN="Authorization: Bearer secret"
 
@@ -59,17 +61,19 @@ set_config()
   grep "^$1=$2" $APPROOT/config/application.ini >/dev/null || fail "set_config $1"
 }
 
-# Sends a request and checks the status code:  req status method path [curl options]
-req()
+# Checks the status code of the response to the last $CURL command, which must be
+# just before this, and splits the response into the header and the body
+status()
 {
-  local status=$1 method=$2 path=$3 code
-  shift 3
-  LAST="$method $path $*"
-  rm -f $WORKDIR/header $WORKDIR/body
-  [ "$method" = "HEAD" ] && method="HEAD --head"
-  code=`curl -sS -m 20 -X $method -D $WORKDIR/header -o $WORKDIR/body -w '%{http_code}' "$@" "$URL$path"` || fail "curl $LAST"
-  [ "$code" = "$status" ] || fail "$LAST  status: $code, expected: $status"
-  echo "OK: $status $LAST"
+  local result=$? code
+  LAST="line ${BASH_LINENO[0]}:"
+  [ $result = 0 ] || fail "$LAST curl error $result"
+  # The header ends at the first empty line
+  tr -d '\r' < $WORKDIR/response | sed -e '/^$/,$d' > $WORKDIR/header
+  tr -d '\r' < $WORKDIR/response | sed -e '1,/^$/d' > $WORKDIR/body
+  rm -f $WORKDIR/response
+  code=`sed -n '1s/^HTTP[^ ]* \([0-9]*\).*/\1/p' $WORKDIR/header`
+  [ "$code" = "$1" ] || fail "$LAST status: $code, expected: $1"
 }
 
 # Checks the body by an expression of jq
@@ -87,7 +91,7 @@ no_body()
 # Checks that the response has the header
 header()
 {
-  tr -d '\r' < $WORKDIR/header | grep -ixF -e "$1" >/dev/null || fail "$LAST  header: $1"
+  grep -ixF -e "$1" $WORKDIR/header >/dev/null || fail "$LAST  header: $1"
 }
 
 no_header()
@@ -166,91 +170,119 @@ stop_app()
 test_crud()
 {
   section "Create, read, update and delete"
-  req 200 GET /api/blog
+  $CURL $URL/api/blog
+  status 200
   header "Content-Type: application/json; charset=utf-8"
   body '. == {data: [], total: 0, page: 1, limit: 50}'
 
   # create
-  req 201 POST /api/blog -H "$JSON" -d '{"title":"Hello","body":"hello world"}'
+  $CURL -X POST $URL/api/blog -H "$JSON" -d '{"title":"Hello","body":"hello world"}'
+  status 201
   header "Location: /api/blog/1"
   body '.data | .id == 1 and .title == "Hello" and .body == "hello world" and .lockRevision == 1 and (.createdAt | length) > 0'
 
   # Characters that need escaping
   local text='日本語 \"\\ <b> '"\\u0027"'; DROP TABLE blog; -- \n:id ? %'
-  req 201 POST /api/blog -H "$JSON; charset=utf-8" -d "{\"title\":\"$text\"}"
-  req 200 GET /api/blog/2
+  $CURL -X POST $URL/api/blog -H "$JSON; charset=utf-8" -d "{\"title\":\"$text\"}"
+  status 201
+  $CURL $URL/api/blog/2
+  status 200
   body ".data.title == \"$text\""
 
   # Properties set by the framework and unknown ones are ignored
-  req 201 POST /api/blog -H "$JSON" -d '{"id":100,"title":"a","lockRevision":9,"createdAt":"2000-01-01T00:00:00","unknown":1}'
+  $CURL -X POST $URL/api/blog -H "$JSON" -d '{"id":100,"title":"a","lockRevision":9,"createdAt":"2000-01-01T00:00:00","unknown":1}'
+  status 201
   body '.data | .id == 3 and .lockRevision == 1 and (.createdAt | startswith("2000") | not) and (has("unknown") | not)'
 
   # update; the properties that aren't in the request are not changed
-  req 200 PUT /api/blog/1 -H "$JSON" -d '{"title":"Hi"}'
+  $CURL -X PUT $URL/api/blog/1 -H "$JSON" -d '{"title":"Hi"}'
+  status 200
   body '.data | .id == 1 and .title == "Hi" and .body == "hello world" and .lockRevision == 2'
-  req 200 PATCH /api/blog/1 -H "$JSON" -d '{"body":"changed","lockRevision":2}'
+  $CURL -X PATCH $URL/api/blog/1 -H "$JSON" -d '{"body":"changed","lockRevision":2}'
+  status 200
   body '.data | .title == "Hi" and .body == "changed" and .lockRevision == 3'
-  req 409 PUT /api/blog/1 -H "$JSON" -d '{"title":"old","lockRevision":2}'
+  $CURL -X PUT $URL/api/blog/1 -H "$JSON" -d '{"title":"old","lockRevision":2}'
+  status 409
   problem 409
-  req 200 GET /api/blog/1
+  $CURL $URL/api/blog/1
+  status 200
   body '.data | .title == "Hi" and .body == "changed" and .lockRevision == 3'
 
   # delete
-  req 204 DELETE /api/blog/3
+  $CURL -X DELETE $URL/api/blog/3
+  status 204
   no_body
-  req 404 DELETE /api/blog/3
+  $CURL -X DELETE $URL/api/blog/3
+  status 404
   problem 404
-  req 200 GET /api/blog
+  $CURL $URL/api/blog
+  status 200
   body '.total == 2 and [.data[].id] == [1, 2]'
 
   # URLs without the routes, in which POST can be used
-  req 200 GET /apiblog/get/1
-  req 200 POST /apiblog/save/1 -H "$JSON" -d '{"title":"by POST"}'
-  req 405 GET /apiblog/remove/1
+  $CURL $URL/apiblog/get/1
+  status 200
+  $CURL -X POST $URL/apiblog/save/1 -H "$JSON" -d '{"title":"by POST"}'
+  status 200
+  $CURL $URL/apiblog/remove/1
+  status 405
   problem 405
   header "Allow: DELETE, POST"
-  req 204 POST /apiblog/remove/1
+  $CURL -X POST $URL/apiblog/remove/1
+  status 204
 }
 
 test_pages()
 {
   section "Pages"
   sqlite3 $DBFILE "DELETE FROM blog; WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 120) INSERT INTO blog (id, title, lock_revision) SELECT i, 't' || i, 1 FROM n;" || fail "sqlite3"
-  req 200 GET /api/blog
+  $CURL $URL/api/blog
+  status 200
   body '.total == 120 and (.data | length) == 50 and .data[0].id == 1'
-  req 200 GET "/api/blog?page=3&limit=20"
+  $CURL "$URL/api/blog?page=3&limit=20"
+  status 200
   body '.page == 3 and .limit == 20 and [.data[].id] == [range(41; 61)]'
-  req 200 GET "/api/blog?limit=1000"
+  $CURL "$URL/api/blog?limit=1000"
+  status 200
   body '.limit == 100 and (.data | length) == 100'
-  req 200 GET "/api/blog?page=-1&limit=abc"
+  $CURL "$URL/api/blog?page=-1&limit=abc"
+  status 200
   body '.page == 1 and .limit == 50'
-  req 200 GET "/api/blog?page=99"
+  $CURL "$URL/api/blog?page=99"
+  status 200
   body '.total == 120 and .data == []'
 }
 
 test_search()
 {
   section "QUERY"
-  req 200 QUERY /api/blog -H "$JSON" -d '{}'
+  $CURL -X QUERY $URL/api/blog -H "$JSON" -d '{}'
+  status 200
   body '(.data | length) == 50'
-  req 400 QUERY /api/blog -H "$JSON" -d '{'
+  $CURL -X QUERY $URL/api/blog -H "$JSON" -d '{'
+  status 400
   problem 400
-  req 400 QUERY /api/blog -H "Accept: application/json"  # without Content-Type
+  $CURL -X QUERY $URL/api/blog -H "Accept: application/json"  # without Content-Type
+  status 400
   problem 400
 }
 
 test_methods()
 {
   section "Methods"
-  req 200 HEAD /api/blog/1
+  $CURL -I $URL/api/blog/1
+  status 200
   no_header Allow
-  req 204 OPTIONS /api/blog
+  $CURL -X OPTIONS $URL/api/blog
+  status 204
   header "Allow: GET, HEAD, QUERY, POST, OPTIONS"
   no_body
-  req 405 DELETE /api/blog -H "Accept: application/json"
+  $CURL -X DELETE $URL/api/blog -H "Accept: application/json"
+  status 405
   header "Allow: GET, HEAD, QUERY, POST, OPTIONS"
   problem 405
-  req 405 POST /api/blog/1 -H "Accept: application/json" -H "$JSON" -d '{}'
+  $CURL -X POST $URL/api/blog/1 -H "Accept: application/json" -H "$JSON" -d '{}'
+  status 405
   problem 405
 }
 
@@ -259,74 +291,96 @@ test_errors()
   section "Errors"
   local data
   for data in '{"title":' '[1]' '"a"' ''; do
-    req 400 POST /api/blog -H "$JSON" -d "$data"
+    $CURL -X POST $URL/api/blog -H "$JSON" -d "$data"
+    status 400
     problem 400
   done
-  req 400 POST /api/blog -d "title=a"  # form
+  $CURL -X POST $URL/api/blog -d "title=a"  # form
+  status 400
   problem 400
-  req 400 PUT /api/blog/1 -H "$JSON" -d '[]'
+  $CURL -X PUT $URL/api/blog/1 -H "$JSON" -d '[]'
+  status 400
   problem 400
 
   local id
   for id in 0 -1 999999 abc 1%20OR%201=1; do
-    req 404 GET /api/blog/$id
+    $CURL $URL/api/blog/$id
+    status 404
     problem 404
   done
-  req 404 PUT /api/blog/999999 -H "$JSON" -d '{"title":"a"}'
+  $CURL -X PUT $URL/api/blog/999999 -H "$JSON" -d '{"title":"a"}'
+  status 404
   problem 404
 
   # Errors by the framework are in JSON only if the client asks for it
-  req 404 GET /api/none -H "Accept: application/json"
+  $CURL $URL/api/none -H "Accept: application/json"
+  status 404
   problem 404
-  req 404 GET /api/none
+  $CURL $URL/api/none
+  status 404
   grep "<html>" $WORKDIR/body >/dev/null || fail "$LAST  not HTML"
 
   # The connection is closed, and the rest of the body isn't read
   head -c 3000000 /dev/zero | tr '\0' ' ' > $WORKDIR/large
-  req 413 POST /api/blog -H "$JSON" -H "Expect:" --data-binary @$WORKDIR/large
+  $CURL -X POST $URL/api/blog -H "$JSON" -H "Expect:" --data-binary @$WORKDIR/large
+  status 413
 }
 
 test_token()
 {
   section "Bearer token and string keys"
-  req 401 GET /api/food -H "Accept: application/json"
+  $CURL $URL/api/food -H "Accept: application/json"
+  status 401
   header 'WWW-Authenticate: Bearer realm="api"'
   problem 401
-  req 401 POST /api/food -H "Authorization: Bearer wrong" -H "$JSON" -d '{"foodName":"x"}'
+  $CURL -X POST $URL/api/food -H "Authorization: Bearer wrong" -H "$JSON" -d '{"foodName":"x"}'
+  status 401
   header 'WWW-Authenticate: Bearer realm="api", error="invalid_token"'
-  req 200 GET /api/food -H "$TOKEN"
+  $CURL $URL/api/food -H "$TOKEN"
+  status 200
   body '.total == 0'
 
-  req 201 POST /api/food -H "$TOKEN" -H "$JSON" -d '{"foodName":"寿司 a&b=c%","priceYen":1200}'
-  local location=`tr -d '\r' < $WORKDIR/header | sed -n 's/^Location: //p'`
-  req 200 GET "$location" -H "$TOKEN"
-  body '.data == {foodName: "寿司 a&b=c%", priceYen: 1200}'
+  $CURL -X POST $URL/api/food -H "$TOKEN" -H "$JSON" -d '{"foodName":"寿司 a/b?c+d&e#%2F","priceYen":1200}'
+  status 201
+  local location=`sed -n 's/^Location: //p' $WORKDIR/header`
+  $CURL "$URL$location" -H "$TOKEN"
+  status 200
+  body '.data == {foodName: "寿司 a/b?c+d&e#%2F", priceYen: 1200}'
 
-  req 422 POST /api/food -H "$TOKEN" -H "$JSON" -d '{"priceYen":1}'
+  $CURL -X POST $URL/api/food -H "$TOKEN" -H "$JSON" -d '{"priceYen":1}'
+  status 422
   problem 422
   body '.errors == [{pointer: "#/foodName", detail: "Required"}]'
-  req 409 POST /api/food -H "$TOKEN" -H "$JSON" -d '{"foodName":"寿司 a&b=c%"}'
+  $CURL -X POST $URL/api/food -H "$TOKEN" -H "$JSON" -d '{"foodName":"寿司 a/b?c+d&e#%2F"}'
+  status 409
   problem 409
-  req 200 PATCH "$location" -H "$TOKEN" -H "$JSON" -d '{"foodName":"renamed","priceYen":null}'
-  body '.data.foodName == "寿司 a&b=c%"'  # The key can't be changed
-  req 204 DELETE "$location" -H "$TOKEN"
-  req 404 GET "$location" -H "$TOKEN"
+  $CURL -X PATCH "$URL$location" -H "$TOKEN" -H "$JSON" -d '{"foodName":"renamed","priceYen":null}'
+  status 200
+  body '.data.foodName == "寿司 a/b?c+d&e#%2F"'  # The key can't be changed
+  $CURL -X DELETE "$URL$location" -H "$TOKEN"
+  status 204
+  $CURL "$URL$location" -H "$TOKEN"
+  status 404
 }
 
 test_cors()
 {
   section "CORS"
-  req 200 GET /api/blog -H "Origin: $ORIGIN"
+  $CURL $URL/api/blog -H "Origin: $ORIGIN"
+  status 200
   header "Access-Control-Allow-Origin: $ORIGIN"
-  req 200 GET /api/blog -H "Origin: https://other.example.com"
+  $CURL $URL/api/blog -H "Origin: https://other.example.com"
+  status 200
   no_header Access-Control-Allow-Origin
 
   # The preflight request has no token, so it must be answered before preFilter()
-  req 204 OPTIONS /api/food/1 -H "Origin: $ORIGIN" -H "Access-Control-Request-Method: PUT" -H "Access-Control-Request-Headers: authorization,content-type"
+  $CURL -X OPTIONS $URL/api/food/1 -H "Origin: $ORIGIN" -H "Access-Control-Request-Method: PUT" -H "Access-Control-Request-Headers: authorization,content-type"
+  status 204
   header "Access-Control-Allow-Origin: $ORIGIN"
   grep -i "^Access-Control-Allow-Methods:.*PUT" $WORKDIR/header >/dev/null || fail "$LAST  methods"
   grep -i "^Access-Control-Allow-Headers:.*Authorization" $WORKDIR/header >/dev/null || fail "$LAST  headers"
-  req 401 GET /api/food -H "Origin: $ORIGIN"  # Scripts can read the errors too
+  $CURL $URL/api/food -H "Origin: $ORIGIN"  # Scripts can read the errors too
+  status 401
   header "Access-Control-Allow-Origin: $ORIGIN"
 }
 

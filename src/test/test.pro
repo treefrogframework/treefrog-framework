@@ -19,6 +19,7 @@ SUBDIRS += mailmessage
 SUBDIRS += malloc
 SUBDIRS += mpmsettings
 SUBDIRS += multipartformdata
+SUBDIRS += oauth2client
 SUBDIRS += paginator
 SUBDIRS += queue
 SUBDIRS += rand

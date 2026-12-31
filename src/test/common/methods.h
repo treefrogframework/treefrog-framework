@@ -37,6 +37,15 @@ inline void addMethods()
     QTest::newRow("HEAD, default routing") << QByteArray("HEAD") << QByteArray("/test/echo?s=a") << 200 << QByteArray() << QByteArray() << 3;
     QTest::newRow("DELETE, default routing") << QByteArray("DELETE") << QByteArray("/test/echo?s=a") << 200 << QByteArray() << QByteArray("[a]") << 3;
     QTest::newRow("no action") << QByteArray("GET") << QByteArray("/test/noaction") << 405 << QByteArray("POST, OPTIONS") << QByteArray("<html><body>Method Not Allowed (405)</body></html>") << 50;
+    QTest::newRow("argument, plus") << QByteArray("GET") << QByteArray("/test/param/a+b") << 200 << QByteArray() << QByteArray("[a+b]") << 5;
+    QTest::newRow("argument, encoded plus") << QByteArray("GET") << QByteArray("/test/param/a%2Bb") << 200 << QByteArray() << QByteArray("[a+b]") << 5;
+    QTest::newRow("argument, space") << QByteArray("GET") << QByteArray("/test/param/a%20b") << 200 << QByteArray() << QByteArray("[a b]") << 5;
+    QTest::newRow("argument, encoded slash") << QByteArray("GET") << QByteArray("/test/param/a%2fb%2F") << 200 << QByteArray() << QByteArray("[a/b/]") << 6;
+    QTest::newRow("argument, encoded question") << QByteArray("GET") << QByteArray("/test/param/a%3Fb%23") << 200 << QByteArray() << QByteArray("[a?b#]") << 6;
+    QTest::newRow("argument, encoded percent") << QByteArray("GET") << QByteArray("/test/param/a%252Fb") << 200 << QByteArray() << QByteArray("[a%2Fb]") << 7;
+    QTest::newRow("argument, UTF-8") << QByteArray("GET") << QByteArray("/test/param/%E5%AF%BF") << 200 << QByteArray() << QByteArray("[\xE5\xAF\xBF]") << 5;
+    QTest::newRow("encoded slash before the action") << QByteArray("GET") << QByteArray("/test%2Fparam/a") << 404 << QByteArray() << QByteArray("<html><body>Not Found (404)</body></html>") << 41;
+    QTest::newRow("outside of public") << QByteArray("GET") << QByteArray("/..%2Fconfig%2Froutes.cfg") << 404 << QByteArray() << QByteArray("<html><body>Not Found (404)</body></html>") << 41;
     QTest::newRow("static file") << QByteArray("GET") << QByteArray("/f1.bin") << 200 << QByteArray() << QByteArray(1, '\0') << 1;
     QTest::newRow("HEAD of a static file") << QByteArray("HEAD") << QByteArray("/f1.bin") << 200 << QByteArray() << QByteArray() << 1;
     QTest::newRow("HEAD of a large file") << QByteArray("HEAD") << QByteArray("/f1048577.bin") << 200 << QByteArray() << QByteArray() << 1048577;

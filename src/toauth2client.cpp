@@ -72,48 +72,53 @@ TOAuth2Client::TOAuth2Client(const QString &clientId, const QString &clientSecre
   The \a scopes are the requested permissions, the \a state is a random string to
   prevent CSRF, which must be compared with the parameter "state" in the
   callback, and the \a redirect is the URL of the callback. The \a parameters are
-  added to the query. The timeout is \a msecs milliseconds.
+  added to the query. The values are encoded by this function; don't pass encoded
+  ones. The timeout is \a msecs milliseconds.
   \sa errorCode(), networkError()
 */
 QUrl TOAuth2Client::startAuthorization(const QUrl &requestUrl, const QStringList &scopes, const QString &state, const QUrl &redirect, const QVariantMap &parameters, int msecs)
 {
     THttpClient client;
-    QString querystr;
+    QByteArray query;
     QUrl url = requestUrl;
 
-    querystr += QLatin1String("response_type=code");
-    querystr += QLatin1String("&client_id=");
-    querystr += _clientId;
+    // The values are encoded, otherwise '&' in them would make another parameter
+    query += "response_type=code";
+    query += "&client_id=";
+    query += THttpUtility::toUrlEncoding(_clientId);
 
     if (!scopes.isEmpty()) {
-        querystr += QLatin1String("&scope=");
-        querystr += scopes.join(" ");
+        query += "&scope=";
+        query += THttpUtility::toUrlEncoding(scopes.join(" "));
     }
 
     if (!redirect.isEmpty()) {
-        querystr += QLatin1String("&redirect_uri=");
-        querystr += redirect.toString(QUrl::None);
+        query += "&redirect_uri=";
+        query += THttpUtility::toUrlEncoding(redirect.toString(QUrl::FullyEncoded));
     }
 
     if (!state.isEmpty()) {
-        querystr += QLatin1String("&state=");
-        querystr += state;
+        query += "&state=";
+        query += THttpUtility::toUrlEncoding(state);
     }
 
     for (auto it = parameters.begin(); it != parameters.end(); ++it) {
-        querystr += QLatin1Char('&');
-        querystr += it.key();
-        querystr += QLatin1Char('=');
-        querystr += it.value().toString();
+        query += '&';
+        query += THttpUtility::toUrlEncoding(it.key());
+        query += '=';
+        query += THttpUtility::toUrlEncoding(it.value().toString());
     }
-    url.setQuery(querystr);
+    url.setQuery(QString::fromLatin1(query));
 
-    auto *reply = client.get(url, msecs);
+    // The browser follows the redirection, not this client. Qt 6 follows it by default
+    QNetworkRequest request(url);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+    auto *reply = client.get(request, msecs);
     _networkError = reply->error();
-    QByteArray location = reply->rawHeader("Location");
 
-    auto query = QUrl(location).query(QUrl::FullyDecoded).toLatin1();
-    auto params = THttpUtility::fromFormUrlEncoded(query);
+    // Not decoded here, because it must be decoded only after it is separated
+    const QUrl location = QUrl::fromEncoded(reply->rawHeader("Location"));
+    auto params = THttpUtility::fromFormUrlEncoded(location.query(QUrl::FullyEncoded).toLatin1());
     for (auto &p : params) {
         if (p.first == QStringLiteral("error")) {
             _errorCode = (ErrorCode)oauth2ErrorCode.value(p.second, TOAuth2Client::UnknownError);
@@ -123,7 +128,7 @@ QUrl TOAuth2Client::startAuthorization(const QUrl &requestUrl, const QStringList
             tError() << "OAuth2 error response. error_description:" << p.second;
         }
     }
-    return QUrl(THttpUtility::fromUrlEncoding(location));
+    return location;
 }
 
 /*!

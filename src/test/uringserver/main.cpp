@@ -115,6 +115,7 @@ public slots:
         }
     }
     void forbidden() { renderErrorResponse(Tf::StatusCode::Forbidden); }
+    void param(const QString &arg) { renderText("[" + arg + "]"); }
     void problem()
     {
         if (httpRequest().hasQueryItem("rendered")) {

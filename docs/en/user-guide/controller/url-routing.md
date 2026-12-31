@@ -71,6 +71,12 @@ Allow: GET, HEAD, OPTIONS
 
 However, if the URL also matches an action by the default rule or a static file, that is used. For example, even if there is only a route of *post* for `/blog/create`, GET of `/blog/create` calls the *create* action of the *Blog* controller. When an action must be called only by a certain method, check `request().method()` in the action.
 
+## Characters in the arguments
+
+The arguments of an action are decoded after the path is split by `/`. For example, `/blog/show/a%2Fb` passes `a/b` as one argument. `url()` and `urla()` encode the arguments, so don't encode them in advance.
+
+<span style="color: #b22222">**An argument may contain `/` and `..`.**</span> If you use it as a file name, check it first, or a client could read files in other directories.
+
 ## Show Routing
 
 After building the app, the following command shows the current routing information.

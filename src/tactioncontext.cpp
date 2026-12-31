@@ -179,7 +179,9 @@ void TActionContext::execute(THttpRequest &request)
 
         // HTTP method
         Tf::HttpMethod method = _httpRequest->method();
-        QString path = THttpUtility::fromUrlEncoding(reqHeader.path().mid(0, reqHeader.path().indexOf('?')));
+        // A plus sign isn't a space in the path, unlike in the query
+        const QByteArray encodedPath = reqHeader.path().mid(0, reqHeader.path().indexOf('?'));
+        QString path = QString::fromUtf8(QByteArray::fromPercentEncoding(encodedPath));
 
         if (LimitRequestBodyBytes > 0 && reqHeader.contentLength() > (uint)LimitRequestBodyBytes) {
             tSystemWarn("Content-Length: {}  LimitRequestBodyBytes:{}", reqHeader.contentLength(), LimitRequestBodyBytes);
@@ -193,7 +195,11 @@ void TActionContext::execute(THttpRequest &request)
         }
 
         // Routing info exists?
-        QStringList components = TUrlRoute::splitPath(path);
+        // Splits the path before decoding, because '%2F' isn't a delimiter (RFC 3986, section 2.4)
+        QStringList components = TUrlRoute::splitPath(QString::fromLatin1(encodedPath));
+        for (auto &component : components) {
+            component = QString::fromUtf8(QByteArray::fromPercentEncoding(component.toLatin1()));
+        }
         TRouting route = TUrlRoute::instance().findRouting(method, components);
 
         tSystemDebug("Routing: controller:{}  action:{}", (const char*)route.controller.data(),
