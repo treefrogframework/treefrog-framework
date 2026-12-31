@@ -444,6 +444,11 @@ void TestSqlQuery::criteria()
     QCOMPARE(count(TCriteria(ItemObject::Point, TSql::LessThan, "+2.5e0")), 2);
     QCOMPARE(count(TCriteria(ItemObject::Point, TSql::GreaterThan, "-1")), 3);
 
+    QFETCH(int, database);
+    for (auto type : {QMetaType::QDateTime, QMetaType::QDate, QMetaType::QTime}) {
+        QCOMPARE(TSqlQuery::formatValue("abc", QMetaType(type), database), QString("NULL"));
+    }
+
     const TCriteria in(ItemObject::Point, TSql::In, QVariantList());
     const TCriteria notIn(ItemObject::Point, TSql::NotIn, QVariantList());
     const TCriteria invalid(ItemObject::Point, TSql::Between, 1, QVariant());

@@ -57,7 +57,7 @@ Similarly with /search/foo/bar. Following this request, a search action with two
 ## HTTP methods
 
 - **HEAD**: a request is routed to the same action as GET, and the server sends only the header of the response. Write a route of *head* only to call another action.
-- **QUERY** ([RFC 10008](https://www.rfc-editor.org/rfc/rfc10008.html)): for a search whose conditions are in the request body. As it is a safe method like GET, the CSRF token isn't checked; don't change data in the action.
+- **QUERY** ([RFC 10008](https://www.rfc-editor.org/rfc/rfc10008.html)): for a search whose conditions are in the request body. As it is a safe method like GET, the CSRF token isn't checked; don't change data in the action. The format of the conditions isn't defined by the RFC or the framework; decide it in the application. A request without the `Content-Type` header is rejected with 400 (Bad Request).
 - **OPTIONS**: the server responds with 204 (No Content) and the methods of the routes in the `Allow` header. If you need another response, write a route of *options*.
 
 If the path is in the routes but the method isn't, the server responds with 405 (Method Not Allowed) and the `Allow` header.

@@ -193,6 +193,26 @@ static bool isNumericLiteral(const QString &str)
 }
 
 
+// Returns true if the type is a date or time and the value can't be converted to it
+static bool isInvalidDateTime(const QVariant &val, const QMetaType &type)
+{
+    if (val.isNull()) {
+        return false;
+    }
+
+    switch (type.id()) {
+    case QMetaType::QDate:
+        return !val.toDate().isValid();
+    case QMetaType::QTime:
+        return !val.toTime().isValid();
+    case QMetaType::QDateTime:
+        return !val.toDateTime().isValid();
+    default:
+        return false;
+    }
+}
+
+
 static bool isEnumeration(const QMetaType &type)
 {
     return type.flags() & QMetaType::IsEnumeration;
@@ -201,11 +221,15 @@ static bool isEnumeration(const QMetaType &type)
 
 /*!
   Returns true if the value \a val can be written as the \a type in a SQL
-  statement, i.e. returns false only if the \a type is a number and the \a val is
-  a value such as the string "abc". NULL can be written as any type.
+  statement, i.e. returns false if the \a type is a number, a date or a time and the
+  \a val is a value such as the string "abc". NULL can be written as any type.
 */
 bool TSqlQuery::isFormattable(const QVariant &val, const QMetaType &type)
 {
+    if (isInvalidDateTime(val, type)) {
+        return false;
+    }
+
     const QMetaType valType = val.metaType();
     return !isNumericType(type) || val.isNull() || isNumericType(valType) || valType.id() == QMetaType::Bool
         || isEnumeration(valType) || isNumericLiteral(val.toString().trimmed());
@@ -217,7 +241,8 @@ bool TSqlQuery::isFormattable(const QVariant &val, const QMetaType &type)
 
   If the \a type is a number, a string such as "123" is written without quotes. A
   value that isn't a number is quoted, not to be interpreted as a part of the SQL
-  statement; how it's handled depends on the database.
+  statement; how it's handled depends on the database. If the \a type is a date or
+  a time and the value isn't, NULL is returned.
   \sa isFormattable()
 */
 QString TSqlQuery::formatValue(const QVariant &val, const QMetaType &type, int databaseId)
@@ -233,6 +258,10 @@ QString TSqlQuery::formatValue(const QVariant &val, const QMetaType &type, const
     QMetaType metaType = type;
     if (!metaType.isValid()) {
         metaType = val.metaType();
+    }
+
+    if (isInvalidDateTime(val, metaType)) {
+        return QStringLiteral("NULL");  // The driver of MySQL returns an empty string
     }
 
     // The drivers write a value as it is unless its type is known

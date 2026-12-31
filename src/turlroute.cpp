@@ -39,6 +39,7 @@
   If neither the default routing nor a static file is available for the URL and
   only the method differs from the routes, the server responds with 405 (Method
   Not Allowed). It responds to OPTIONS with 204. Both have the Allow header.
+  A QUERY request without Content-Type is rejected with 400 before the routing.
   \sa TActionController
 */
 

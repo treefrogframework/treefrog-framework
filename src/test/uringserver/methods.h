@@ -20,7 +20,9 @@ inline void addMethods()
     const QByteArray items = "/api/items?s=a";
     const QByteArray allow = "GET, HEAD, POST, QUERY, OPTIONS";
     QTest::newRow("GET") << QByteArray("GET") << items << 200 << QByteArray() << QByteArray("[a]") << 3;
-    QTest::newRow("QUERY") << QByteArray("QUERY") << items << 200 << QByteArray() << QByteArray("[a]") << 3;
+    QTest::newRow("QUERY without Content-Type") << QByteArray("QUERY") << items << 400 << QByteArray() << QByteArray("<html><body>Bad Request (400)</body></html>") << 43;
+    QTest::newRow("QUERY, empty Content-Type") << QByteArray("QUERY") << items + " HTTP/1.1\r\nContent-Type: \r\nX:" << 400 << QByteArray() << QByteArray("<html><body>Bad Request (400)</body></html>") << 43;
+    QTest::newRow("QUERY") << QByteArray("QUERY") << items + " HTTP/1.1\r\ncontent-type: application/json\r\nX:" << 200 << QByteArray() << QByteArray("[a]") << 3;
     QTest::newRow("HEAD of the route of GET") << QByteArray("HEAD") << items << 200 << QByteArray() << QByteArray() << 3;
     QTest::newRow("DELETE") << QByteArray("DELETE") << items << 405 << allow << QByteArray("<html><body>Method Not Allowed (405)</body></html>") << 50;
     QTest::newRow("unknown method") << QByteArray("FOO") << items << 405 << allow << QByteArray("<html><body>Method Not Allowed (405)</body></html>") << 50;

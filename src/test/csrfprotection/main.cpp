@@ -173,7 +173,8 @@ void TestCsrfProtection::safeMethods()
     QFETCH(QByteArray, query);
     QFETCH(int, result);
 
-    auto res = request(method, query, "", "");
+    // QUERY must have Content-Type
+    auto res = request(method, query, (method == "QUERY") ? "Content-Type: application/json\r\n" : "", "");
     QCOMPARE(res.status, 200);
     QCOMPARE(res.body, QByteArray::number(result) + ":");
 }

@@ -49,6 +49,7 @@ class T_CONTROLLER_EXPORT ApiBlogController : public ApplicationController {
     Q_OBJECT
 public slots:
     void index();                    // Gets all entries
+    void search();                   // Searches (to be implemented)
     void get(const QString &id);     // Gets one entry
     void create();                   // New registration
     void save(const QString &id);    // Saves (updates)
@@ -60,6 +61,7 @@ The routes to these entry points are added to `config/routes.cfg`. A route isn't
 
 ```
 get     /api/blog         ApiBlog.index
+query   /api/blog         ApiBlog.search
 post    /api/blog         ApiBlog.create
 get     /api/blog/:param  ApiBlog.get
 put     /api/blog/:param  ApiBlog.save
@@ -129,6 +131,19 @@ The list is divided into pages. Specify them by `page` and `limit`, whose defaul
 
 ```
 $ curl -sS 'http://localhost:8800/api/blog?page=2&limit=20'
+```
+
+## Search
+
+The QUERY method ([RFC 10008](https://www.rfc-editor.org/rfc/rfc10008.html)) is for a search whose conditions are in the request body. Only the minimum code is generated in `search()` of the service class `apiblogservice.cpp`: it returns the first 50 entries regardless of the conditions. Decide the format of the conditions, and add them to `criteria`. For example, if the body is `{"title":"Hello"}`:
+
+```
+TCriteria criteria;
+criteria.add(BlogObject::Title, request.jsonData().object().value("title").toString());
+```
+
+```
+$ curl -sS -X QUERY -H "Content-Type: application/json" -d '{"title":"Hello"}'  http://localhost:8800/api/blog
 ```
 
 ## Status codes

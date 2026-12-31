@@ -67,13 +67,13 @@ QString TSql::formatArg(int op, const QString &a1, const QString &a2)
 
 /*!
   Returns the string of the value \a val that is compared with a column of the
-  \a type. If the column is a number and the value isn't, returns NULL, with which
+  \a type. If the column is a number or a date and the value isn't, returns NULL, with which
   the comparison matches no row.
 */
 QString TSql::formatOperand(const QVariant &val, const QMetaType &type, const QSqlDatabase &database)
 {
     if (!TSqlQuery::isFormattable(val, type)) {
-        Tf::warn("Invalid criteria, the value for a numeric column isn't a number. type:{}", val.typeName());
+        Tf::warn("Invalid criteria, the value can't be converted to the type of the column. value:{} column:{}", val.typeName(), type.name());
         return QStringLiteral("NULL");
     }
     return TSqlQuery::formatValue(val, type, database);

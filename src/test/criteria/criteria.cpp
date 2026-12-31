@@ -362,6 +362,10 @@ void TestCriteria::injection()
         const QString where = TCriteriaConverter<ValueObject>(TCriteria(prop, value), db).toString();
         QVERIFY2(where.endsWith("=NULL"), qPrintable(where));
     }
+    for (auto op : {TSql::Between, TSql::NotBetween}) {
+        const QString where = TCriteriaConverter<ValueObject>(TCriteria(ValueObject::Date, op, "abc", QDateTime::currentDateTime()), db).toString();
+        QVERIFY2(where.endsWith("=NULL"), qPrintable(where));
+    }
     const QString any = TCriteriaConverter<ValueObject>(TCriteria(ValueObject::Any, value), db).toString();
     QVERIFY2(any.contains("='") && any.endsWith('\''), qPrintable(any));
 }
@@ -425,6 +429,11 @@ void TestCriteria::formatValue_data()
     QTest::newRow("URL") << QVariant(QUrl("a'b")) << (int)QMetaType::QUrl << "'a''b'";
     QTest::newRow("enum") << QVariant::fromValue(Green) << (int)QMetaType::UnknownType << "2";
     QTest::newRow("datetime") << QVariant(dt) << (int)QMetaType::QDateTime << "'2026-01-02T03:04:05'";
+    QTest::newRow("datetime, string") << QVariant("2026-01-02T03:04:05") << (int)QMetaType::QDateTime << "'2026-01-02T03:04:05'";
+    QTest::newRow("not datetime") << QVariant("a'b") << (int)QMetaType::QDateTime << "NULL";
+    QTest::newRow("not date") << QVariant("a'b") << (int)QMetaType::QDate << "NULL";
+    QTest::newRow("not time") << QVariant("a'b") << (int)QMetaType::QTime << "NULL";
+    QTest::newRow("null datetime") << QVariant(QDateTime()) << (int)QMetaType::QDateTime << "NULL";
     QTest::newRow("bytes") << QVariant(QByteArray("a'")) << (int)QMetaType::QByteArray << "'6127'";
 }
 

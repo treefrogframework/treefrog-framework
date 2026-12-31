@@ -49,6 +49,7 @@ class T_CONTROLLER_EXPORT ApiBlogController : public ApplicationController {
     Q_OBJECT
 public slots:
     void index();                    // 一覧取得
+    void search();                   // 検索（要実装）
     void get(const QString &id);     // 1件取得
     void create();                   // 新規登録
     void save(const QString &id);    // 保存（更新）
@@ -60,6 +61,7 @@ public slots:
 
 ```
 get     /api/blog         ApiBlog.index
+query   /api/blog         ApiBlog.search
 post    /api/blog         ApiBlog.create
 get     /api/blog/:param  ApiBlog.get
 put     /api/blog/:param  ApiBlog.save
@@ -129,6 +131,19 @@ $ curl -sS -X DELETE http://localhost:8800/api/blog/1
 
 ```
 $ curl -sS 'http://localhost:8800/api/blog?page=2&limit=20'
+```
+
+## 検索
+
+QUERY メソッド（[RFC 10008](https://www.rfc-editor.org/rfc/rfc10008.html)）は、検索条件をリクエストボディで受け取る検索のためのメソッドです。サービスクラス `apiblogservice.cpp` の `search()` には最低限のコードだけが生成され、このままでは条件に関係なく先頭の 50 件を返します。検索条件の書式を決めて、`criteria` に条件を追加してください。例えば、ボディが `{"title":"Hello"}` の場合は次のようになります。
+
+```
+TCriteria criteria;
+criteria.add(BlogObject::Title, request.jsonData().object().value("title").toString());
+```
+
+```
+$ curl -sS -X QUERY -H "Content-Type: application/json" -d '{"title":"Hello"}'  http://localhost:8800/api/blog
 ```
 
 ## ステータスコード

@@ -117,6 +117,12 @@ void TActionContext::execute(THttpRequest &request)
             throw ClientErrorException((int)Tf::StatusCode::RequestEntityTooLarge, __FILE__, __LINE__);  // Request Entity Too Large
         }
 
+        // The content of QUERY is defined by its media type, so it's required (RFC 10008, section 2)
+        if (_httpRequest->realMethod() == Tf::HttpMethod::Query && reqHeader.contentType().trimmed().isEmpty()) [[unlikely]] {
+            Tf::warn("QUERY request without Content-Type  path:{}", path);
+            throw ClientErrorException((int)Tf::StatusCode::BadRequest, __FILE__, __LINE__);
+        }
+
         // Routing info exists?
         QStringList components = TUrlRoute::splitPath(path);
         TRouting route = TUrlRoute::instance().findRouting(method, components);

@@ -28,6 +28,7 @@ public:
     using Response = std::pair<Tf::StatusCode, QJsonObject>;
 
     Response index(const THttpRequest &request);
+    Response search(const THttpRequest &request);
     Response get(%arg%);
     Response create(const THttpRequest &request);
     Response save(const THttpRequest &request, %arg%);
@@ -89,6 +90,22 @@ Api%clsname%Service::Response Api%clsname%Service::index(const THttpRequest &req
         {"limit", limit},
     };
     return {Tf::StatusCode::OK, json};
+}
+
+
+// QUERY
+Api%clsname%Service::Response Api%clsname%Service::search(const THttpRequest &request)
+{
+    if (request.jsonData().isNull()) {
+        return error(Tf::StatusCode::BadRequest, "The body must be JSON");
+    }
+
+    // Decide the format of the conditions, and add them in request.jsonData() to the criteria here.
+    // If they can't be processed, return Tf::StatusCode::UnprocessableContent.
+    TCriteria criteria;
+
+    const auto list = tfGetModelListByCriteria<%clsname%, %clsname%Object>(criteria, %clsname%Object::%idenum%, Tf::AscendingOrder, DEFAULT_LIMIT);
+    return {Tf::StatusCode::OK, {{"data", tfConvertToJsonArray(list)}}};
 }
 
 

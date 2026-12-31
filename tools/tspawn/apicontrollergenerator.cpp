@@ -32,6 +32,7 @@ public:
 
 public slots:
     void index();
+    void search();
     void get(const QString &%id%);
     void create();
     void save(const QString &%id%);
@@ -54,6 +55,17 @@ static Api%clsname%Service service;
 void Api%clsname%Controller::index()
 {
     auto [status, json] = service.index(request());
+    renderResponse(status, json);
+}
+
+void Api%clsname%Controller::search()
+{
+    if (request().method() != Tf::HttpMethod::Query) {
+        renderMethodNotAllowed("QUERY");
+        return;
+    }
+
+    auto [status, json] = service.search(request());
     renderResponse(status, json);
 }
 
@@ -202,6 +214,7 @@ static QStringList apiRoutes(const QString &name)
 
     return {
         "get     " + path + "         " + ctrl + ".index",
+        "query   " + path + "         " + ctrl + ".search",
         "post    " + path + "         " + ctrl + ".create",
         "get     " + path + "/:param  " + ctrl + ".get",
         "put     " + path + "/:param  " + ctrl + ".save",
