@@ -12,15 +12,16 @@ Web applications can run faster than that of scripting language because the serv
 
 ## <i class="fa fa-flag" aria-hidden="true"></i> Features
 
-  1. High performance - Highly optimized Application server engine of C++.
-  2. O/R mapping  - Conceals complex and troublesome database accesses
-  3. Template system  - ERB-like template engine adopted
-  4. Supported databases  - MySQL, MariaDB, PostgreSQL, ODBC, MongoDB, Redis, Memcached, etc.
-  5. WebSocket support  - Providing full-duplex communications channels
-  6. Generator  - Generates scaffolds, Makefiles and vue.js templates
-  7. Various response types  - JSON, XML and CBOR
-  8. Multi-platform  - Same source code can work on Windows, macOS and Linux
-  9. OSS  - New BSD License
+  1. High performance  - Application server engine of C++, with asynchronous I/O by io_uring on Linux
+  2. REST API server  - JSON APIs with Bearer tokens, CORS, standard error format (RFC9457) and QUERY method
+  3. O/R mapping  - Conceals complex and troublesome database accesses
+  4. Template system  - ERB-like template engine, and Vite + Vue for front ends
+  5. Supported databases  - MySQL, MariaDB, PostgreSQL, SQLite, ODBC, MongoDB, Redis, Memcached, etc.
+  6. WebSocket support  - Providing full-duplex communications channels
+  7. Generator  - Generates scaffolds of web pages, Vite + Vue and REST APIs from database tables
+  8. Various response types  - JSON, XML and CBOR
+  9. Multi-platform  - Same source code can work on Windows, macOS and Linux
+  10. OSS  - New BSD License
 
 
 ## <i class="fa fa-comment" aria-hidden="true"></i> Selecting TreeFrog Framework

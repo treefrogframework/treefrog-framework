@@ -17,15 +17,19 @@ policy of convention over configuration.
 
 ## Features
 
-- High performance - Highly optimized Application server engine of C++
+- High performance - Application server engine of C++, with asynchronous I/O by
+  io_uring on Linux
+- REST API server - JSON APIs with Bearer tokens, CORS, standard error format
+  (RFC9457) and QUERY method
 - O/R mapping - Conceals complex and troublesome database accesses
-- Template system - ERB-like template engine adopted
-- Supports for many DB - MySQL, PostgreSQL, ODBC, SQLite, Oracle, DB2,
-  InterBase, MongoDB, Memcached and Redis.
+- Template system - ERB-like template engine, and Vite + Vue for front ends
+- Supported databases - MySQL, MariaDB, PostgreSQL, SQLite, ODBC, MongoDB, Redis,
+  Memcached, etc.
 - WebSocket support - Providing full-duplex communications channels
-- Generator - Generates scaffolds and Makefiles automatically
-- Supports various response types - JSON, XML and CBOR
-- Multi-platform - Windows, macOS, Linux, etc. Write once, compile anywhere.
+- Generator - Generates scaffolds of web pages, Vite + Vue and REST APIs from
+  database tables
+- Various response types - JSON, XML and CBOR
+- Multi-platform - Same source code can work on Windows, macOS and Linux
 - OSS - New BSD License
 
 ## Requirements

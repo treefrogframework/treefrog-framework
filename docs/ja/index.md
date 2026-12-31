@@ -14,15 +14,16 @@ C++/Qt で作られたサーバサイドのフレームワークであるので�
 
 TreeFrog Framework には次のような特徴があります。
 
-  1. 高パフォーマンス ： 高度に最適化されたC++アプリケーションサーバエンジン
-  2. O/R マッピング ： 複雑で面倒なデータベースコーディングを隠蔽
-  3. テンプレートシステム ： ERBライクなテンプレートエンジン
-  4. 多くのDBに対応 ： MySQL, MariaDB, PostgreSQL, ODBC, MongoDB, Redis, Memcached, etc.
-  5. WebSocket 対応 ： サーバと双方向通信が可能
-  6. ジェネレータ ： 「足場」となるソースコード, Makefile や vue.js テンプレートを生成
-  7. 様々なレスポンスタイプに対応 ： JSON, XML, CBOR
-  8. マルチプラットフォーム ： Windows, macOS, Linuxで同じソースコードが動作
-  9. オープンソースソフトウェア ： New BSD License
+  1. 高パフォーマンス ： C++ によるアプリケーションサーバエンジン、Linux では io_uring による非同期 I/O に対応
+  2. REST API サーバ ： JSON の API 提供、Bearer トークン、CORS、標準のエラー形式（RFC9457）、QUERY メソッドに対応
+  3. O/R マッピング ： 複雑で面倒なデータベースコーディングを隠蔽
+  4. テンプレートシステム ： ERBライクなテンプレートエンジンを備え、フロントエンドには Vite + Vue も利用可能
+  5. 多くのDBに対応 ： MySQL, MariaDB, PostgreSQL, SQLite, ODBC, MongoDB, Redis, Memcached, etc.
+  6. WebSocket 対応 ： サーバと双方向通信が可能
+  7. ジェネレータ ： データベースのテーブルから、Webページ, Vite + Vue, REST API の「足場」となるソースコードを生成
+  8. 様々なレスポンスタイプに対応 ： JSON, XML, CBOR
+  9. マルチプラットフォーム ： Windows, macOS, Linuxで同じソースコードが動作
+  10. オープンソースソフトウェア ： New BSD License
 
 
 ## <i class="fa fa-comment" aria-hidden="true"></i> TreeFrog Framework という選択

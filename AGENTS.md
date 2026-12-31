@@ -73,6 +73,9 @@ src/test/testall.sh                                    # all; cleans and rebuild
   view and service generators in `tools/tspawn`: `erbgenerator`,
   `vueerbgenerator` and `vueservicegenerator` (Vue from a CDN; deprecated),
   `vitevuegenerator` and `vitevueservicegenerator` (Vite and `.vue` files).
+  `tspawn api` uses `apicontrollergenerator` and `apiservicegenerator`.
+- REST API: CORS is `TCorsPolicy`, and error responses in JSON (RFC 9457) are
+  created in `TActionContext`. Both apply to all the servers.
 - Platform code is in files with the suffix `_linux`, `_unix`, `_macx`, `_win`,
   `_freebsd` or `_qt`, selected in `src/corelib.pro`.
 
@@ -84,6 +87,7 @@ src/test/testall.sh                                    # all; cleans and rebuild
   platform files, not in common code.
 - Don't rename, remove or change the meaning of public API without agreement.
   Adding a member variable to an exported class breaks binary compatibility.
+- Don't add a function if the code fits in an existing one with a comment.
 - A new class needs `src/corelib.pro`, and if public, a header in `include/`
   and an export macro (`T_CORE_EXPORT`).
 - A new file for generated applications needs `defaults/`,
@@ -106,3 +110,5 @@ src/test/testall.sh                                    # all; cleans and rebuild
 - If a comment and the code disagree, find out which is intended; don't assume
   that the comment is right.
 - Update `docs/en` and `docs/ja` when a feature for applications changes.
+- The list of features is in `README.md` and `docs/{en,ja,ch}/index.md`. Keep them
+  the same. `docs/index.md` is a symbolic link to `docs/en/index.md`.
