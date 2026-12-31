@@ -54,7 +54,7 @@ Generators; create the table before the ones that take a table name:
 ```sh
 tspawn scaffold blog              # model, service, controller and views
 tspawn model blog                 # model and service
-tspawn api blog                   # model, and service and controller for JSON
+tspawn api blog                   # model, and REST API of JSON at /api/blog
 tspawn controller home index      # controller with the actions
 tspawn validator blog             # form validator
 tspawn websocket chat             # WebSocket endpoint
@@ -72,6 +72,10 @@ tspawn websocket chat             # WebSocket endpoint
 `/blog/show/1` calls `BlogController::show("1")`, without any entry in
 `config/routes.cfg`. Public slots of a controller are the actions, and so are
 open to the web. Arguments are `const QString &`.
+
+With routes, HEAD (by the `get` route), OPTIONS and 405 are handled by the
+framework; don't write actions for them. A route of `post` doesn't stop GET if
+the URL also matches `/controller/action`.
 
 ```cpp
 void BlogController::show(const QString &id)   // controllers/blogcontroller.cpp
@@ -105,6 +109,10 @@ void BlogService::show(int id)                 // models/blogservice.cpp
   request in its members or in static variables.
 - Input: `request().formItems("blog")` for `blog[title]`,
   `request().queryItemValue("q")`, `request().jsonData()`.
+
+`tspawn api` adds the routes to `config/routes.cfg`. The generated API has no
+authentication: check the user in `preFilter()`. Its values aren't validated
+either: add the checks to `create()` and `save()` of the service.
 
 ## UI with Vue.js
 

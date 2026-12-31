@@ -538,7 +538,10 @@ int deleteScaffold(const QString &name)
         bool quit = false;
 
         // Removes controllers
-        rmfiles(ctrls, allRemove, quit, D_CTRLS, "controllers.pro");
+        const QStringList removedCtrls = rmfiles(ctrls, allRemove, quit, D_CTRLS, "controllers.pro");
+        if (removedCtrls.contains("api" + str + "controller.cpp")) {
+            ApiControllerGenerator::removeRoutes(str);
+        }
         if (quit) {
             std::exit(1);
             return 1;
@@ -929,11 +932,12 @@ int main(int argc, char *argv[])
                 return 2;
             }
 
-            ApiServiceGenerator srvgen(modelgen.model(), modelgen.fieldList(), pkidx);
+            ApiServiceGenerator srvgen(modelgen.model(), modelgen.fieldList(), pkidx, modelgen.autoValueIndex(), modelgen.lockRevisionIndex());
             srvgen.generate(D_MODELS);
 
             ApiControllerGenerator apigen(modelgen.model(), modelgen.fieldList(), pkidx);
             apigen.generate(D_CTRLS);
+            apigen.addRoutes();
             break;
         }
 

@@ -66,6 +66,7 @@ public:
     static const TUrlRoute &instance();
     static QStringList splitPath(const QString &path);
     TRouting findRouting(Tf::HttpMethod method, const QStringList &components) const;
+    QByteArray allowedMethods(const QStringList &components) const;
     QString findUrl(const QString &controller, const QString &action, const QStringList &params = QStringList()) const;
     QList<TRoute> allRoutes() const { return _routes; }
 

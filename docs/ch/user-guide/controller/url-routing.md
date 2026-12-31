@@ -15,7 +15,7 @@ URL路由是一种决定请求的URL如何调用操作(action)的一种机制. �
 
 让我们看看客户化的路由规则.<br>
 
-路由规则定义写在*config/routes.cfg*文件. 对于每一个入口, 指令, 路径和操作(action)是写成单行的. 指令是指选择*match*, *get*, *post*, *put* 或者 *delete*.
+路由规则定义写在*config/routes.cfg*文件. 对于每一个入口, 指令, 路径和操作(action)是写成单行的. 指令是指选择*match*, *get*, *head*, *post*, *put*, *patch*, *delete*, *query* 或者 *options*.
 
 此外, 以'#'开头的行表示注释行.
 

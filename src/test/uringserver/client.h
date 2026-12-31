@@ -60,7 +60,8 @@ public:
         }
     }
 
-    Response receive(int delay = 0)
+    // Specify false to hasBody for the response to HEAD, which has only a header
+    Response receive(int delay = 0, bool hasBody = true)
     {
         Response res;
         qsizetype idx;
@@ -73,7 +74,7 @@ public:
         _buf.remove(0, idx + 4);
         qsizetype pos = res.header.toLower().indexOf("content-length: ");
         qsizetype len = 0;
-        if (pos >= 0) {
+        if (pos >= 0 && hasBody) {
             pos += 16;
             len = res.header.mid(pos, res.header.indexOf('\r', pos) - pos).toLongLong();
         }

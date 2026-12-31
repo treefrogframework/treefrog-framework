@@ -4,6 +4,7 @@
 #include <TfTest/TfTest>
 #include "turingserver.h"
 #include "invalidrequest.h"
+#include "methods.h"
 #include "websocketclient.h"
 #include <TActionController>
 #include <TWebSocketEndpoint>
@@ -38,6 +39,11 @@ class TestController : public ApplicationController {
     Q_OBJECT
 public slots:
     void echo() { renderText("[" + httpRequest().queryItemValue("s") + "]"); }
+    void nocontent()
+    {
+        setStatusCode(Tf::StatusCode::NoContent);
+        renderText("ignored");
+    }
     void publishing()
     {
         publish("topic", httpRequest().queryItemValue("s"));
@@ -272,6 +278,8 @@ private slots:
     void connectionClose();
     void largeResponse();
     void staticFiles();
+    void methods_data();
+    void methods();
     void staticFileLatency();
     void lastModified();
     void autoRemoveSmallFile();
@@ -428,6 +436,18 @@ void TestUringServer::largeResponse()
     QCOMPARE(res.status, 200);
     QVERIFY(res.body == QByteArray(20 * 1024 * 1024, 'a'));
     QCOMPARE(client.get("/test/echo?s=a").body, QByteArray("[a]"));
+}
+
+
+void TestUringServer::methods_data()
+{
+    addMethods();
+}
+
+
+void TestUringServer::methods()
+{
+    checkMethod();
 }
 
 

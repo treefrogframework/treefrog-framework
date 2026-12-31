@@ -10,6 +10,8 @@ public:
     ApiControllerGenerator(const QString &controller, const QList<QPair<QString, QMetaType::Type>> &fields, int pkIdx);
     ~ApiControllerGenerator() { }
     bool generate(const QString &dstDir) const;
+    bool addRoutes() const;
+    static bool removeRoutes(const QString &name);
 
 private:
     QString _controllerName;

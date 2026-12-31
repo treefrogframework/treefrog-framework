@@ -84,7 +84,7 @@ void TestCsrfProtection::withoutToken_data()
     QTest::addColumn<QByteArray>("query");
     QTest::addColumn<QByteArray>("header");
 
-    for (const char *method : {"POST", "PUT", "PATCH", "DELETE", "QUERY"}) {
+    for (const char *method : {"POST", "PUT", "PATCH", "DELETE"}) {
         QTest::newRow(method) << QByteArray(method) << QByteArray() << QByteArray();
     }
     // Overridden by a safe method or a method that isn't one of the above
@@ -95,7 +95,7 @@ void TestCsrfProtection::withoutToken_data()
     QTest::newRow("POST X-METHOD-OVERRIDE") << QByteArray("POST") << QByteArray() << QByteArray("X-METHOD-OVERRIDE: GET\r\n");
     QTest::newRow("DELETE _method=get") << QByteArray("DELETE") << QByteArray("?_method=get") << QByteArray();
     // A link or an image
-    for (const char *method : {"post", "put", "patch", "delete", "query"}) {
+    for (const char *method : {"post", "put", "patch", "delete"}) {
         QTest::newRow(qPrintable(QString("GET _method=%1").arg(method))) << QByteArray("GET") << QByteArray("?_method=") + method << QByteArray();
     }
 }
@@ -159,6 +159,8 @@ void TestCsrfProtection::safeMethods_data()
 
     QTest::newRow("GET") << QByteArray("GET") << QByteArray() << (int)Tf::HttpMethod::Get;
     QTest::newRow("OPTIONS") << QByteArray("OPTIONS") << QByteArray() << (int)Tf::HttpMethod::Options;
+    QTest::newRow("QUERY") << QByteArray("QUERY") << QByteArray() << (int)Tf::HttpMethod::Query;
+    QTest::newRow("GET _method=query") << QByteArray("GET") << QByteArray("?_method=query") << (int)Tf::HttpMethod::Query;
     QTest::newRow("GET _method=options") << QByteArray("GET") << QByteArray("?_method=options") << (int)Tf::HttpMethod::Options;
     QTest::newRow("GET _method=unknown") << QByteArray("GET") << QByteArray("?_method=unknown") << (int)Tf::HttpMethod::Get;
 }

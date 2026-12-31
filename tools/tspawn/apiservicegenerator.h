@@ -7,7 +7,7 @@
 
 class ApiServiceGenerator {
 public:
-    ApiServiceGenerator(const QString &service, const QList<QPair<QString, QMetaType::Type>> &fields, int pkIdx);
+    ApiServiceGenerator(const QString &service, const QList<QPair<QString, QMetaType::Type>> &fields, int pkIdx, int autoValIdx, int lockRevIdx);
     ~ApiServiceGenerator() { }
     bool generate(const QString &dstDir) const;
 
@@ -16,5 +16,7 @@ private:
     QString _tableName;
     QList<QPair<QString, QMetaType::Type>> _fieldList;
     int _pkIndex {0};
+    int _autoValueIndex {-1};
+    int _lockRevIndex {-1};
 };
 

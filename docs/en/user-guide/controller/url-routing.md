@@ -14,7 +14,7 @@ Here is a little reminder of those default rules:
 ```
 
 Let's look at customizing the routing rules.<br>
-The routing definition is written in the *config/routes.cfg* file. For each entry, the directives, path and an action are written side by side on a single line. The directive is to select *match*, *get*, *post*, *put* or *delete*.
+The routing definition is written in the *config/routes.cfg* file. For each entry, the directives, path and an action are written side by side on a single line. The directive is one of *get*, *head*, *post*, *put*, *patch*, *delete*, *query*, *options* and *match*, which means any method.
 In addition, a line that begins with '#' is considered to be a comment line.
 
 Here's an example:
@@ -31,9 +31,9 @@ The next case is where the get directives have been defined:
  get  /index  Merge.index
 ```
 
-In this case, routing will be carried out only when the '/index' is requested with the GET method. If the request is made by the POST method, it will be rejected.
+In this case, routing will be carried out only when the '/index' is requested with the GET method. If the request is made by the POST method, the action isn't called by this route.
 
-Similarly, if you specify a post directive, it is only valid for POST method requests. Request in GET method will be rejected.
+Similarly, if you specify a post directive, it is only valid for POST method requests. A request by the GET method isn't routed.
 
 ```
  post  /index  Merge.index
@@ -53,6 +53,23 @@ Similarly with /search/foo/bar. Following this request, a search action with two
  /search/foo    ->   Call search("foo") of SearcherController
  /search/foo/bar ->  Call search("foo", "bar") of SearcherController
 ```
+
+## HTTP methods
+
+- **HEAD**: a request is routed to the same action as GET, and the server sends only the header of the response. Write a route of *head* only to call another action.
+- **QUERY** ([RFC 10008](https://www.rfc-editor.org/rfc/rfc10008.html)): for a search whose conditions are in the request body. As it is a safe method like GET, the CSRF token isn't checked; don't change data in the action.
+- **OPTIONS**: the server responds with 204 (No Content) and the methods of the routes in the `Allow` header. If you need another response, write a route of *options*.
+
+If the path is in the routes but the method isn't, the server responds with 405 (Method Not Allowed) and the `Allow` header.
+
+```
+$ curl -i -X DELETE http://localhost:8800/search/foo
+HTTP/1.1 405 Method Not Allowed
+Allow: GET, HEAD, OPTIONS
+  :
+```
+
+However, if the URL also matches an action by the default rule or a static file, that is used. For example, even if there is only a route of *post* for `/blog/create`, GET of `/blog/create` calls the *create* action of the *Blog* controller. When an action must be called only by a certain method, check `request().method()` in the action.
 
 ## Show Routing
 

@@ -37,6 +37,7 @@ Database opened successfully
   created   controllers/apiblogcontroller.h
   created   controllers/apiblogcontroller.cpp
   updated   controllers/controllers.pro
+  updated   config/routes.cfg
 ```
 
 コントローラやサービスクラスなどのソースファイルが生成されました。ここで作られる Web API のデータフォーマットは JSON になります。
@@ -55,7 +56,18 @@ public slots:
 };
 ```
 
-これらのエントリーポイントは次のとおりです。
+これらのエントリーポイントへのルートが `config/routes.cfg` に追加されます。同じメソッドとパスのルートがすでにある場合は、追加されません。
+
+```
+get     /api/blog         ApiBlog.index
+post    /api/blog         ApiBlog.create
+get     /api/blog/:param  ApiBlog.get
+put     /api/blog/:param  ApiBlog.save
+patch   /api/blog/:param  ApiBlog.save
+delete  /api/blog/:param  ApiBlog.remove
+```
+
+次の URL も使用できます。この場合は、更新と削除にも POST メソッドを使えます。
 
 ```
 /apiblog/index
@@ -64,6 +76,8 @@ public slots:
 /apiblog/save/(id)
 /apiblog/remove/(id)
 ```
+
+<span style="color: #b22222">**生成された Web API には認証がありません。**</span>サーバにアクセスできる人は誰でもデータを変更できます。公開する前に、コントローラの `preFilter()` でユーザを確認してください。また、このコントローラではセッションと CSRF 対策が無効になっています。ログインしたユーザのページから API を呼び出す場合は、`sessionEnabled()` と `csrfProtectionEnabled()` の2つの関数を削除してください。
 
 ## Web API の動作確認
 
@@ -77,74 +91,79 @@ public slots:
 curl コマンドで Web API の動作確認してみましょう。
 
 ```
-$ curl -sS http://localhost:8800/apiblog/index
-{"data":[]}
+$ curl -sS http://localhost:8800/api/blog
+{"data":[],"limit":50,"page":1,"total":0}
 ```
 
-何もデータが登録されていないので、空の JSON データが取得されました。
+何もデータが登録されていないので、空の一覧が取得されました。
 
-## エントリーポイント追加
-
-デフォルトのエントリーポイントに加え、`config/routes.cfg` に項目を記述することでエントリーポイントを追加することができます。例えば、次のように記述します。
-
-```
-# Method   Entry-point               Function
-
-get       /api/blog/index           ApiBlog.index
-get       /api/blog/get/:param      ApiBlog.get
-post      /api/blog/create          ApiBlog.create
-post      /api/blog/save/:param     ApiBlog.save
-post      /api/blog/remove/:param   ApiBlog.remove
-```
-
-正しく追加されたかをチェックします。
+ルートは次のコマンドで確認できます。詳しくは [URL ルーティング](/ja/user-guide/controller/url-routing.html) のページを参照してください。
 
 ```
 $ treefrog --show-routes
-Available routes:
-  get     /api/blog/index  ->  apiblogcontroller.index()
-  get     /api/blog/get/:param  ->  apiblogcontroller.get(id)
-  post    /api/blog/create  ->  apiblogcontroller.create()
-  post    /api/blog/save/:param  ->  apiblogcontroller.save(id)
-  post    /api/blog/remove/:param  ->  apiblogcontroller.remove(id)
 ```
 
-GET や POST の他に PUT や DELETE も追加することができます。詳しくは [URL ルーティング](/ja/user-guide/controller/url-routing.html) のページを参照してください。
+## 登録、更新、削除
 
-curl コマンドで追加したエントリーポイントの動作確認してみましょう。
-
-```
-$ curl -sS http://localhost:8800/api/blog/index    ← 追加したエントリーポイント
-{"data":[]}
-```
-
-同じように、空の JSON データを取得することができました。
-
-## 登録用の Web API
-
-次にデータを 1 件登録してみましょう。curl コマンドで JSON データを POST します。
+JSON データを POST して、データを 1 件登録します。ステータスコードは 201 で、`Location` ヘッダに登録したデータの URL が入ります。
 
 ```
-$ curl -sS -X POST -H "Content-Type: application/json" -d '{"title":"Hello","body":"hello world"}'  http://localhost:8800/api/blog/create
-```
-
-もう一度、一覧を取得してみます。
-
-```
-$ curl -sS http://localhost:8800/api/blog/index
-{"data":[{"body":"hello world","createdAt":"2022-05-25T16:39:02.142","id":1,"lockRevision":1,"title":"Hello","updatedAt":"2022-05-25T16:39:02.142"}]}
-```
-
-今後は一覧のデータを正しく取得できました。
-
-ID を指定してデータを取得してみましょう。
-
-```
-$ curl -sS http://localhost:8800/api/blog/get/1
+$ curl -sS -i -X POST -H "Content-Type: application/json" -d '{"title":"Hello","body":"hello world"}'  http://localhost:8800/api/blog
+HTTP/1.1 201 Created
+Location: /api/blog/1
+  :
 {"data":{"body":"hello world","createdAt":"2022-05-25T16:39:02.142","id":1,"lockRevision":1,"title":"Hello","updatedAt":"2022-05-25T16:39:02.142"}}
 ```
 
-正しく取得できました。
+ID を指定して、取得、更新、削除を行います。更新では、リクエストにないプロパティは変更されません。
+
+```
+$ curl -sS http://localhost:8800/api/blog/1
+$ curl -sS -X PUT -H "Content-Type: application/json" -d '{"title":"Hi","lockRevision":1}'  http://localhost:8800/api/blog/1
+$ curl -sS -X DELETE http://localhost:8800/api/blog/1
+```
+
+リクエストの `lockRevision` が現在の値と異なる場合は、他のリクエストによって更新されているので、ステータスコード 409 が返ります。省略した場合は上書きされます。
+
+一覧はページに分けて返されます。`page` と `limit` で指定します。`limit` のデフォルトは 50、最大は 100 です。
+
+```
+$ curl -sS 'http://localhost:8800/api/blog?page=2&limit=20'
+```
+
+## ステータスコード
+
+<div class="table-div" markdown="1">
+
+| ステータスコード | 意味 |
+| ---------------- | ---- |
+| 200 | 成功 |
+| 201 | 登録した |
+| 204 | 削除した。ボディはない |
+| 400 | ボディが JSON のオブジェクトでない、または Content-Type が application/json でない |
+| 404 | データが存在しない |
+| 405 | その URL では使用できないメソッド |
+| 409 | 他のリクエストによって更新された、または主キーがすでに存在する |
+| 422 | 値が不正 |
+| 500 | データベースのエラー |
+
+</div><br>
+
+エラーのボディは次のとおりです。`fields` はプロパティごとのメッセージで、ある場合だけ含まれます。
+
+```
+{"error":{"message":"Invalid values","fields":{"title":"Required"}}}
+```
+
+## 値を検証する
+
+クライアントが設定できるプロパティは、サービスクラス `apiblogservice.cpp` の `writableProperties` に列挙されています。値は検証されないので、`create()` と `save()` にコードを追加してください。
+
+```
+if (values.value("title").toString().isEmpty()) {
+    return error(Tf::StatusCode::UnprocessableContent, "Invalid values", {{"title", "Required"}});
+}
+```
 
 ## 返却するプロパティを制限する
 
@@ -153,28 +172,28 @@ $ curl -sS http://localhost:8800/api/blog/get/1
 サービスクラス `apiblogservice.cpp` を編集します。
 
 ```
-QJsonObject ApiBlogService::index()
+ApiBlogService::Response ApiBlogService::index(const THttpRequest &request)
 {
-    auto blogList = Blog::getAll();
-    QJsonObject json = { {"data", tfConvertToJsonArray(blogList, {"id", "title", "body"})} };  // ←ここ
-    return json;
+     :
+    QJsonObject json {
+        {"data", tfConvertToJsonArray(list, {"id", "title", "body"})},  // ←ここ
+     :
 }
 
-QJsonObject ApiBlogService::get(int id)
+ApiBlogService::Response ApiBlogService::get(int id)
 {
-    auto blog = Blog::get(id);
-    QJsonObject json = { {"data", blog.toJsonObject({"id", "title", "body"})} };  // ←ここ
-    return json;
+     :
+    return {Tf::StatusCode::OK, {{"data", model.toJsonObject({"id", "title", "body"})}}};  // ←ここ
 }
 ```
 
 ビルド後に、curl コマンドで確認してみると、指定したプロパティのみ返却されています。
 
 ```
-$ curl -sS http://localhost:8800/api/blog/index
-{"data":[{"body":"hello world","id":1,"title":"Hello"}]}
+$ curl -sS http://localhost:8800/api/blog
+{"data":[{"body":"hello world","id":1,"title":"Hello"}],"limit":50,"page":1,"total":1}
 
-$ curl -sS http://localhost:8800/api/blog/get/1
+$ curl -sS http://localhost:8800/api/blog/1
 {"data":{"body":"hello world","id":1,"title":"Hello"}}
 ```
 

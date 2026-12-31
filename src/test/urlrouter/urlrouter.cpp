@@ -15,6 +15,9 @@ private slots:
     void should_route_put_correctly();
     void should_route_delete_correctly();
     void should_route_patch_correctly();
+    void should_route_query_head_and_options_correctly();
+    void should_route_head_to_get();
+    void should_return_allowed_methods();
     void should_not_route_get();
     void should_not_route_post();
     void should_route_to_empty_if_no_route_present();
@@ -107,6 +110,55 @@ void TestUrlRouter::should_route_patch_correctly()
     QCOMPARE(QString(r.controller), QString("dummycontroller"));
     QCOMPARE(QString(r.action), QString("hoge"));
     QCOMPARE(r.params, QStringList());
+}
+
+void TestUrlRouter::should_route_query_head_and_options_correctly()
+{
+    QVERIFY(addRouteFromString("QUERY   /  dummy.query"));
+    QVERIFY(addRouteFromString("head    /  dummy.head"));
+    QVERIFY(addRouteFromString("options /  dummy.options"));
+
+    QCOMPARE(findRouting(Tf::HttpMethod::Query, TUrlRoute::splitPath("/")).action, QByteArray("query"));
+    QCOMPARE(findRouting(Tf::HttpMethod::Head, TUrlRoute::splitPath("/")).action, QByteArray("head"));
+    QCOMPARE(findRouting(Tf::HttpMethod::Options, TUrlRoute::splitPath("/")).action, QByteArray("options"));
+    QCOMPARE(findRouting(Tf::HttpMethod::Get, TUrlRoute::splitPath("/")).exists, false);
+}
+
+void TestUrlRouter::should_route_head_to_get()
+{
+    addRouteFromString("post  /a          dummy.post");
+    addRouteFromString("get   /a          dummy.get");
+    addRouteFromString("get   /b/:param   dummy.get");
+    addRouteFromString("head  /b/:param   dummy.head");  // Has priority over the route of GET
+    addRouteFromString("match /:params    dummy.match");
+    addRouteFromString("head  /c          dummy.head");
+
+    auto head = [this](const char *path) { return findRouting(Tf::HttpMethod::Head, TUrlRoute::splitPath(path)); };
+    QCOMPARE(head("/a").action, QByteArray("get"));
+    QCOMPARE(head("/b/1").action, QByteArray("head"));
+    QCOMPARE(head("/b/1").params, QStringList("1"));
+    QCOMPARE(head("/c").action, QByteArray("match"));  // Order of the routes
+    QCOMPARE(head("/d").action, QByteArray("match"));
+}
+
+void TestUrlRouter::should_return_allowed_methods()
+{
+    addRouteFromString("get    /a          dummy.a");
+    addRouteFromString("post   /a          dummy.b");
+    addRouteFromString("get    /:param     dummy.c");
+    addRouteFromString("query  /b/:params  dummy.d");
+    addRouteFromString("head   /c/d        dummy.e");
+    addRouteFromString("get    /c/d        dummy.f");
+    addRouteFromString("options /c/d       dummy.g");
+    addRouteFromString("match  /e/f        dummy.h");
+
+    auto allow = [this](const char *path) { return allowedMethods(TUrlRoute::splitPath(path)); };
+    QCOMPARE(allow("/a"), QByteArray("GET, HEAD, POST, OPTIONS"));
+    QCOMPARE(allow("/x"), QByteArray("GET, HEAD, OPTIONS"));
+    QCOMPARE(allow("/b/1/2"), QByteArray("QUERY, OPTIONS"));
+    QCOMPARE(allow("/c/d"), QByteArray("HEAD, GET, OPTIONS"));
+    QCOMPARE(allow("/e/f"), QByteArray("GET, HEAD, POST, PUT, PATCH, DELETE, QUERY, OPTIONS"));
+    QCOMPARE(allow("/c/x"), QByteArray());
 }
 
 void TestUrlRouter::should_not_route_get()

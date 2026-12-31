@@ -37,6 +37,7 @@ Database opened successfully
   created   controllers/apiblogcontroller.h
   created   controllers/apiblogcontroller.cpp
   updated   controllers/controllers.pro
+  updated   config/routes.cfg
 ```
 
 Source files such as controller and service classes have been generated. The data format of the Web API created here is JSON.
@@ -55,7 +56,18 @@ public slots:
 };
 ```
 
-These entry points are as follows.
+The routes to these entry points are added to `config/routes.cfg`. A route isn't added if the file already has one for the same method and path.
+
+```
+get     /api/blog         ApiBlog.index
+post    /api/blog         ApiBlog.create
+get     /api/blog/:param  ApiBlog.get
+put     /api/blog/:param  ApiBlog.save
+patch   /api/blog/:param  ApiBlog.save
+delete  /api/blog/:param  ApiBlog.remove
+```
+
+The following URLs are also available, in which POST can also be used to update and delete.
 
 ```
 /apiblog/index
@@ -64,6 +76,8 @@ These entry points are as follows.
 /apiblog/save/(id)
 /apiblog/remove/(id)
 ```
+
+<span style="color: #b22222">**The generated Web API has no authentication.**</span> Anyone who can access the server can change the data. Check the user in `preFilter()` of the controller before you publish it. The session and the CSRF protection are disabled in the controller; to call the API from the pages of logged-in users, remove the functions `sessionEnabled()` and `csrfProtectionEnabled()` from it.
 
 ## Check Web API
 
@@ -77,74 +91,79 @@ Build the source and start the server.
 Check the operation of the Web API with the curl command.
 
 ```
-$ curl -sS http://localhost:8800/apiblog/index
-{"data":[]}
+$ curl -sS http://localhost:8800/api/blog
+{"data":[],"limit":50,"page":1,"total":0}
 ```
 
-Since no data is registered, empty JSON data is retrieved.
+Since no data is registered, an empty list is retrieved.
 
-## Add entry point
-
-In addition to the default entry points, additional entry points can be added by writing entries in `config/routes.cfg`. For example, write the followings.
-
-```
-# Method   Entry-point               Function
-
-get       /api/blog/index           ApiBlog.index
-get       /api/blog/get/:param      ApiBlog.get
-post      /api/blog/create          ApiBlog.create
-post      /api/blog/save/:param     ApiBlog.save
-post      /api/blog/remove/:param   ApiBlog.remove
-```
-
-Check that it has been added correctly.
+The routes can be checked by the following command. See the [URL Routing](/en/user-guide/controller/url-routing.html) page for more information.
 
 ```
 $ treefrog --show-routes
-Available routes:
-  get     /api/blog/index  ->  apiblogcontroller.index()
-  get     /api/blog/get/:param  ->  apiblogcontroller.get(id)
-  post    /api/blog/create  ->  apiblogcontroller.create()
-  post    /api/blog/save/:param  ->  apiblogcontroller.save(id)
-  post    /api/blog/remove/:param  ->  apiblogcontroller.remove(id)
 ```
 
-In addition to GET and POST, PUT and DELETE can be added. See the [URL Routing](/en/user-guide/controller/url-routing.html) page for more information.
+## Register, update and delete
 
-Check the operation of the entry point added by the curl command.
-
-```
-$ curl -sS http://localhost:8800/api/blog/index    ← Added entry point
-{"data":[]}
-```
-
-Similarly, empty JSON data could be retrieved.
-
-## Web API for registration
-
-Next, register one item of data. Post JSON data with curl command.
+Post JSON data to register one item. The status code is 201, and the header `Location` has the URL of the item.
 
 ```
-$ curl -sS -X POST -H "Content-Type: application/json" -d '{"title":"Hello","body":"hello world"}'  http://localhost:8800/api/blog/create
-```
-
-Try to get the list again.
-
-```
-$ curl -sS http://localhost:8800/api/blog/index
-{"data":[{"body":"hello world","createdAt":"2022-05-25T16:39:02.142","id":1,"lockRevision":1,"title":"Hello","updatedAt":"2022-05-25T16:39:02.142"}]}
-```
-
-This time, JSON list data could be retrieved.
-
-Try to get the JSON data by specifying the ID.
-
-```
-$ curl -sS http://localhost:8800/api/blog/get/1
+$ curl -sS -i -X POST -H "Content-Type: application/json" -d '{"title":"Hello","body":"hello world"}'  http://localhost:8800/api/blog
+HTTP/1.1 201 Created
+Location: /api/blog/1
+  :
 {"data":{"body":"hello world","createdAt":"2022-05-25T16:39:02.142","id":1,"lockRevision":1,"title":"Hello","updatedAt":"2022-05-25T16:39:02.142"}}
 ```
 
-The JSON data could be retrieved successfully.
+Get, update and delete it by specifying the ID. The properties that aren't in the request are not changed by the update.
+
+```
+$ curl -sS http://localhost:8800/api/blog/1
+$ curl -sS -X PUT -H "Content-Type: application/json" -d '{"title":"Hi","lockRevision":1}'  http://localhost:8800/api/blog/1
+$ curl -sS -X DELETE http://localhost:8800/api/blog/1
+```
+
+If the `lockRevision` in the request differs from the current one, the item has been updated by another request, and the status code is 409. If it is omitted, the item is overwritten.
+
+The list is divided into pages. Specify them by `page` and `limit`, whose default is 50 and maximum is 100.
+
+```
+$ curl -sS 'http://localhost:8800/api/blog?page=2&limit=20'
+```
+
+## Status codes
+
+<div class="table-div" markdown="1">
+
+| Status code | Meaning |
+| ----------- | ------- |
+| 200 | Successful |
+| 201 | Created |
+| 204 | Deleted. No body |
+| 400 | The body isn't a JSON object, or the Content-Type isn't application/json |
+| 404 | There is no such item |
+| 405 | The method isn't supported by the URL |
+| 409 | Updated by another request, or the primary key already exists |
+| 422 | Invalid values |
+| 500 | Error in the database |
+
+</div><br>
+
+The body of an error is as follows. `fields` has the messages of the properties, and exists only if there are any.
+
+```
+{"error":{"message":"Invalid values","fields":{"title":"Required"}}}
+```
+
+## Validate the values
+
+The properties that clients can set are listed in `writableProperties` in the service class `apiblogservice.cpp`. The values are not validated, so add the code to `create()` and `save()`.
+
+```
+if (values.value("title").toString().isEmpty()) {
+    return error(Tf::StatusCode::UnprocessableContent, "Invalid values", {{"title", "Required"}});
+}
+```
 
 ## Restrict properties to be returned
 
@@ -153,28 +172,28 @@ In the source code after scaffolding, all data in the DB record columns were ret
 Edit the service class `apiblogservice.cpp`.
 
 ```
-QJsonObject ApiBlogService::index()
+ApiBlogService::Response ApiBlogService::index(const THttpRequest &request)
 {
-    auto blogList = Blog::getAll();
-    QJsonObject json = { {"data", tfConvertToJsonArray(blogList, {"id", "title", "body"})} };  // ← here
-    return json;
+     :
+    QJsonObject json {
+        {"data", tfConvertToJsonArray(list, {"id", "title", "body"})},  // ← here
+     :
 }
 
-QJsonObject ApiBlogService::get(int id)
+ApiBlogService::Response ApiBlogService::get(int id)
 {
-    auto blog = Blog::get(id);
-    QJsonObject json = { {"data", blog.toJsonObject({"id", "title", "body"})} };  // ← here
-    return json;
+     :
+    return {Tf::StatusCode::OK, {{"data", model.toJsonObject({"id", "title", "body"})}}};  // ← here
 }
 ```
 
 After the build, a curl command confirms that only the specified properties were returned.
 
 ```
-$ curl -sS http://localhost:8800/api/blog/index
-{"data":[{"body":"hello world","id":1,"title":"Hello"}]}
+$ curl -sS http://localhost:8800/api/blog
+{"data":[{"body":"hello world","id":1,"title":"Hello"}],"limit":50,"page":1,"total":1}
 
-$ curl -sS http://localhost:8800/api/blog/get/1
+$ curl -sS http://localhost:8800/api/blog/1
 {"data":{"body":"hello world","id":1,"title":"Hello"}}
 ```
 

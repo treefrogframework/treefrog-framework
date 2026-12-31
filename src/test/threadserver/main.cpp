@@ -5,6 +5,7 @@
 #include "tthreadapplicationserver.h"
 #include "../uringserver/client.h"
 #include "../uringserver/invalidrequest.h"
+#include "../uringserver/methods.h"
 #include <TActionController>
 #include <THttpRequest>
 #include <QDir>
@@ -30,6 +31,11 @@ class TestController : public ApplicationController {
     Q_OBJECT
 public slots:
     void echo() { renderText("[" + httpRequest().queryItemValue("s") + "]"); }
+    void nocontent()
+    {
+        setStatusCode(Tf::StatusCode::NoContent);
+        renderText("ignored");
+    }
     void body()
     {
         QIODevice *body = httpRequest().rawBody();
@@ -81,6 +87,8 @@ private slots:
     void smuggling();
     void responseBody();
     void staticFiles();
+    void methods_data();
+    void methods();
     void slowReceiver();
     void disconnectWhileSending();
     void autoRemove();
@@ -236,6 +244,18 @@ void TestThreadServer::responseBody()
         QCOMPARE(res.status, 200);
         QVERIFY(res.body == QByteArray(size, 'a'));
     }
+}
+
+
+void TestThreadServer::methods_data()
+{
+    addMethods();
+}
+
+
+void TestThreadServer::methods()
+{
+    checkMethod();
 }
 
 

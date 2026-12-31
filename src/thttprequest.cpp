@@ -531,22 +531,20 @@ void THttpRequest::parseBody(const QByteArray &body, const THttpRequestHeader &h
         } else {
             tSystemWarn("unsupported content-type: {}", ctype);
         }
-    } /* FALLTHRU */
-
-    case Tf::HttpMethod::Get: {
-        // query parameter
-        QByteArrayList data = header.path().split('?');
-        QString query = QString::fromLatin1(data.value(1));
-
-        if (!query.isEmpty()) {
-            queryItemList() = THttpRequest::fromQuery(query);
-        }
         break;
     }
 
     default:
         // do nothing
         break;
+    }
+
+    // query parameter, regardless of the method
+    QByteArrayList data = header.path().split('?');
+    QString query = QString::fromLatin1(data.value(1));
+
+    if (!query.isEmpty()) {
+        queryItemList() = THttpRequest::fromQuery(query);
     }
 }
 

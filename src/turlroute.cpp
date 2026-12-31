@@ -27,12 +27,18 @@
   post   /upload/:params        file.upload
   \endverbatim
 
-  The method \a match means any method. ":param" is one argument of the action
+  The method is one of \a get, \a head, \a post, \a put, \a patch, \a delete,
+  \a query, \a options, \a trace, \a connect and \a match, which means any
+  method. ":param" is one argument of the action
   and ":params" is zero or more arguments. The destination is "controller.action"
   or a path of a static file that starts with "/".
 
   If no route matches a request, the URL is interpreted as
   /controller/action/arg1/arg2/...
+
+  If neither the default routing nor a static file is available for the URL and
+  only the method differs from the routes, the server responds with 405 (Method
+  Not Allowed). It responds to OPTIONS with 204. Both have the Allow header.
   \sa TActionController
 */
 
@@ -40,13 +46,15 @@
 const QMap<QString, TRoute::RouteDirective> directiveHash = {
     {"match", TRoute::RouteDirective::Match},
     {"get", TRoute::RouteDirective::Get},
+    {"head", TRoute::RouteDirective::Head},
     {"post", TRoute::RouteDirective::Post},
+    {"options", TRoute::RouteDirective::Options},
     {"put", TRoute::RouteDirective::Put},
     {"patch", TRoute::RouteDirective::Patch},
     {"delete", TRoute::RouteDirective::Delete},
     {"trace", TRoute::RouteDirective::Trace},
     {"connect", TRoute::RouteDirective::Connect},
-    {"patch", TRoute::RouteDirective::Patch},
+    {"query", TRoute::RouteDirective::Query},
 };
 
 
@@ -165,59 +173,121 @@ bool TUrlRoute::addRouteFromString(const QString &line)
 }
 
 
+// Returns true if the path 'components' matches the one of the route
+static bool matchesPath(const TRoute &route, const QStringList &components)
+{
+    // Too long or short?
+    if (route.hasVariableParams) {
+        if (components.length() < route.componentList.length() - 1) {
+            return false;
+        }
+    } else {
+        if (components.length() != route.componentList.length()) {
+            return false;
+        }
+    }
+
+    for (int idx : route.keywordIndexes) {
+        if (components.value(idx) != route.componentList[idx]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+
+// Returns the first route of the method or 'match', or a null pointer
+static const TRoute *findRoute(const QList<TRoute> &routes, Tf::HttpMethod method, const QStringList &components)
+{
+    for (const auto &rt : routes) {
+        if ((rt.method == TRoute::RouteDirective::Match || (int)rt.method == (int)method) && matchesPath(rt, components)) {
+            return &rt;
+        }
+    }
+    return nullptr;
+}
+
+
 /*!
   Returns the destination for the request of the \a method and the path
   \a components.
+
+  A HEAD request is routed in the same way as GET, unless there is a route of
+  \a head for the path.
 */
 TRouting TUrlRoute::findRouting(Tf::HttpMethod method, const QStringList &components) const
 {
-    if (_routes.isEmpty()) {
-        return TRouting();
+    const TRoute *route = findRoute(_routes, method, components);
+
+    if (method == Tf::HttpMethod::Head && (!route || route->method == TRoute::RouteDirective::Match)) {
+        route = findRoute(_routes, Tf::HttpMethod::Get, components);
     }
+
+    if (!route) {
+        return TRouting() /* Not found routing info */;
+    }
+
+    // Generates parameters for action
+    QStringList params = components;
+
+    if (params.count() == 1 && params[0].isEmpty()) {  // means path="/"
+        params.clear();
+    } else {
+        // Erases non-parameters
+        QListIterator<int> it(route->keywordIndexes);
+        it.toBack();
+        while (it.hasPrevious()) {
+            int idx = it.previous();
+            params.removeAt(idx);
+        }
+    }
+
+    TRouting routing(route->controller, route->action, params);
+    routing.exists = true;
+    return routing;
+}
+
+
+/*!
+  Returns the methods of the routes for the path \a components in the format of
+  the Allow header, such as "GET, HEAD, OPTIONS". If there is no route for the
+  path, returns an empty string.
+
+  HEAD is included if GET is, and OPTIONS is always included, because the
+  framework responds to them without a route. The default routing and the static
+  files aren't considered.
+  \sa findRouting()
+*/
+QByteArray TUrlRoute::allowedMethods(const QStringList &components) const
+{
+    QByteArrayList methods;
+    auto add = [&methods](const QByteArray &method) {
+        if (!methods.contains(method)) {
+            methods << method;
+        }
+    };
 
     for (const auto &rt : _routes) {
-        // Too long or short?
-        if (rt.hasVariableParams) {
-            if (components.length() < rt.componentList.length() - 1) {
-                continue;
+        if (!matchesPath(rt, components)) {
+            continue;
+        }
+
+        if (rt.method == TRoute::RouteDirective::Match) {
+            for (const char *method : {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "QUERY"}) {
+                add(method);
             }
         } else {
-            if (components.length() != rt.componentList.length()) {
-                continue;
+            add(directiveHash.key(rt.method).toLatin1().toUpper());
+            if (rt.method == TRoute::RouteDirective::Get) {
+                add("HEAD");
             }
         }
-
-        for (int idx : (const QList<int> &)rt.keywordIndexes) {
-            if (components.value(idx) != rt.componentList[idx]) {
-                goto continue_next;
-            }
-        }
-
-        if (rt.method == TRoute::RouteDirective::Match || (int)rt.method == (int)method) {
-            // Generates parameters for action
-            QStringList params = components;
-
-            if (params.count() == 1 && params[0].isEmpty()) {  // means path="/"
-                params.clear();
-            } else {
-                // Erases non-parameters
-                QListIterator<int> it(rt.keywordIndexes);
-                it.toBack();
-                while (it.hasPrevious()) {
-                    int idx = it.previous();
-                    params.removeAt(idx);
-                }
-            }
-
-            TRouting routing(rt.controller, rt.action, params);
-            routing.exists = true;
-            return routing;
-        }
-    continue_next:
-        continue;
     }
 
-    return TRouting() /* Not found routing info */;
+    if (!methods.isEmpty()) {
+        add("OPTIONS");
+    }
+    return methods.join(", ");
 }
 
 

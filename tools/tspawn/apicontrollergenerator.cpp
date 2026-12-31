@@ -14,85 +14,120 @@
 #include "tableschema.h"
 #include <QtCore>
 
-constexpr auto CONTROLLER_HEADER_FILE_TEMPLATE = "#pragma once\n"
-                                                 "#include \"applicationcontroller.h\"\n"
-                                                 "\n\n"
-                                                 "class T_CONTROLLER_EXPORT Api%clsname%Controller : public ApplicationController {\n"
-                                                 "    Q_OBJECT\n"
-                                                 "public slots:\n"
-                                                 "    void index();\n"
-                                                 "    void get(const QString &%id%);\n"
-                                                 "    void create();\n"
-                                                 "    void save(const QString &%id%);\n"
-                                                 "    void remove(const QString &%id%);\n"
-                                                 "};\n"
-                                                 "\n";
+constexpr auto ROUTES_FILE = "config/routes.cfg";
+
+constexpr auto CONTROLLER_HEADER_FILE_TEMPLATE = R"(#pragma once
+#include "applicationcontroller.h"
 
 
-constexpr auto CONTROLLER_SOURCE_FILE_TEMPLATE = "#include \"api%name%controller.h\"\n"
-                                                 "#include \"api%name%service.h\"\n"
-                                                 "\n"
-                                                 "static Api%clsname%Service service;\n"
-                                                 "\n\n"
-                                                 "void Api%clsname%Controller::index()\n"
-                                                 "{\n"
-                                                 "    auto json = service.index();\n"
-                                                 "    renderJson(json);\n"
-                                                 "}\n"
-                                                 "\n"
-                                                 "void Api%clsname%Controller::get(const QString &%id%)\n"
-                                                 "{\n"
-                                                 "    auto json = service.get(%var1%);\n"
-                                                 "    renderJson(json);\n"
-                                                 "}\n"
-                                                 "\n"
-                                                 "void Api%clsname%Controller::create()\n"
-                                                 "{\n"
-                                                 "    QJsonObject json;\n"
-                                                 "\n"
-                                                 "    switch (request().method()) {\n"
-                                                 "    case Tf::Post:\n"
-                                                 "        json = service.create(request());\n"
-                                                 "        break;\n"
-                                                 "    default:\n"
-                                                 "        setStatusCode(Tf::BadRequest);\n"
-                                                 "        break;\n"
-                                                 "    }\n"
-                                                 "    renderJson(json);\n"
-                                                 "}\n"
-                                                 "\n"
-                                                 "void Api%clsname%Controller::save(const QString &%id%)\n"
-                                                 "{\n"
-                                                 "    QJsonObject json;\n"
-                                                 "\n"
-                                                 "    switch (request().method()) {\n"
-                                                 "    case Tf::Post:\n"
-                                                 "        json = service.save(request(), %var1%);\n"
-                                                 "        break;\n"
-                                                 "    default:\n"
-                                                 "        setStatusCode(Tf::BadRequest);\n"
-                                                 "        break;\n"
-                                                 "    }\n"
-                                                 "    renderJson(json);\n"
-                                                 "}\n"
-                                                 "\n"
-                                                 "void Api%clsname%Controller::remove(const QString &%id%)\n"
-                                                 "{\n"
-                                                 "    QJsonObject json;\n"
-                                                 "\n"
-                                                 "    switch (request().method()) {\n"
-                                                 "    case Tf::Post:\n"
-                                                 "        json = service.remove(%var1%);\n"
-                                                 "        break;\n"
-                                                 "    default:\n"
-                                                 "        setStatusCode(Tf::BadRequest);\n"
-                                                 "        return;\n"
-                                                 "    }\n"
-                                                 "    renderJson(json);\n"
-                                                 "}\n"
-                                                 "\n"
-                                                 "// Don't remove below this line\n"
-                                                 "T_DEFINE_CONTROLLER(Api%clsname%Controller)\n";
+// This API has no authentication; anyone who can access the server can change
+// the data. Check the user in preFilter() before you publish it.
+class T_CONTROLLER_EXPORT Api%clsname%Controller : public ApplicationController {
+    Q_OBJECT
+public:
+    // The API uses neither the session nor the cookie. To call it from the pages
+    // of logged-in users, remove both of these functions.
+    bool sessionEnabled() const override { return false; }
+    bool csrfProtectionEnabled() const override { return false; }
+
+public slots:
+    void index();
+    void get(const QString &%id%);
+    void create();
+    void save(const QString &%id%);
+    void remove(const QString &%id%);
+
+private:
+    void renderResponse(Tf::StatusCode status, const QJsonObject &json);
+    void renderMethodNotAllowed(const QByteArray &allow);
+};
+
+)";
+
+
+constexpr auto CONTROLLER_SOURCE_FILE_TEMPLATE = R"(#include "api%name%controller.h"
+#include "api%name%service.h"
+
+static Api%clsname%Service service;
+
+
+void Api%clsname%Controller::index()
+{
+    auto [status, json] = service.index(request());
+    renderResponse(status, json);
+}
+
+void Api%clsname%Controller::get(const QString &%id%)
+{
+    auto [status, json] = service.get(%var1%);
+    renderResponse(status, json);
+}
+
+void Api%clsname%Controller::create()
+{
+    if (request().method() != Tf::HttpMethod::Post) {
+        renderMethodNotAllowed("POST");
+        return;
+    }
+
+    auto [status, json] = service.create(request());
+    if (status == Tf::StatusCode::Created) {
+        const QString %id% = json["data"].toObject()["%id%"].toVariant().toString();
+        httpResponse().header().setRawHeader("Location", urla("get", %id%).toEncoded());
+    }
+    renderResponse(status, json);
+}
+
+void Api%clsname%Controller::save(const QString &%id%)
+{
+    switch (request().method()) {
+    case Tf::HttpMethod::Put:
+    case Tf::HttpMethod::Patch:
+    case Tf::HttpMethod::Post: {
+        auto [status, json] = service.save(request(), %var1%);
+        renderResponse(status, json);
+        break;
+    }
+    default:
+        renderMethodNotAllowed("PUT, PATCH, POST");
+        break;
+    }
+}
+
+void Api%clsname%Controller::remove(const QString &%id%)
+{
+    switch (request().method()) {
+    case Tf::HttpMethod::Delete:
+    case Tf::HttpMethod::Post: {
+        auto [status, json] = service.remove(%var1%);
+        renderResponse(status, json);
+        break;
+    }
+    default:
+        renderMethodNotAllowed("DELETE, POST");
+        break;
+    }
+}
+
+void Api%clsname%Controller::renderResponse(Tf::StatusCode status, const QJsonObject &json)
+{
+    setStatusCode(status);
+    if (status == Tf::StatusCode::NoContent) {
+        renderText("");
+    } else {
+        renderJson(json);
+    }
+}
+
+void Api%clsname%Controller::renderMethodNotAllowed(const QByteArray &allow)
+{
+    httpResponse().header().setRawHeader("Allow", allow);
+    renderResponse(Tf::StatusCode::MethodNotAllowed, {{"error", QJsonObject {{"message", "Method not allowed"}}}});
+}
+
+// Don't remove below this line
+T_DEFINE_CONTROLLER(Api%clsname%Controller)
+)";
 
 
 const QStringList ngCtlrName = {
@@ -156,4 +191,112 @@ bool ApiControllerGenerator::generate(const QString &dstDir) const
     // Generates a project file
     ProjectFileGenerator progen(dir.filePath("controllers.pro"));
     return progen.add(files);
+}
+
+
+// Routes of the API, in the format of routes.cfg
+static QStringList apiRoutes(const QString &name)
+{
+    const QString path = "/api/" + name.toLower();
+    const QString ctrl = "Api" + name;
+
+    return {
+        "get     " + path + "         " + ctrl + ".index",
+        "post    " + path + "         " + ctrl + ".create",
+        "get     " + path + "/:param  " + ctrl + ".get",
+        "put     " + path + "/:param  " + ctrl + ".save",
+        "patch   " + path + "/:param  " + ctrl + ".save",
+        "delete  " + path + "/:param  " + ctrl + ".remove",
+    };
+}
+
+
+// Returns the items of the line, that is the method, the path and the action
+static QStringList routeItems(const QByteArray &line)
+{
+    return QString::fromUtf8(line).simplified().toLower().split(' ');
+}
+
+
+bool ApiControllerGenerator::addRoutes() const
+{
+    QFile file(ROUTES_FILE);
+    if (!file.open(QIODevice::ReadOnly)) {
+        qCritical("failed to open file: %s", ROUTES_FILE);
+        return false;
+    }
+    QByteArray text = file.readAll();
+    file.close();
+
+    const QByteArray eol = text.contains("\r\n") ? "\r\n" : "\n";
+    QByteArray routes;
+
+    for (auto &route : apiRoutes(_controllerName)) {
+        bool exists = false;
+        const auto items = routeItems(route.toUtf8());
+        for (auto &line : text.split('\n')) {
+            // Doesn't add another action for the same method and path
+            exists |= (routeItems(line).mid(0, 2) == items.mid(0, 2));
+        }
+        if (!exists) {
+            routes += route.toUtf8() + eol;
+        }
+    }
+
+    if (routes.isEmpty()) {
+        std::printf("  unchanged %s\n", ROUTES_FILE);
+        return true;
+    }
+
+    if (!text.isEmpty() && !text.endsWith('\n')) {
+        text += eol;
+    }
+    text += eol + routes;
+
+    if (!file.open(QIODevice::WriteOnly) || file.write(text) != text.length()) {
+        qCritical("failed to write file: %s", ROUTES_FILE);
+        return false;
+    }
+    std::printf("  updated   %s\n", ROUTES_FILE);
+    return true;
+}
+
+
+bool ApiControllerGenerator::removeRoutes(const QString &name)
+{
+    QFile file(ROUTES_FILE);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return false;
+    }
+    const QByteArray text = file.readAll();
+    file.close();
+
+    QList<QStringList> routes;
+    for (auto &route : apiRoutes(name)) {
+        routes << routeItems(route.toUtf8());
+    }
+
+    QByteArrayList lines;
+    bool removed = false;
+    for (auto &line : text.split('\n')) {
+        if (routes.contains(routeItems(line))) {
+            if (!removed && !lines.isEmpty() && lines.last().trimmed().isEmpty()) {
+                lines.removeLast();  // the blank line that addRoutes() wrote
+            }
+            removed = true;
+        } else {
+            lines << line;
+        }
+    }
+    if (!removed) {
+        return true;
+    }
+
+    const QByteArray data = lines.join('\n');
+    if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.length()) {
+        qCritical("failed to write file: %s", ROUTES_FILE);
+        return false;
+    }
+    std::printf("  updated   %s\n", ROUTES_FILE);
+    return true;
 }

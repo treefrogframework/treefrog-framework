@@ -94,6 +94,9 @@ const QMap<TRoute::RouteDirective, QByteArray> methodDef = {
     {TRoute::RouteDirective::Put, QByteArray("put     ")},
     {TRoute::RouteDirective::Delete, QByteArray("delete  ")},
     {TRoute::RouteDirective::Trace, QByteArray("trace   ")},
+    {TRoute::RouteDirective::Connect, QByteArray("connect ")},
+    {TRoute::RouteDirective::Patch, QByteArray("patch   ")},
+    {TRoute::RouteDirective::Query, QByteArray("query   ")},
 };
 
 

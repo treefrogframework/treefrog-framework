@@ -15,92 +15,191 @@
 #include <QtCore>
 
 
-constexpr auto SERVICE_HEADER_FILE_TEMPLATE = "#pragma once\n"
-                                              "#include <TGlobal>\n"
-                                              "#include <QJsonObject>\n"
-                                              "\n"
-                                              "class THttpRequest;\n"
-                                              "class TSession;\n"
-                                              "\n\n"
-                                              "class T_MODEL_EXPORT Api%clsname%Service {\n"
-                                              "public:\n"
-                                              "    QJsonObject index();\n"
-                                              "    QJsonObject get(%arg%);\n"
-                                              "    QJsonObject create(THttpRequest &request);\n"
-                                              "    QJsonObject save(THttpRequest &request, %arg%);\n"
-                                              "    QJsonObject remove(%arg%);\n"
-                                              "};\n"
-                                              "\n";
+constexpr auto SERVICE_HEADER_FILE_TEMPLATE = R"(#pragma once
+#include <QJsonObject>
+#include <TGlobal>
+#include <utility>
+
+class THttpRequest;
 
 
-constexpr auto SERVICE_SOURCE_FILE_TEMPLATE = "#include \"api%name%service.h\"\n"
-                                              "#include \"objects/%name%.h\"\n"
-                                              "#include <TreeFrogModel>\n"
-                                              "\n\n"
-                                              "QJsonObject Api%clsname%Service::index()\n"
-                                              "{\n"
-                                              "    auto %varname%List = %clsname%::getAll();\n"
-                                              "    QJsonObject json = {{\"data\", tfConvertToJsonArray(%varname%List)}};\n"
-                                              "    return json;\n"
-                                              "}\n"
-                                              "\n"
-                                              "QJsonObject Api%clsname%Service::get(%arg%)\n"
-                                              "{\n"
-                                              "    auto %varname% = %clsname%::get(%id%);\n"
-                                              "    QJsonObject json = {{\"data\", %varname%.toJsonObject()}};\n"
-                                              "    return json;\n"
-                                              "}\n"
-                                              "\n"
-                                              "QJsonObject Api%clsname%Service::create(THttpRequest &request)\n"
-                                              "{\n"
-                                              "    QJsonObject json;\n"
-                                              "    auto %varname% = request.jsonData().toVariant().toMap();\n"
-                                              "    auto model = %clsname%::create(%varname%);\n"
-                                              "\n"
-                                              "    if (model.isNull()) {\n"
-                                              "        json.insert(\"error\", QJsonObject({{\"message\", \"Internal Server Error\"}}));\n"
-                                              "    } else {\n"
-                                              "        json.insert(\"data\", model.toJsonObject());\n"
-                                              "    }\n"
-                                              "    return json;\n"
-                                              "}\n"
-                                              "\n"
-                                              "QJsonObject Api%clsname%Service::save(THttpRequest &request, %arg%)\n"
-                                              "{\n"
-                                              "    QJsonObject json;\n"
-                                              "    auto model = %clsname%::get(%id%);\n"
-                                              "\n"
-                                              "    if (model.isNull()) {\n"
-                                              "        json.insert(\"error\", QJsonObject({{\"message\", \"Not found\"}}));\n"
-                                              "        return json;\n"
-                                              "    }\n"
-                                              "\n"
-                                              "    auto %varname% = request.jsonData();\n"
-                                              "    model.setProperties(%varname%);\n"
-                                              "\n"
-                                              "    if (!model.save()) {\n"
-                                              "        json.insert(\"error\", QJsonObject({{\"message\", \"Internal Server Error\"}}));\n"
-                                              "    } else {\n"
-                                              "        json.insert(\"data\", model.toJsonObject());\n"
-                                              "    }\n"
-                                              "    return json;\n"
-                                              "}\n"
-                                              "\n"
-                                              "QJsonObject Api%clsname%Service::remove(%arg%)\n"
-                                              "{\n"
-                                              "    QJsonObject json;\n"
-                                              "    auto %varname% = %clsname%::get(%id%);\n"
-                                              "\n"
-                                              "    if (%varname%.remove()) {\n"
-                                              "        json.insert(\"status\", \"OK\");\n"
-                                              "    }\n"
-                                              "    return json;\n"
-                                              "}\n"
-                                              "\n";
+class T_MODEL_EXPORT Api%clsname%Service {
+public:
+    using Response = std::pair<Tf::StatusCode, QJsonObject>;
+
+    Response index(const THttpRequest &request);
+    Response get(%arg%);
+    Response create(const THttpRequest &request);
+    Response save(const THttpRequest &request, %arg%);
+    Response remove(%arg%);
+};
+
+)";
 
 
-ApiServiceGenerator::ApiServiceGenerator(const QString &service, const QList<QPair<QString, QMetaType::Type>> &fields, int pkIdx) :
-    _serviceName(service), _fieldList(fields), _pkIndex(pkIdx)
+constexpr auto SERVICE_SOURCE_FILE_TEMPLATE = R"(#include "api%name%service.h"
+#include "objects/%name%.h"
+#include "sqlobjects/%name%object.h"
+#include <TreeFrogModel>
+#include <THttpRequest>
+%include%#include <algorithm>
+
+constexpr int DEFAULT_LIMIT = 50;
+constexpr int MAX_LIMIT = 100;
+
+// Properties that clients can set. The others in a request are ignored.
+static const QStringList writableProperties = {
+%writable%};
+
+
+static Api%clsname%Service::Response error(Tf::StatusCode status, const QString &message, const QJsonObject &fields = QJsonObject())
+{
+    QJsonObject err {{"message", message}};
+    if (!fields.isEmpty()) {
+        err.insert("fields", fields);  // messages of the properties
+    }
+    return {status, {{"error", err}}};
+}
+
+
+static QVariantMap writableValues(const QJsonObject &json)
+{
+    QVariantMap values;
+    for (auto &name : writableProperties) {
+        if (json.contains(name)) {
+            values.insert(name, json.value(name).toVariant());
+        }
+    }
+    return values;
+}
+
+
+// GET ?page=1&limit=50
+Api%clsname%Service::Response Api%clsname%Service::index(const THttpRequest &request)
+{
+    const int page = std::clamp(request.queryItemValue("page").toInt(), 1, 1000000);
+    int limit = request.queryItemValue("limit").toInt();
+    limit = (limit > 0) ? std::min(limit, MAX_LIMIT) : DEFAULT_LIMIT;
+    const auto list = tfGetModelListByCriteria<%clsname%, %clsname%Object>(TCriteria(), %clsname%Object::%idenum%, Tf::AscendingOrder, limit, (page - 1) * limit);
+
+    QJsonObject json {
+        {"data", tfConvertToJsonArray(list)},
+        {"total", %clsname%::count()},
+        {"page", page},
+        {"limit", limit},
+    };
+    return {Tf::StatusCode::OK, json};
+}
+
+
+Api%clsname%Service::Response Api%clsname%Service::get(%arg%)
+{
+    const auto model = %clsname%::get(%id%);
+    if (model.isNull()) {
+        return error(Tf::StatusCode::NotFound, "Not found");
+    }
+    return {Tf::StatusCode::OK, {{"data", model.toJsonObject()}}};
+}
+
+
+Api%clsname%Service::Response Api%clsname%Service::create(const THttpRequest &request)
+{
+    if (!request.jsonData().isObject()) {
+        return error(Tf::StatusCode::BadRequest, "The body must be a JSON object");
+    }
+
+    const QJsonObject json = request.jsonData().object();
+%valuesdecl% values = writableValues(json);
+%createpk%
+    // Validate the values here. If they are invalid, return the messages:
+    //   return error(Tf::StatusCode::UnprocessableContent, "Invalid values", {{"name", "message"}});
+
+    const auto model = %clsname%::create(values);
+    if (model.isNull()) {
+        return error(Tf::StatusCode::InternalServerError, "Failed to create");
+    }
+    return {Tf::StatusCode::Created, {{"data", model.toJsonObject()}}};
+}
+
+
+Api%clsname%Service::Response Api%clsname%Service::save(const THttpRequest &request, %arg%)
+{
+    if (!request.jsonData().isObject()) {
+        return error(Tf::StatusCode::BadRequest, "The body must be a JSON object");
+    }
+
+    auto model = %clsname%::get(%id%);
+    if (model.isNull()) {
+        return error(Tf::StatusCode::NotFound, "Not found");
+    }
+
+    const QJsonObject json = request.jsonData().object();
+%checklock%    const QVariantMap values = writableValues(json);
+
+    // Validate the values here. If they are invalid, return the messages:
+    //   return error(Tf::StatusCode::UnprocessableContent, "Invalid values", {{"name", "message"}});
+
+    // The properties that aren't in the request are not changed
+    model.setProperties(values);
+%update%    return {Tf::StatusCode::OK, {{"data", model.toJsonObject()}}};
+}
+
+
+Api%clsname%Service::Response Api%clsname%Service::remove(%arg%)
+{
+    auto model = %clsname%::get(%id%);
+    if (model.isNull()) {
+        return error(Tf::StatusCode::NotFound, "Not found");
+    }
+
+%remove%    return {Tf::StatusCode::NoContent, {}};
+}
+)";
+
+
+constexpr auto CREATE_PRIMARY_KEY_TEMPLATE = R"(
+    // The primary key isn't generated by the database
+    const QVariant key = json.value("%id%").toVariant();
+    if (key.toString().isEmpty()) {
+        return error(Tf::StatusCode::UnprocessableContent, "Invalid values", {{"%id%", "Required"}});
+    }
+    if (!%clsname%::get(key.value<%idtype%>()).isNull()) {
+        return error(Tf::StatusCode::Conflict, "Already exists");
+    }
+    values.insert("%id%", key);
+)";
+
+constexpr auto CHECK_LOCK_TEMPLATE = R"(    if (json.contains("%lockrev%") && json.value("%lockrev%").toInt() != model.%lockrev%()) {
+        return error(Tf::StatusCode::Conflict, "Updated by another request");
+    }
+
+)";
+
+constexpr auto EXECUTE_TEMPLATE = R"(    if (!model.%function%()) {
+        return error(Tf::StatusCode::InternalServerError, "Failed to %function%");
+    }
+)";
+
+constexpr auto EXECUTE_WITH_LOCK_TEMPLATE = R"(    try {
+        if (!model.%function%()) {
+            return error(Tf::StatusCode::InternalServerError, "Failed to %function%");
+        }
+    } catch (const SqlException &) {  // The lock revision has been changed
+        return error(Tf::StatusCode::Conflict, "Updated by another request");
+    }
+)";
+
+// Properties that are set by the framework
+const QStringList excludedProperties = {
+    "createdAt",
+    "updatedAt",
+    "modifiedAt",
+    "lockRevision",
+};
+
+
+ApiServiceGenerator::ApiServiceGenerator(const QString &service, const QList<QPair<QString, QMetaType::Type>> &fields, int pkIdx, int autoValIdx, int lockRevIdx) :
+    _serviceName(service), _fieldList(fields), _pkIndex(pkIdx), _autoValueIndex(autoValIdx), _lockRevIndex(lockRevIdx)
 {
 }
 
@@ -124,13 +223,35 @@ bool ApiServiceGenerator::generate(const QString &dstDir) const
         pair = _fieldList[_pkIndex];
     }
 
-    PlaceholderList replaceList = {
+    QString writable;
+    for (int i = 0; i < _fieldList.count(); ++i) {
+        const QString name = fieldNameToVariableName(_fieldList[i].first);
+        if (i != _pkIndex && i != _autoValueIndex && !excludedProperties.contains(name, Qt::CaseInsensitive)) {
+            writable += "    \"" + name + "\",\n";
+        }
+    }
+
+    const PlaceholderList baseList = {
         {"name", _serviceName.toLower()},
         {"clsname", _serviceName},
-        {"var", fieldNameToVariableName(pair.first)},
-        {"varname", enumNameToVariableName(_serviceName)},
         {"arg", ModelGenerator::createParam(pair.second, pair.first)},
         {"id", fieldNameToVariableName(pair.first)},
+        {"idenum", fieldNameToEnumName(pair.first)},
+        {"idtype", QString::fromLatin1(QMetaType(pair.second).name())},
+        {"lockrev", (_lockRevIndex >= 0) ? fieldNameToVariableName(_fieldList[_lockRevIndex].first) : QString()},
+    };
+    const bool lock = (_lockRevIndex >= 0);
+    const bool keyRequired = (_pkIndex != _autoValueIndex);
+    const QString execute = lock ? EXECUTE_WITH_LOCK_TEMPLATE : EXECUTE_TEMPLATE;
+
+    const PlaceholderList replaceList = baseList + PlaceholderList {
+        {"include", lock ? "#include <TfException>\n" : ""},
+        {"writable", writable},
+        {"valuesdecl", keyRequired ? "    QVariantMap" : "    const QVariantMap"},
+        {"createpk", keyRequired ? replaceholder(CREATE_PRIMARY_KEY_TEMPLATE, baseList) : QString()},
+        {"checklock", lock ? replaceholder(CHECK_LOCK_TEMPLATE, baseList) : QString()},
+        {"update", replaceholder(execute, {{"function", "update"}})},
+        {"remove", replaceholder(execute, {{"function", "remove"}})},
     };
 
     // Generates a service header file

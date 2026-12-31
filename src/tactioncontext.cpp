@@ -69,6 +69,7 @@ static bool isCsrfProtectedMethod(Tf::HttpMethod method)
     case Tf::HttpMethod::Head:
     case Tf::HttpMethod::Options:
     case Tf::HttpMethod::Trace:
+    case Tf::HttpMethod::Query:  // Safe method. HTML forms can't send it
         return false;
     default:
         return true;
@@ -145,6 +146,19 @@ void TActionContext::execute(THttpRequest &request)
         // Call controller method
         TDispatcher<TActionController> ctlrDispatcher(route.controller);
         _currController = ctlrDispatcher.object();
+
+        QByteArray allowedMethods;  // Not empty if only the method differs from the routes
+        if (!route.exists) {
+            allowedMethods = TUrlRoute::instance().allowedMethods(components);
+            if (!allowedMethods.isEmpty() && _currController) {
+                if (ctlrDispatcher.hasMethod(route.action)) {
+                    allowedMethods.clear();  // The default routing is available
+                } else {
+                    _currController = nullptr;
+                }
+            }
+        }
+
         if (_currController) {
             _currController->setActionName(route.action);
             _currController->setArguments(route.params);
@@ -221,7 +235,11 @@ void TActionContext::execute(THttpRequest &request)
                 path = route.controller;
             }
 
-            if (method == Tf::HttpMethod::Get) {  // GET Method
+            if (method == Tf::HttpMethod::Options && !allowedMethods.isEmpty()) {
+                responseHeader.setRawHeader(QByteArrayLiteral("Allow"), allowedMethods);
+                responseBytes = writeResponse(Tf::StatusCode::NoContent, responseHeader, QByteArray(), nullptr, 0);
+
+            } else if (method == Tf::HttpMethod::Get || method == Tf::HttpMethod::Head) {
                 QString canonicalPath = QUrl(QStringLiteral(".")).resolved(QUrl(path)).toString().mid(1);
                 QFile reqPath(Tf::app()->publicPath() + canonicalPath);
                 QFileInfo fi(reqPath);
@@ -255,7 +273,10 @@ void TActionContext::execute(THttpRequest &request)
                         responseBytes = writeResponse(Tf::StatusCode::NotModified, responseHeader);
                     }
                 } else {
-                    if (!route.exists) {
+                    if (!allowedMethods.isEmpty()) {
+                        responseHeader.setRawHeader(QByteArrayLiteral("Allow"), allowedMethods);
+                        responseBytes = writeResponse(Tf::StatusCode::MethodNotAllowed, responseHeader);
+                    } else if (!route.exists) {
                         responseBytes = writeResponse(Tf::StatusCode::NotFound, responseHeader);
                     } else {
                         // Routing not empty, redirect.
@@ -265,8 +286,9 @@ void TActionContext::execute(THttpRequest &request)
                     }
                 }
 
-            } else if (method == Tf::HttpMethod::Post) {
-                responseBytes = writeResponse(Tf::StatusCode::BadRequest, responseHeader);
+            } else if (!allowedMethods.isEmpty()) {
+                responseHeader.setRawHeader(QByteArrayLiteral("Allow"), allowedMethods);
+                responseBytes = writeResponse(Tf::StatusCode::MethodNotAllowed, responseHeader);
             } else {
                 responseBytes = writeResponse(Tf::StatusCode::BadRequest, responseHeader);
             }
@@ -297,6 +319,7 @@ void TActionContext::execute(THttpRequest &request)
 
     _accessLogger.write();  // Writes access log
     _currController = nullptr;
+    _httpRequest = nullptr;  // The caller may respond with an error after deleting the request
 }
 
 
@@ -473,9 +496,21 @@ int64_t TActionContext::writeResponse(Tf::StatusCode statusCode, THttpResponseHe
 
 int64_t TActionContext::writeResponse(THttpResponseHeader &header, QIODevice *body, int64_t length)
 {
+    if (header.statusCode() == Tf::StatusCode::NoContent) {
+        // Has neither the body nor Content-Length
+        header.removeAllRawHeaders(QByteArrayLiteral("Content-Length"));
+        body = nullptr;
+    } else {
+        header.setContentLength(length);
+        tSystemDebug("content-length: {}", (qint64)header.contentLength());
+    }
 
-    header.setContentLength(length);
-    tSystemDebug("content-length: {}", (qint64)header.contentLength());
+    // The response to HEAD has the same header as the one to GET. Checks the method in the
+    // request line because the client doesn't read the body even if the method is overridden
+    if (_httpRequest && _httpRequest->realMethod() == Tf::HttpMethod::Head) {
+        body = nullptr;
+    }
+
     header.setRawHeader(QByteArrayLiteral("Server"), QByteArrayLiteral("TreeFrog server"));
     header.setCurrentDate();
 
