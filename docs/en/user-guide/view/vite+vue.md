@@ -73,13 +73,28 @@ Before proceeding to scaffold generation, please ensure that the database has be
   created   views/blog/show.erb
   created   views/blog/create.erb
   created   views/blog/save.erb
+  created   frontend/src/types/Blog.ts
   created   frontend/src/components/BlogIndex.vue
   created   frontend/src/components/BlogShow.vue
   created   frontend/src/components/BlogCreate.vue
   created   frontend/src/components/BlogSave.vue
 ```
 
-Along with the ERB files, Vue files have also been generated. Let us take a look at index.erb.
+Along with the ERB files, Vue files have also been generated. _Blog.ts_ defines the TypeScript type of the data passed to them, which is made from the columns of the table. If you change the columns, run `tspawn scaffold` again or edit the file. You don't need to install TypeScript for the build.
+
+```
+// The JSON object of the model Blog
+export type Blog = {
+  id: number
+  title: string
+  body: string
+  createdAt: string
+  updatedAt: string
+  lockRevision: number
+}
+```
+
+Let us take a look at index.erb.
 
 ```
 <% tfetch(QJsonObject, props); %>

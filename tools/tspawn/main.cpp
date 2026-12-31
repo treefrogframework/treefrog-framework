@@ -556,6 +556,25 @@ int deleteScaffold(const QString &name)
 
         // Removes the sub-directory
         rmpath(D_VIEWS + str);
+
+        // Removes the Vue components and the type; their names have the case of the model name
+        if (!quit && templateSystem == TemplateSystem::Vite_Vue) {
+            const QString frontendDir = "frontend/src/";
+            const QStringList components = {str + "index.vue", str + "show.vue", str + "create.vue", str + "save.vue"};
+            QStringList files;
+
+            for (auto &file : QDir(frontendDir + "components").entryList(QDir::Files)) {
+                if (components.contains(file, Qt::CaseInsensitive)) {
+                    files << "components/" + file;
+                }
+            }
+            for (auto &file : QDir(frontendDir + "types").entryList(QDir::Files)) {
+                if (!file.compare(str + ".ts", Qt::CaseInsensitive)) {
+                    files << "types/" + file;
+                }
+            }
+            rmfiles(files, allRemove, quit, frontendDir);
+        }
     }
     return 0;
 }

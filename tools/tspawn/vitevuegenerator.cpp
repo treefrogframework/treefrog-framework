@@ -26,10 +26,15 @@ constexpr auto PAGE_TEMPLATE =
     "</body>\n"
     "</html>\n";
 
+constexpr auto TYPE_TEMPLATE =
+    "// The JSON object of the model %ClassName%\n"
+    "export type %ClassName% = {\n"
+    "%properties%"
+    "}\n";
+
 constexpr auto INDEX_VUE_TEMPLATE =
     "<script setup lang=\"ts\">\n"
-    "type %ClassName% = {\n"
-    "}\n"
+    "import type { %ClassName% } from '../types/%ClassName%'\n"
     "\n"
     "defineProps<{\n"
     "    items: %ClassName%[]\n"
@@ -85,8 +90,7 @@ constexpr auto INDEX_VUE_TEMPLATE =
 
 constexpr auto SHOW_VUE_TEMPLATE =
     "<script setup lang=\"ts\">\n"
-    "type %ClassName% = {\n"
-    "}\n"
+    "import type { %ClassName% } from '../types/%ClassName%'\n"
     "\n"
     "defineProps<{\n"
     "    item: %ClassName%\n"
@@ -110,12 +114,11 @@ constexpr auto SHOW_VUE_TEMPLATE =
 
 constexpr auto CREATE_VUE_TEMPLATE =
     "<script setup lang=\"ts\">\n"
-    "type %ClassName% = {\n"
-    "}\n"
+    "import type { %ClassName% } from '../types/%ClassName%'\n"
     "\n"
     "defineProps<{\n"
-    "    item: %ClassName%\n"
-    "    error: string\n"
+    "    item?: Partial<%ClassName%>\n"
+    "    error?: string\n"
     "}>()\n"
     "\n"
     "const token = document.querySelector('meta[name=\"authenticity_token\"]')?.getAttribute('content') ?? \"\"\n"
@@ -139,11 +142,10 @@ constexpr auto CREATE_VUE_TEMPLATE =
 
 constexpr auto SAVE_VUE_TEMPLATE =
     "<script setup lang=\"ts\">\n"
-    "type %ClassName% = {\n"
-    "}\n"
+    "import type { %ClassName% } from '../types/%ClassName%'\n"
     "\n"
     "defineProps<{\n"
-    "    item: %ClassName%\n"
+    "    item: Partial<%ClassName%>\n"
     "    error: string\n"
     "}>()\n"
     "\n"
@@ -181,6 +183,42 @@ const QStringList excludedColumn = {
 
 namespace {
 
+// Returns the TypeScript type of the JSON value that QJsonObject::fromVariantMap()
+// creates from a value of the type
+QString typeScriptType(QMetaType::Type type)
+{
+    switch (type) {
+    case QMetaType::Bool:
+        return QStringLiteral("boolean");
+    case QMetaType::Short:
+    case QMetaType::UShort:
+    case QMetaType::Int:
+    case QMetaType::UInt:
+    case QMetaType::Long:
+    case QMetaType::ULong:
+    case QMetaType::LongLong:
+    case QMetaType::ULongLong:
+    case QMetaType::Float:
+    case QMetaType::Double:
+        return QStringLiteral("number");
+    case QMetaType::Char:  // not a number
+    case QMetaType::SChar:
+    case QMetaType::UChar:
+    case QMetaType::QString:
+    case QMetaType::QByteArray:
+    case QMetaType::QDate:
+    case QMetaType::QTime:
+    case QMetaType::QDateTime:
+    case QMetaType::QUuid:
+        return QStringLiteral("string");
+    case QMetaType::QStringList:
+        return QStringLiteral("string[]");
+    default:
+        return QStringLiteral("unknown");
+    }
+}
+
+
 const QStringList excludedDirName = {
     "layouts",
     "partial",
@@ -204,7 +242,7 @@ bool ViteVueGenerator::generate(const QString &dstDir) const
     QString varName = enumNameToVariableName(_viewName);
     const QPair<QString, QMetaType::Type> &pkFld = _fieldList[_primaryKeyIndex];
     QString pkVarName = fieldNameToVariableName(pkFld.first);
-    QString th, td, showitems, entryitems, edititems;
+    QString th, td, showitems, entryitems, edititems, properties;
 
     // Generates view files
     for (int i = 0; i < _fieldList.count(); ++i) {
@@ -212,6 +250,8 @@ bool ViteVueGenerator::generate(const QString &dstDir) const
 
         QString icap = fieldNameToCaption(p.first);
         QString ivar = fieldNameToVariableName(p.first);
+
+        properties += "  " + ivar + ": " + typeScriptType(p.second) + "\n";
 
         showitems += "  <dt>";
         showitems += icap;
@@ -261,6 +301,7 @@ bool ViteVueGenerator::generate(const QString &dstDir) const
         {"showitems", showitems},
         {"entryitems", entryitems},
         {"edititems", edititems},
+        {"properties", properties},
     };
 
     // Reserved word check
@@ -289,6 +330,12 @@ bool ViteVueGenerator::generate(const QString &dstDir) const
         if (!fw.write(output, false)) {
             return false;
         }
+    }
+
+    // Type of the props
+    fw.setFilePath(dir.path() + "/../../frontend/src/types/" + _viewName + ".ts");
+    if (!fw.write(replaceholder(TYPE_TEMPLATE, replaceList), false)) {
+        return false;
     }
 
     // Vue files

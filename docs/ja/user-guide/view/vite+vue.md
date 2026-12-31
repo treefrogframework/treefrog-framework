@@ -73,13 +73,28 @@ _src/main.js_ と _vite.config.js_ は TreeFrog 用のファイルです。_fron
   created   views/blog/show.erb
   created   views/blog/create.erb
   created   views/blog/save.erb
+  created   frontend/src/types/Blog.ts
   created   frontend/src/components/BlogIndex.vue
   created   frontend/src/components/BlogShow.vue
   created   frontend/src/components/BlogCreate.vue
   created   frontend/src/components/BlogSave.vue
 ```
 
-ERBファイルとともに、Vueファイルも作成されました。index.erb を見てみましょう。
+ERBファイルとともに、Vueファイルも作成されました。_Blog.ts_ は、Vueファイルに渡すデータの TypeScript の型を、テーブルの列から定義したものです。列を変更したときは、`tspawn scaffold` を再度実行するか、このファイルを編集してください。ビルドするために TypeScript をインストールする必要はありません。
+
+```
+// The JSON object of the model Blog
+export type Blog = {
+  id: number
+  title: string
+  body: string
+  createdAt: string
+  updatedAt: string
+  lockRevision: number
+}
+```
+
+index.erb を見てみましょう。
 ```
 <% tfetch(QJsonObject, props); %>
 <!DOCTYPE html>
