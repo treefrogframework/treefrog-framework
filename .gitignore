@@ -17,6 +17,9 @@ Gemfile.lock
 **/moc_predefs.h
 **/CMakeFiles/
 !3rdparty/**/Makefile
+3rdparty/glog-*/build/
+3rdparty/xxHash-*/build/
+3rdparty/*/tests/
 
 # Linux
 *.o

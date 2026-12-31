@@ -17,7 +17,7 @@ TreeFrog is a full-stack web framework in C++20 on Qt 6, built with qmake.
 | `tools/tfmanager` | `treefrog` command: starts and watches the server processes |
 | `tools/tfserver` | `tadpole`: the application server process |
 | `tools/tspawn` | Generator of applications and scaffolds |
-| `tools/tmake` | Converter from templates (ERB, Otama) to C++ |
+| `tools/tmake` | Converter from templates (ERB) to C++ |
 | `defaults/` | Files that `tspawn` copies to new applications |
 | `docs/` | Web site and user guide (Jekyll), in `en`, `ja` and `ch` |
 | `3rdparty/` | Bundled libraries. Don't modify |
@@ -69,6 +69,10 @@ src/test/testall.sh                                    # all; cleans and rebuild
 - KVS: `TRedis`, `TMemcached`, `TMongoQuery` → `t*driver` → `TKvsDatabasePool`.
   The drivers of Redis and memcached use `TTcpSocket`, which doesn't depend on
   the sockets of Qt.
+- Scaffolds: `TemplateSystem` in an application's `development.ini` selects the
+  view and service generators in `tools/tspawn`: `erbgenerator`,
+  `vueerbgenerator` and `vueservicegenerator` (Vue from a CDN),
+  `vitevuegenerator` and `vitevueservicegenerator` (Vite and `.vue` files).
 - Platform code is in files with the suffix `_linux`, `_unix`, `_macx`, `_win`,
   `_freebsd` or `_qt`, selected in `src/corelib.pro`.
 

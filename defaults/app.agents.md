@@ -23,6 +23,7 @@ TreeFrog is not Rails or Django. Don't guess API names; look them up:
 | `models/sqlobjects/` | O/R mapping classes, one for each table |
 | `views/<controller>/<action>.erb` | Templates, in lower case |
 | `views/layouts/`, `views/partial/` | Layouts and partial templates |
+| `frontend/` | Vite project with the Vue components, only for `vite+vue` |
 | `helpers/` | Validators and shared classes |
 | `config/` | `application.ini`, `database.ini`, `routes.cfg`, and others |
 | `public/` | Static files |
@@ -104,6 +105,52 @@ void BlogService::show(int id)                 // models/blogservice.cpp
   request in its members or in static variables.
 - Input: `request().formItems("blog")` for `blog[title]`,
   `request().queryItemValue("q")`, `request().jsonData()`.
+
+## UI with Vue.js
+
+`tspawn scaffold` can generate the UI in Vue 3. `TemplateSystem` in
+`config/development.ini` selects what it generates; `tspawn new <app> --template
+<value>` sets it for a new application:
+
+- `erb`: HTML on the server, without Vue
+- `vue`: Vue in each `.erb`, loaded from a CDN. No Node.js or build is needed
+- `vite+vue`: `.erb` and the components
+  `frontend/src/components/Blog{Index,Show,Create,Save}.vue`. For a richer UI
+
+Changing it affects only the files generated later, so the three can be mixed in
+one application.
+
+With `vite+vue`, each page is still an action (MPA): no SPA router or Web API is
+needed. The service passes the data as JSON, and the component receives its keys
+as props. Forms are sent by an ordinary POST with `authenticity_token`.
+
+```cpp
+QJsonObject props {{"items", Blog::getAllJson()}};   // models/blogservice.cpp
+texport(props);
+```
+
+```erb
+<div data-vue-component="BlogIndex"></div>
+<script id="BlogIndex-props" type="application/json"><%==$ props %></script>
+```
+
+Set up once, before the first scaffold. `tspawn` doesn't do this:
+
+1. `yarn create vite frontend --template vue && cd frontend && yarn`
+2. Replace `frontend/src/main.js` with code that mounts the component named in
+   `data-vue-component`, and add `build` to `vite.config.js` (`manifest: true`,
+   `outDir: '../public'`, input `src/main.js`). Copy both from
+   https://www.treefrogframework.org/en/user-guide/view/vite+vue.html
+
+- Development: run `yarn dev` in `frontend/` (port 5173) with `treefrog -e dev`.
+  A change of `.vue` needs no build; a change of C++ or `.erb` needs `make`.
+- Otherwise: `yarn build` in `frontend/`, then restart the server. It writes to
+  `public/assets/` and `public/.vite/`, so don't edit them. If `main.js` imports
+  CSS, add `<%== viteStyleSheetTag("src/main.js") %>` next to
+  `viteScriptTag()` in the `.erb`.
+- To add a page, add the action, an `.erb` with the two elements above, and the
+  component in `frontend/src/components/`.
+- `curl` shows only the JSON of the props. Check the display in a browser.
 
 ## Database
 
