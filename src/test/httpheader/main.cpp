@@ -15,7 +15,45 @@ private slots:
     void parseRequestVariantList();
     void parseRequestVariantMap_data();
     void parseRequestVariantMap();
+    void bearerToken_data();
+    void bearerToken();
 };
+
+
+void TestHttpHeader::bearerToken_data()
+{
+    QTest::addColumn<QByteArray>("header");
+    QTest::addColumn<QByteArray>("token");
+
+    QTest::newRow("RFC 6750") << QByteArray("Authorization: Bearer mF_9.B5f-4.1JqM") << QByteArray("mF_9.B5f-4.1JqM");
+    QTest::newRow("lower case") << QByteArray("authorization: bearer abc") << QByteArray("abc");
+    QTest::newRow("spaces") << QByteArray("Authorization:  Bearer   abc ") << QByteArray("abc");
+    QTest::newRow("all characters") << QByteArray("Authorization: Bearer aZ09-._~+/==") << QByteArray("aZ09-._~+/==");
+    QTest::newRow("none") << QByteArray("X: a") << QByteArray();
+    QTest::newRow("empty") << QByteArray("Authorization: ") << QByteArray();
+    QTest::newRow("no token") << QByteArray("Authorization: Bearer ") << QByteArray();
+    QTest::newRow("no space") << QByteArray("Authorization: Bearerabc") << QByteArray();
+    QTest::newRow("tab") << QByteArray("Authorization: Bearer\tabc") << QByteArray();
+    QTest::newRow("Basic") << QByteArray("Authorization: Basic YTpi") << QByteArray();
+    QTest::newRow("token only") << QByteArray("Authorization: abc") << QByteArray();
+    QTest::newRow("two tokens") << QByteArray("Authorization: Bearer abc def") << QByteArray();
+    QTest::newRow("comma") << QByteArray("Authorization: Bearer abc,def") << QByteArray();
+    QTest::newRow("quoted") << QByteArray("Authorization: Bearer \"abc\"") << QByteArray();
+    QTest::newRow("only =") << QByteArray("Authorization: Bearer ==") << QByteArray();
+    QTest::newRow("= in the middle") << QByteArray("Authorization: Bearer a=b") << QByteArray();
+    QTest::newRow("8 bit") << QByteArray("Authorization: Bearer ab\xe9") << QByteArray();
+    QTest::newRow("two fields") << QByteArray("Authorization: Bearer abc\r\nAuthorization: Bearer def") << QByteArray();
+}
+
+
+void TestHttpHeader::bearerToken()
+{
+    QFETCH(QByteArray, header);
+    QFETCH(QByteArray, token);
+
+    const THttpRequest req(THttpRequestHeader("GET /?access_token=abc HTTP/1.1\r\nHost: x\r\n" + header + "\r\n\r\n"), QByteArray(), QHostAddress(), nullptr);
+    QCOMPARE(req.bearerToken(), token);
+}
 
 
 void TestHttpHeader::parseParamExists_data()

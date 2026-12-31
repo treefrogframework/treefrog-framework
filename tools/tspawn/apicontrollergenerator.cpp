@@ -21,7 +21,8 @@ constexpr auto CONTROLLER_HEADER_FILE_TEMPLATE = R"(#pragma once
 
 
 // This API has no authentication; anyone who can access the server can change
-// the data. Check the user in preFilter() before you publish it.
+// the data. Check the user in preFilter() before you publish it; see the example
+// in the source file.
 class T_CONTROLLER_EXPORT Api%clsname%Controller : public ApplicationController {
     Q_OBJECT
 public:
@@ -51,6 +52,20 @@ constexpr auto CONTROLLER_SOURCE_FILE_TEMPLATE = R"(#include "api%name%controlle
 
 static Api%clsname%Service service;
 
+/*
+// Example of the authentication with a Bearer token. findUser() is a function of
+// your application that verifies the token. Declare preFilter() in the header too:
+//   bool preFilter() override;
+bool Api%clsname%Controller::preFilter()
+{
+    const auto user = findUser(request().bearerToken());
+    if (user.isNull()) {
+        renderUnauthorized();
+        return false;
+    }
+    return true;
+}
+*/
 
 void Api%clsname%Controller::index()
 {

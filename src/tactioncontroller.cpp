@@ -714,6 +714,57 @@ bool TActionController::renderErrorResponse(Tf::StatusCode statusCode)
 }
 
 /*!
+  Renders 401 Unauthorized with the header WWW-Authenticate of the Bearer scheme
+  (RFC 6750), whose realm is \a realm. The body and the return value are the same
+  as those of renderErrorResponse().
+
+  The error code "invalid_token" is included only if the request has a Bearer
+  token. If the user is authenticated but has no permission, use
+  renderErrorResponse(Tf::StatusCode::Forbidden) instead.
+
+  \code
+  bool ApiBlogController::preFilter()
+  {
+      if (!isValidToken(request().bearerToken())) {  // function of the application
+          renderUnauthorized();
+          return false;
+      }
+      return true;
+  }
+  \endcode
+  \sa THttpRequest::bearerToken()
+*/
+bool TActionController::renderUnauthorized(const QByteArray &realm)
+{
+    if ((int)_rendered > 0) {
+        Tf::warn("Has rendered already: {}", (className() + '#' + activeAction()));
+        return false;
+    }
+
+    QByteArray challenge = "Bearer realm=\"";
+    for (char c : realm) {
+        if (c == '"' || c == '\\') {
+            challenge += '\\';
+        }
+        if ((uchar)c >= 0x20 && c != 0x7f) {  // Except control characters
+            challenge += c;
+        }
+    }
+    challenge += '"';
+
+    for (const auto &field : httpRequest().header().rawHeaders(QByteArrayLiteral("Authorization"))) {
+        const QByteArray scheme = field.trimmed().split(' ').first().toLower();
+        if (scheme == "bearer") {
+            challenge += ", error=\"invalid_token\"";
+            break;
+        }
+    }
+
+    _response.header().setRawHeader(QByteArrayLiteral("WWW-Authenticate"), challenge);
+    return renderErrorResponse(Tf::StatusCode::Unauthorized);
+}
+
+/*!
   Returns the layout class name. Internal use.
  */
 QString TActionController::layoutClassName(const QString &layout)

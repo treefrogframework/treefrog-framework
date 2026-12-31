@@ -214,6 +214,124 @@ $ curl -sS http://localhost:8800/api/blog/1
 {"data":{"body":"hello world","id":1,"title":"Hello"}}
 ```
 
+## Bearer トークンによる認証
+
+Bearer トークン（[RFC 6750](https://www.rfc-editor.org/rfc/rfc6750.html){:target="_blank"}）は、リクエストごとに `Authorization` ヘッダで送信されるトークンです。フレームワークは次の2つの関数を提供します。トークンの形式、保存方法、検証はアプリケーションで決めます。
+
+- リクエストの `bearerToken()` は、`Authorization: Bearer` ヘッダのトークンを返します。正しいトークンがない場合は空を返します。
+- コントローラの `renderUnauthorized()` は、ステータスコード 401 を `WWW-Authenticate` ヘッダを付けて返します。
+
+ここでは、ランダムな文字列をトークンとして発行する例を示します。[認証](/ja/user-guide/helper-reference/authentication.html){:target="_blank"}の章のユーザモデルクラス `User` を使用します。
+
+まず、トークンのテーブル、モデル、コントローラを作成します。`expires_at` は 1970 年からの秒数です。PostgreSQL と MySQL では、INTEGER の代わりに BIGINT を使ってください。
+
+```sql
+ > CREATE TABLE api_token ( token_hash VARCHAR(64) PRIMARY KEY, username VARCHAR(128) NOT NULL, expires_at INTEGER NOT NULL );
+```
+
+```
+ $ tspawn model api_token
+ $ tspawn controller apilogin create
+```
+
+`ApiToken` クラスに2つの関数を追加します。データベースが漏洩してもトークンを使われないように、ハッシュだけを保存します。
+
+models/objects/apitoken.h
+
+```c++
+    static QByteArray issue(const QString &username);
+    static ApiToken authenticate(const QByteArray &token);
+```
+
+models/objects/apitoken.cpp
+
+```c++
+#include <QCryptographicHash>
+#include <QRandomGenerator>
+
+static QString hashToken(const QByteArray &token)
+{
+    return QCryptographicHash::hash(token, QCryptographicHash::Sha256).toHex();
+}
+
+// 新しいトークンを返す。後からデータベースで調べることはできない
+QByteArray ApiToken::issue(const QString &username)
+{
+    quint32 random[8];  // 256 ビット
+    QRandomGenerator::system()->fillRange(random);
+    const QByteArray token = QByteArray((const char *)random, sizeof(random)).toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
+    const auto expiresAt = QDateTime::currentSecsSinceEpoch() + 30 * 24 * 3600;  // 30 日間
+
+    const auto model = ApiToken::create(hashToken(token), username, expiresAt);
+    return model.isNull() ? QByteArray() : token;
+}
+
+// トークンが存在しないか期限切れの場合は、null オブジェクトを返す
+ApiToken ApiToken::authenticate(const QByteArray &token)
+{
+    if (token.isEmpty()) {
+        return ApiToken();
+    }
+    const auto model = ApiToken::get(hashToken(token));
+    return (model.expiresAt() > QDateTime::currentSecsSinceEpoch()) ? model : ApiToken();
+}
+```
+
+認証したユーザにトークンを返すアクションを実装します。`objects/apitoken.h` と `objects/user.h` をインクルードし、生成された `ApiBlogController` と同じように、ヘッダで `sessionEnabled()` と `csrfProtectionEnabled()` が false を返すようにオーバーライドします。
+
+```c++
+void ApiloginController::create()
+{
+    const QJsonObject json = request().jsonData().object();
+    const auto user = User::authenticate(json["username"].toString(), json["password"].toString());
+    if (user.isNull()) {
+        renderUnauthorized();
+        return;
+    }
+    const QByteArray token = ApiToken::issue(user.username());
+    renderJson(QJsonObject {{"token", QString::fromLatin1(token)}});
+}
+```
+
+*config/routes.cfg* にルートを追加します。
+
+```
+post /api/login  Apilogin.create
+```
+
+API の `preFilter()` でトークンを確認します。ヘッダに `bool preFilter() override;` を宣言してください。
+
+```c++
+bool ApiBlogController::preFilter()
+{
+    const auto token = ApiToken::authenticate(request().bearerToken());
+    if (token.isNull()) {
+        renderUnauthorized();
+        return false;
+    }
+    return true;
+}
+```
+
+`token.username()` でユーザ名がわかります。ユーザに権限がない場合は、401 ではなく、`renderErrorResponse(Tf::StatusCode::Forbidden)` でステータスコード 403 を返します。ログアウトするには、`token.remove()` でトークンを削除します。
+
+```
+$ curl -sS -X POST -H "Content-Type: application/json" -d '{"username":"alice","password":"secret"}'  http://localhost:8800/api/login
+{"token":"XsXLxBDcBgHeDaf8x6mStZIotWMZE8K1z3eGGysw8kU"}
+
+$ curl -sS -H "Authorization: Bearer XsXLxBDcBgHeDaf8x6mStZIotWMZE8K1z3eGGysw8kU"  http://localhost:8800/api/blog
+{"data":[],"limit":50,"page":1,"total":0}
+
+$ curl -sS -i -H "Accept: application/json"  http://localhost:8800/api/blog
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer realm="api"
+  :
+{"status":401,"title":"Unauthorized","type":"about:blank"}
+```
+
+- トークンは、持っている人なら誰でも使えます。HTTPS を使用し、トークンをログや URL に書かないでください。
+- 外部のサービスが発行した JWT を使用する場合は、`bearerToken()` の値を JWT のライブラリに渡してください。フレームワークは JWT を検証しません。
+
 ## 別のオリジンのページから呼び出す（CORS）
 
 ブラウザは初期状態では、別のオリジンのページが API のレスポンスを読むことを許可しません。オリジンとはスキーム、ホスト、ポートの組み合わせのことで、`http://localhost:5173` と `http://localhost:8800` は別のオリジンです。許可するには、オリジンを *config/application.ini* に指定して、サーバを再起動します。

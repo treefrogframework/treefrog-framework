@@ -15,6 +15,7 @@
 #include <THttpRequest>
 #include <THttpUtility>
 #include <TMultipartFormData>
+#include <algorithm>
 
 
 const QMap<QString, Tf::HttpMethod> methodHash = {
@@ -601,6 +602,38 @@ QByteArray THttpRequest::cookie(const QString &name) const
 QList<TCookie> THttpRequest::cookies() const
 {
     return _d->header.cookies();
+}
+
+/*!
+  Returns the Bearer token in the Authorization header (RFC 6750), or an empty
+  array if there is no such token, it's malformed or there are two or more
+  Authorization headers. The tokens in the form and in the query aren't supported.
+
+  It only extracts the token. The application must verify it.
+  \sa TActionController::renderUnauthorized()
+*/
+QByteArray THttpRequest::bearerToken() const
+{
+    const QByteArrayList fields = _d->header.rawHeaders(QByteArrayLiteral("Authorization"));
+    if (fields.count() != 1) {
+        return QByteArray();
+    }
+
+    const QByteArray value = fields.first().trimmed();
+    if (value.left(7).toLower() != "bearer ") {
+        return QByteArray();
+    }
+
+    // 1*( ALPHA / DIGIT / "-" / "." / "_" / "~" / "+" / "/" ) *"="
+    const QByteArray token = value.mid(7).trimmed();
+    auto it = std::find_if_not(token.begin(), token.end(), [](char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+            || c == '-' || c == '.' || c == '_' || c == '~' || c == '+' || c == '/';
+    });
+    if (it == token.begin() || !std::all_of(it, token.end(), [](char c) { return c == '='; })) {
+        return QByteArray();
+    }
+    return token;
 }
 
 /*!

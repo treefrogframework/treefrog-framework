@@ -76,6 +76,7 @@ public:
     TMultipartFormData &multipartFormData();
     QByteArray cookie(const QString &name) const;
     QList<TCookie> cookies() const;
+    QByteArray bearerToken() const;
     QHostAddress clientAddress() const { return _d->clientAddress; }
     QHostAddress originatingClientAddress() const;
     QByteArray originatingHost() const;

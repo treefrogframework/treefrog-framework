@@ -3,6 +3,7 @@
 //
 #include <TfTest/TfTest>
 #include "turingserver.h"
+#include "bearertoken.h"
 #include "exceptions.h"
 #include "invalidrequest.h"
 #include "methods.h"
@@ -102,6 +103,16 @@ public slots:
             file.close();
         }
         sendFile(RemoveFile, "application/octet-stream", QString(), true);
+    }
+    void bearer()
+    {
+        if (httpRequest().bearerToken() == "valid") {
+            renderText("ok");
+        } else if (httpRequest().hasQueryItem("realm")) {
+            renderUnauthorized(httpRequest().queryItemValue("realm").toLatin1());
+        } else {
+            renderUnauthorized();
+        }
     }
     void forbidden() { renderErrorResponse(Tf::StatusCode::Forbidden); }
     void exception()
@@ -305,6 +316,8 @@ private slots:
     void acceptHeader();
     void problemDetails_data();
     void problemDetails();
+    void bearerToken_data();
+    void bearerToken();
     void connectionClose_data();
     void connectionClose();
     void largeResponse();
@@ -457,6 +470,18 @@ void TestUringServer::problemDetails_data()
 void TestUringServer::problemDetails()
 {
     checkProblem();
+}
+
+
+void TestUringServer::bearerToken_data()
+{
+    addBearerTokens();
+}
+
+
+void TestUringServer::bearerToken()
+{
+    checkBearerToken();
 }
 
 

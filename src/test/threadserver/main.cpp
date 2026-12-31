@@ -4,6 +4,7 @@
 #include <TfTest/TfTest>
 #include "tthreadapplicationserver.h"
 #include "../uringserver/client.h"
+#include "../uringserver/bearertoken.h"
 #include "../uringserver/exceptions.h"
 #include "../uringserver/invalidrequest.h"
 #include "../uringserver/methods.h"
@@ -59,6 +60,16 @@ public slots:
         renderText("flushed");
         flushResponse();
     }
+    void bearer()
+    {
+        if (httpRequest().bearerToken() == "valid") {
+            renderText("ok");
+        } else if (httpRequest().hasQueryItem("realm")) {
+            renderUnauthorized(httpRequest().queryItemValue("realm").toLatin1());
+        } else {
+            renderUnauthorized();
+        }
+    }
     void forbidden() { renderErrorResponse(Tf::StatusCode::Forbidden); }
     void exception()
     {
@@ -111,6 +122,8 @@ private slots:
     void acceptHeader();
     void problemDetails_data();
     void problemDetails();
+    void bearerToken_data();
+    void bearerToken();
     void requestBody_data();
     void requestBody();
     void ambiguousRequest_data();
@@ -241,6 +254,18 @@ void TestThreadServer::problemDetails_data()
 void TestThreadServer::problemDetails()
 {
     checkProblem();
+}
+
+
+void TestThreadServer::bearerToken_data()
+{
+    addBearerTokens();
+}
+
+
+void TestThreadServer::bearerToken()
+{
+    checkBearerToken();
 }
 
 

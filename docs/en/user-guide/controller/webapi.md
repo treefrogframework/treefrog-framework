@@ -214,6 +214,124 @@ $ curl -sS http://localhost:8800/api/blog/1
 {"data":{"body":"hello world","id":1,"title":"Hello"}}
 ```
 
+## Authentication with a Bearer token
+
+A Bearer token ([RFC 6750](https://www.rfc-editor.org/rfc/rfc6750.html){:target="_blank"}) is sent in the `Authorization` header of each request. The framework provides these two functions; the format, the storage and the verification of the token are up to the application.
+
+- `bearerToken()` of the request returns the token in the `Authorization: Bearer` header, or an empty value if there is no valid one.
+- `renderUnauthorized()` of the controller returns the status code 401 with the `WWW-Authenticate` header.
+
+The following is an example that issues a random string as the token. The user model class `User` in [Authentication](/en/user-guide/helper-reference/authentication.html){:target="_blank"} is used.
+
+First, create a table of the tokens, a model and a controller. `expires_at` is the time in seconds since 1970; use BIGINT instead of INTEGER in PostgreSQL and MySQL.
+
+```sql
+ > CREATE TABLE api_token ( token_hash VARCHAR(64) PRIMARY KEY, username VARCHAR(128) NOT NULL, expires_at INTEGER NOT NULL );
+```
+
+```
+ $ tspawn model api_token
+ $ tspawn controller apilogin create
+```
+
+Add two functions to the class `ApiToken`. Only the hash of the token is saved, so that the tokens can't be used even if the database leaks.
+
+models/objects/apitoken.h
+
+```c++
+    static QByteArray issue(const QString &username);
+    static ApiToken authenticate(const QByteArray &token);
+```
+
+models/objects/apitoken.cpp
+
+```c++
+#include <QCryptographicHash>
+#include <QRandomGenerator>
+
+static QString hashToken(const QByteArray &token)
+{
+    return QCryptographicHash::hash(token, QCryptographicHash::Sha256).toHex();
+}
+
+// Returns a new token, which can't be read from the database afterwards
+QByteArray ApiToken::issue(const QString &username)
+{
+    quint32 random[8];  // 256 bits
+    QRandomGenerator::system()->fillRange(random);
+    const QByteArray token = QByteArray((const char *)random, sizeof(random)).toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
+    const auto expiresAt = QDateTime::currentSecsSinceEpoch() + 30 * 24 * 3600;  // 30 days
+
+    const auto model = ApiToken::create(hashToken(token), username, expiresAt);
+    return model.isNull() ? QByteArray() : token;
+}
+
+// Returns a null object if the token is unknown or has expired
+ApiToken ApiToken::authenticate(const QByteArray &token)
+{
+    if (token.isEmpty()) {
+        return ApiToken();
+    }
+    const auto model = ApiToken::get(hashToken(token));
+    return (model.expiresAt() > QDateTime::currentSecsSinceEpoch()) ? model : ApiToken();
+}
+```
+
+Implement the action that returns a token to an authenticated user. Include `objects/apitoken.h` and `objects/user.h`, and override `sessionEnabled()` and `csrfProtectionEnabled()` to return false in the header, as in the generated `ApiBlogController`.
+
+```c++
+void ApiloginController::create()
+{
+    const QJsonObject json = request().jsonData().object();
+    const auto user = User::authenticate(json["username"].toString(), json["password"].toString());
+    if (user.isNull()) {
+        renderUnauthorized();
+        return;
+    }
+    const QByteArray token = ApiToken::issue(user.username());
+    renderJson(QJsonObject {{"token", QString::fromLatin1(token)}});
+}
+```
+
+Add the route to *config/routes.cfg*.
+
+```
+post /api/login  Apilogin.create
+```
+
+Check the token in `preFilter()` of the API. Declare `bool preFilter() override;` in the header.
+
+```c++
+bool ApiBlogController::preFilter()
+{
+    const auto token = ApiToken::authenticate(request().bearerToken());
+    if (token.isNull()) {
+        renderUnauthorized();
+        return false;
+    }
+    return true;
+}
+```
+
+`token.username()` is the name of the user. If the user has no permission, return `renderErrorResponse(Tf::StatusCode::Forbidden)`, whose status code is 403, instead of 401. To log out, remove the token by `token.remove()`.
+
+```
+$ curl -sS -X POST -H "Content-Type: application/json" -d '{"username":"alice","password":"secret"}'  http://localhost:8800/api/login
+{"token":"XsXLxBDcBgHeDaf8x6mStZIotWMZE8K1z3eGGysw8kU"}
+
+$ curl -sS -H "Authorization: Bearer XsXLxBDcBgHeDaf8x6mStZIotWMZE8K1z3eGGysw8kU"  http://localhost:8800/api/blog
+{"data":[],"limit":50,"page":1,"total":0}
+
+$ curl -sS -i -H "Accept: application/json"  http://localhost:8800/api/blog
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer realm="api"
+  :
+{"status":401,"title":"Unauthorized","type":"about:blank"}
+```
+
+- Anyone who has a token can use it. Use HTTPS, and don't write tokens to logs or URLs.
+- To use JWTs issued by an external service, pass the value of `bearerToken()` to a library for JWT. The framework doesn't verify them.
+
 ## Call from a page of another origin (CORS)
 
 By default, browsers don't allow the pages of other origins to read the responses of the API. An origin is the combination of the scheme, the host and the port, so `http://localhost:5173` and `http://localhost:8800` are different origins. To allow it, specify the origins in *config/application.ini* and restart the server.

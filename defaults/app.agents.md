@@ -111,7 +111,8 @@ void BlogService::show(int id)                 // models/blogservice.cpp
   `request().queryItemValue("q")`, `request().jsonData()`.
 
 `tspawn api` adds the routes to `config/routes.cfg`. The generated API has no
-authentication: check the user in `preFilter()`. Its values aren't validated
+authentication: check the user in `preFilter()`, for example with
+`request().bearerToken()` and `renderUnauthorized()`. Its values aren't validated
 either: add the checks to `create()` and `save()` of the service. `search()`
 (`QUERY /api/blog`) ignores the conditions in the body until you implement them.
 
