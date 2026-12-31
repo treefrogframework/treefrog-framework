@@ -131,6 +131,7 @@ private slots:
     void smuggling();
     void pipeline_data();
     void pipeline();
+    void emptyLines();
     void rejectedWhileSending_data();
     void rejectedWhileSending();
     void responseBody();
@@ -380,6 +381,34 @@ void TestThreadServer::pipeline()
     for (int i = 0; i < count; i++) {
         QVERIFY(client.receive().body == "[" + (header.isEmpty() ? body : QByteArray("form")) + "]");
         QCOMPARE(client.receive().body, "[" + QByteArray::number(i) + "]");
+    }
+}
+
+
+// Empty lines before a request, which some clients send after a body, are ignored
+void TestThreadServer::emptyLines()
+{
+    const QByteArray post = "POST /test/body HTTP/1.1\r\nHost: x\r\nContent-Length: 3\r\n\r\nabc";
+    const QByteArray get = "GET /test/echo?s=a HTTP/1.1\r\nHost: x\r\n\r\n";
+
+    for (const char *lines : {"\r\n", "\r\n\r\n", "\r\n\r\n\r\n"}) {
+        Client client;
+        // At the same time
+        client.send(lines + post + lines + get + lines);
+        QCOMPARE(client.receive().body, "[abc]");
+        QCOMPARE(client.receive().body, "[a]");
+        // Separately
+        client.send(post + lines);
+        QCOMPARE(client.receive().body, "[abc]");
+        Tf::msleep(50);
+        client.send(get);
+        QCOMPARE(client.receive().body, "[a]");
+        // Byte by byte
+        for (char c : lines + get) {
+            client.send(QByteArray(1, c));
+            Tf::msleep(1);
+        }
+        QCOMPARE(client.receive().body, "[a]");
     }
 }
 

@@ -168,6 +168,18 @@ TUringTask TUringCoroutine::start(int socketDescriptor)
                 readBuffer.resize(readBuffer.size() + len);
             }
             received = false;
+
+            if (header.isEmpty()) {
+                // Ignores empty lines before the request line (RFC 9112, section 2.2)
+                while (readBuffer.startsWith("\r\n")) {
+                    readBuffer.remove(0, 2);
+                }
+                if (readBuffer.isEmpty()) {
+                    receiveTimer.invalidate();  // Still idle, the next request hasn't started
+                    continue;
+                }
+            }
+
             if (!receiveTimer.isValid()) {
                 receiveTimer.start();
             }

@@ -313,7 +313,7 @@ bool THttpSocket::waitForReadyReadRequest(int msecs)
 
     int64_t len = 0;
     // The next request may have been received together with the previous one (HTTP pipelining)
-    const bool received = (_lengthToRead < 0 && _readBuffer.indexOf(Tf::CRLFCRLF) > 0);
+    const bool received = (_lengthToRead < 0 && _readBuffer.contains(Tf::CRLFCRLF));
 
     if (!received) {
         // remove() may leave a space at the beginning, which capacity() includes. reserve() removes it.
@@ -344,6 +344,11 @@ bool THttpSocket::waitForReadyReadRequest(int msecs)
             }
 
         } else if (_lengthToRead < 0) {
+            // Ignores empty lines before the request line (RFC 9112, section 2.2)
+            while (_readBuffer.startsWith("\r\n")) {
+                _readBuffer.remove(0, 2);
+            }
+
             int idx = _readBuffer.indexOf(Tf::CRLFCRLF);
             if (idx > 0) {
                 if (_header.isEmpty()) {

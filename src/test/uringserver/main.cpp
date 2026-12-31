@@ -336,6 +336,7 @@ private slots:
     void requestBody_data();
     void requestBody();
     void pipeline();
+    void emptyLines();
     void invalidRequest_data();
     void invalidRequest();
     void leakOfDescriptors();
@@ -736,6 +737,41 @@ void TestUringServer::pipeline()
     for (int i = 0; i < 500; i++) {
         QCOMPARE(client.receive().body, "[" + QByteArray::number(i) + "]");
     }
+}
+
+
+// Empty lines before a request, which some clients send after a body, are ignored
+void TestUringServer::emptyLines()
+{
+    const QByteArray post = "POST /test/body HTTP/1.1\r\nHost: x\r\nContent-Length: 3\r\n\r\nabc";
+    const QByteArray get = "GET /test/echo?s=a HTTP/1.1\r\nHost: x\r\n\r\n";
+
+    for (const char *lines : {"\r\n", "\r\n\r\n", "\r\n\r\n\r\n"}) {
+        Client client;
+        // At the same time
+        client.send(lines + post + lines + get + lines);
+        QCOMPARE(client.receive().body, "3");
+        QCOMPARE(client.receive().body, "[a]");
+        // Separately
+        client.send(post + lines);
+        QCOMPARE(client.receive().body, "3");
+        Tf::msleep(50);
+        client.send(get);
+        QCOMPARE(client.receive().body, "[a]");
+        // Byte by byte
+        for (char c : lines + get) {
+            client.send(QByteArray(1, c));
+            Tf::msleep(1);
+        }
+        QCOMPARE(client.receive().body, "[a]");
+    }
+
+    // The connection is idle, so it is closed without the response 408
+    Client client;
+    client.send(post + "\r\n");
+    QCOMPARE(client.receive().body, "3");
+    Tf::msleep(5500);  // HttpKeepAliveTimeout is 5
+    QVERIFY(client.isClosed());
 }
 
 
