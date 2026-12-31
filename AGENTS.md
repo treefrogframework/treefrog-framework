@@ -51,6 +51,9 @@ src/test/testall.sh                                    # all; cleans and rebuild
 
 - `redis`, `memcached`, `mongodb` and `sqlquery` (PostgreSQL, MySQL) need the
   servers. Check whether a test was skipped before saying that it passed.
+- `tools/test/` has the tests of the installed tools, scripts named as their
+  directories: `serverstop` (stopping the servers) and `releasetest` (generates
+  and builds applications). Set `LD_LIBRARY_PATH` to `src` to use the library in it.
 - For a bug fix, add a test that fails first, then fix the bug.
 - Add a new test directory to `SUBDIRS` in `src/test/test.pro`.
 

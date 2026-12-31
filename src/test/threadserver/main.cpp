@@ -553,7 +553,7 @@ int main(int argc, char *argv[])
     }
     serverPort = ntohs(addr.sin_port);
 
-    auto *server = TThreadApplicationServer::instance(sd);
+    auto *server = TThreadApplicationServer::instance(sd, &app);  // Owned by the app, as in tfserver
     if (!server->start(false)) {
         return 1;
     }

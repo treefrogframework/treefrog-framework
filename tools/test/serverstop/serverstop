@@ -1,0 +1,136 @@
+#!/bin/bash
+
+#
+# Tests of stopping the servers: starts an application by the installed treefrog
+# command, stops it by '-k stop' and Ctrl+C, and checks that the server process
+# exits normally and soon. No build is needed, because the application has only a
+# static file.
+#
+# To test the library before the installation, set LD_LIBRARY_PATH to src.
+#
+BASEDIR=$(cd $(dirname $0) && pwd)
+APPROOT=$BASEDIR/stopapp
+TREEFROG=treefrog
+PORT=8886
+URL=http://127.0.0.1:$PORT
+MAX_SECONDS=4  # less than HttpKeepAliveTimeout and the limit of waiting for the threads, 10 seconds
+
+cleanup()
+{
+  [ -n "$manager" ] && kill -KILL -$manager 2>/dev/null  # process group
+  rm -rf $APPROOT
+}
+
+fail()
+{
+  echo "NG: $*"
+  [ -f $APPROOT/log/treefrog.log ] && cat $APPROOT/log/treefrog.log
+  exit 1
+}
+
+create_app()
+{
+  rm -rf $APPROOT
+  mkdir -p $APPROOT/config $APPROOT/log $APPROOT/public $APPROOT/tmp || exit 1
+  echo "abc" > $APPROOT/public/a.txt
+  cat > $APPROOT/config/application.ini <<EOF
+[General]
+ListenAddress=127.0.0.1
+MultiProcessingModule=$1
+SystemLogFile=log/treefrog.log
+HttpKeepAliveTimeout=30
+MPM.thread.MaxAppServers=1
+MPM.uring.MaxAppServers=1
+MPM.epoll.MaxAppServers=1
+EOF
+}
+
+# Tests a way to stop:  test_stop mpm kstop|ctrlc closed|idle|receiving [options of treefrog]
+test_stop()
+{
+  local mpm=$1 how=$2 client=$3 name="$*" i start line
+  shift 3
+  create_app $mpm
+  cd $APPROOT
+
+  $TREEFROG "$@" -p $PORT . &
+  manager=$!  # Also the ID of the process group, because of 'set -m'
+
+  for i in `seq 100`; do
+    curl -s -m 5 -o /dev/null $URL/a.txt && break
+    sleep 0.1
+  done
+  [ "`curl -s -m 5 $URL/a.txt`" = "abc" ] || fail "$name: no response from the server"
+
+  # Keeps the connection after a response
+  if [ "$client" = "idle" ]; then
+    exec 3<>/dev/tcp/127.0.0.1/$PORT
+    printf 'GET /a.txt HTTP/1.1\r\nHost: localhost\r\n\r\n' >&3
+    read -t 5 line <&3
+    [[ "$line" == "HTTP/1.1 200"* ]] || fail "$name: no response"
+  fi
+
+  # The server has received a part of the request
+  if [ "$client" = "receiving" ]; then
+    exec 3<>/dev/tcp/127.0.0.1/$PORT
+    printf 'POST /a.txt HTTP/1.1\r\nHost: localhost\r\nContent-Length: 6\r\n\r\nabc' >&3
+    sleep 0.3
+  fi
+
+  start=$SECONDS
+  if [ "$how" = "ctrlc" ]; then
+    kill -INT -$manager  # Sent to the process group, as a terminal does
+  else
+    $TREEFROG -k stop . >/dev/null || fail "$name: -k stop"
+  fi
+
+  # The request must be completed, though the server is stopping
+  if [ "$client" = "receiving" ]; then
+    sleep 1.5
+    printf 'def' >&3
+    read -t 5 line <&3
+    [[ "$line" == "HTTP/1.1 "* ]] || fail "$name: request in progress lost"
+  fi
+
+  for i in `seq 150`; do
+    kill -0 -$manager 2>/dev/null || break
+    sleep 0.1
+  done
+  kill -0 -$manager 2>/dev/null && fail "$name: still running"
+  [ $((SECONDS - start)) -le $MAX_SECONDS ] || fail "$name: took $((SECONDS - start)) seconds"
+  wait $manager || fail "$name: exit code $?"
+  manager=
+  exec 3>&-
+
+  # The exit code of treefrog is 0 even if the server process crashed
+  grep -F "servers shutdown completed" log/treefrog.log >/dev/null || fail "$name: not completed"
+  grep -E "tfserver error detected|Detected a server crashed" log/treefrog.log >/dev/null && fail "$name: crashed"
+  echo "OK: $name"
+}
+
+
+## Main ##
+exec < /dev/null
+trap 'cleanup' EXIT
+trap 'exit 1' 2 3 15
+set -m  # Runs treefrog in its own process group
+
+$TREEFROG -v || exit 1
+
+mpms=thread
+[ "`uname`" = "Linux" ] && mpms="thread uring"
+
+for mpm in $mpms; do
+  for how in kstop ctrlc; do
+    for client in closed idle; do
+      test_stop $mpm $how $client
+      test_stop $mpm $how $client -r  # auto-reload mode
+    done
+  done
+  test_stop $mpm ctrlc receiving
+done
+
+echo
+echo "Test completed."
+
+#EOF

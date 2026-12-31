@@ -6,6 +6,7 @@
  */
 
 #include "tsystemglobal.h"
+#include <QPointer>
 #include <TActionThread>
 #include <TThreadApplicationServer>
 #include <TWebApplication>
@@ -52,17 +53,21 @@ void TThreadApplicationServer::timerEvent(QTimerEvent *event)
     }
 }
 
-
+/*!
+  Returns the server of this process, which is created with the \a listeningSocket
+  and the \a parent by the first call. The parent owns the server. If it's not
+  specified, the server isn't deleted until the process ends.
+*/
 TThreadApplicationServer *TThreadApplicationServer::instance(int listeningSocket, QObject *parent)
 {
-    static std::unique_ptr<TThreadApplicationServer> instance;
+    static QPointer<TThreadApplicationServer> instance;  // Not a smart pointer to own it, or it would be deleted twice
     static std::once_flag once;
 
     std::call_once(once, [&]() {
         if (listeningSocket <= 0) {
             throw StandardException("Invalid socket", __FILE__, __LINE__);
         }
-        instance.reset(new TThreadApplicationServer(listeningSocket, parent));
+        instance = new TThreadApplicationServer(listeningSocket, parent);
     });
-    return instance.get();
+    return instance;
 }

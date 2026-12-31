@@ -110,9 +110,8 @@ stop_app()
   $TREEFROG -k status && fail "still running"
   curl -s -m 5 -o /dev/null $URL/ && fail "still listening"
 
-  # The manager logs 'tfserver error detected(1)' also when it stops the server normally
   if [ "$1" != "ignore_errors" ]; then
-    grep -E ' (ERROR|FATAL) ' log/treefrog.log | grep -vF 'tfserver error detected(1)' && fail "errors in treefrog.log"
+    grep -E ' (ERROR|FATAL) ' log/treefrog.log && fail "errors in treefrog.log"
   fi
   ok "stop"
 }

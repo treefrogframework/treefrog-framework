@@ -31,6 +31,7 @@ constexpr int SHUTDOWN_SEND = SHUT_WR;
 
 namespace {
 std::atomic<int> threadCounter(0);
+std::atomic<bool> stopping(false);  // The server is stopping
 }
 
 
@@ -40,8 +41,15 @@ int TActionThread::threadCount()
 }
 
 
+/*!
+  Waits for the threads to finish the requests in progress, up to \a msec
+  milliseconds. Connections waiting for the next request are closed soon. Call
+  this only when the server stops. Returns true if all the threads finished.
+*/
 bool TActionThread::waitForAllDone(int msec)
 {
+    stopping = true;
+
     int cnt;
     QElapsedTimer time;
     time.start();
@@ -144,6 +152,9 @@ void TActionThread::run()
                 // Do not keep-alive
                 _keepAlive = false;
             }
+            if (stopping) [[unlikely]] {
+                _keepAlive = false;
+            }
 
             TActionContext::execute(request);
 
@@ -219,6 +230,10 @@ THttpRequest TActionThread::readRequest(THttpSocket *socket)
 
         if (socket->state() != QAbstractSocket::ConnectedState) {
             break;
+        }
+
+        if (stopping && socket->_lengthToRead < 0 && socket->_readBuffer.isEmpty()) [[unlikely]] {
+            break;  // No request is being received
         }
 
         // Check idle timeout
