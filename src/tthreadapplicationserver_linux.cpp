@@ -9,6 +9,7 @@
 #include "tkvsdatabasepool.h"
 #include "tpublisher.h"
 #include "tsqldatabasepool.h"
+#include "tcorspolicy.h"
 #include "tsystemglobal.h"
 #include <TActionThread>
 #include <TAppSettings>
@@ -66,6 +67,7 @@ bool TThreadApplicationServer::start(bool debugMode)
         TPublisher::instance();
     }
 
+    TCorsPolicy::instance();  // Checks the settings
     TStaticInitializeThread::exec();
     QThread::start();
     return true;

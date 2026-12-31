@@ -9,6 +9,7 @@
 #include "tpublisher.h"
 #include "tsqldatabasepool.h"
 #include "tsystembus.h"
+#include "tcorspolicy.h"
 #include "tsystemglobal.h"
 #include "turlroute.h"
 #include "turingcoroutine.h"
@@ -153,6 +154,7 @@ bool TUringServer::start(bool debugMode)
         TPublisher::instance();
     }
 
+    TCorsPolicy::instance();  // Checks the settings
     TStaticInitializeThread::exec();
     QThread::start();
     return true;

@@ -214,6 +214,31 @@ $ curl -sS http://localhost:8800/api/blog/1
 {"data":{"body":"hello world","id":1,"title":"Hello"}}
 ```
 
+## Call from a page of another origin (CORS)
+
+By default, browsers don't allow the pages of other origins to read the responses of the API. An origin is the combination of the scheme, the host and the port, so `http://localhost:5173` and `http://localhost:8800` are different origins. To allow it, specify the origins in *config/application.ini* and restart the server.
+
+```
+Cors.AllowedOrigins="https://www.example.com, http://localhost:5173"
+```
+
+<div class="table-div" markdown="1">
+
+| Setting | Default | Meaning |
+| ------- | ------- | ------- |
+| Cors.AllowedOrigins | (empty) | Origins whose pages can read the responses, or `*` for all. If empty, CORS is disabled |
+| Cors.AllowedHeaders | Content-Type, Authorization | Request headers that the pages can send |
+| Cors.ExposedHeaders | (empty) | Response headers that scripts can read in addition to the basic ones, such as `Location` |
+| Cors.AllowCredentials | false | Allows requests with cookies. It can't be used with `*` |
+| Cors.MaxAge | 600 | Seconds during which browsers can cache the result of the preflight request |
+
+</div><br>
+
+The settings apply to the whole application, including the error responses and the static files. Origins are compared as a whole: write them without a path or a trailing `/`, and wildcards such as `https://*.example.com` can't be used. The framework answers the preflight request, which is the OPTIONS request sent by browsers in advance, without calling `preFilter()` or the action.
+
+- <span style="color: #b22222">**CORS is not an access control.**</span> The requests from other origins reach the server and may be processed; only reading the responses is prevented. Authentication and the CSRF protection are still necessary.
+- The session cookie is sent within the same site, for example from `app.example.com` to `api.example.com`, but not from another site.
+
 ## Summary
 
 We were able to generate simple Web API by scaffolding.

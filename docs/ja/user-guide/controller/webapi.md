@@ -214,6 +214,31 @@ $ curl -sS http://localhost:8800/api/blog/1
 {"data":{"body":"hello world","id":1,"title":"Hello"}}
 ```
 
+## 別のオリジンのページから呼び出す（CORS）
+
+ブラウザは初期状態では、別のオリジンのページが API のレスポンスを読むことを許可しません。オリジンとはスキーム、ホスト、ポートの組み合わせのことで、`http://localhost:5173` と `http://localhost:8800` は別のオリジンです。許可するには、オリジンを *config/application.ini* に指定して、サーバを再起動します。
+
+```
+Cors.AllowedOrigins="https://www.example.com, http://localhost:5173"
+```
+
+<div class="table-div" markdown="1">
+
+| 設定 | デフォルト | 意味 |
+| ---- | ---------- | ---- |
+| Cors.AllowedOrigins | （空） | レスポンスを読むことを許可するオリジン。`*` はすべて。空の場合、CORS は無効 |
+| Cors.AllowedHeaders | Content-Type, Authorization | ページが送信できるリクエストヘッダ |
+| Cors.ExposedHeaders | （空） | 基本的なものに加えて、スクリプトが読めるレスポンスヘッダ。`Location` など |
+| Cors.AllowCredentials | false | クッキーを伴うリクエストを許可する。`*` とは併用できない |
+| Cors.MaxAge | 600 | ブラウザがプリフライトリクエストの結果をキャッシュできる秒数 |
+
+</div><br>
+
+この設定は、エラーのレスポンスや静的ファイルも含めて、アプリケーション全体に適用されます。オリジンは全体が一致するかどうかで比較されます。パスや末尾の `/` を付けずに記述してください。`https://*.example.com` のようなワイルドカードは使用できません。ブラウザが事前に送信する OPTIONS リクエスト（プリフライトリクエスト）にはフレームワークが応答し、`preFilter()` やアクションは呼び出されません。
+
+- <span style="color: #b22222">**CORS はアクセス制御ではありません。**</span>別のオリジンからのリクエストもサーバに届き、処理されることがあります。制限されるのはレスポンスを読むことだけです。認証と CSRF 対策は別に必要です。
+- セッションのクッキーは、`app.example.com` から `api.example.com` のように同じサイト内であれば送信されますが、別のサイトからは送信されません。
+
 ## まとめ
 
 スキャフォールディングでシンプルな Web API を作成することができました。

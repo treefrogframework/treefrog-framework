@@ -6,6 +6,7 @@
  */
 
 #include "tabstractwebsocket.h"
+#include "tcorspolicy.h"
 #include "thttpsocket.h"
 #include "tpublisher.h"
 #include "tsessionmanager.h"
@@ -233,7 +234,19 @@ void TActionContext::execute(THttpRequest &request)
             }
         }
 
-        if (_currController) {
+        if (TCorsPolicy::instance().isPreflight(reqHeader)) [[unlikely]] {
+            // Responds without calling the action. Browsers check the method of the actual request
+            _currController = nullptr;
+            QByteArray methods = route.exists ? TUrlRoute::instance().allowedMethods(components) : allowedMethods;
+            if (methods.isEmpty()) {
+                methods = QByteArrayLiteral("GET, HEAD, POST, PUT, PATCH, DELETE, QUERY");
+            }
+            TCorsPolicy::instance().setPreflightHeaders(reqHeader, methods, responseHeader);
+            const int responseBytes = writeResponse(Tf::StatusCode::NoContent, responseHeader, QByteArray(), nullptr, 0);
+            _accessLogger.setResponseBytes(responseBytes);
+            _accessLogger.setStatusCode(responseHeader.statusCode());
+
+        } else if (_currController) {
             _currController->setActionName(route.action);
             _currController->setArguments(route.params);
             _currController->setContext(this);
@@ -601,6 +614,10 @@ int64_t TActionContext::writeResponse(THttpResponseHeader &header, QIODevice *bo
     } else {
         header.setContentLength(length);
         tSystemDebug("content-length: {}", (qint64)header.contentLength());
+    }
+
+    if (_httpRequest) {
+        TCorsPolicy::instance().setHeaders(_httpRequest->header(), header);
     }
 
     // The response to HEAD has the same header as the one to GET. Checks the method in the

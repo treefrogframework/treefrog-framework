@@ -115,6 +115,9 @@ authentication: check the user in `preFilter()`. Its values aren't validated
 either: add the checks to `create()` and `save()` of the service. `search()`
 (`QUERY /api/blog`) ignores the conditions in the body until you implement them.
 
+To allow pages of other origins to call the API, set `Cors.AllowedOrigins` in
+`config/application.ini`. CORS isn't an access control.
+
 ## UI with Vue.js
 
 `tspawn scaffold` can generate the UI in Vue 3. `TemplateSystem` in

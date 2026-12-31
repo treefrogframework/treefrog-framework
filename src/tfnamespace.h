@@ -254,6 +254,12 @@ enum AppAttribute {
     SqlQueryLogFilePath,
     SqlQueryLogLayout,
     SqlQueryLogDateTimeFormat,
+    //
+    CorsAllowedOrigins,
+    CorsAllowedHeaders,
+    CorsExposedHeaders,
+    CorsAllowCredentials,
+    CorsMaxAge,
 };
 
 /*!
