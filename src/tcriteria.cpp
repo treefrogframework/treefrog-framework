@@ -42,6 +42,10 @@
   wildcards of LIKE, '%' and '_', in the values are effective.
 
   An empty criteria means no condition, i.e. all objects.
+
+  In a SQL database, a condition that isn't valid, such as TSql::Between with NULL,
+  or the string "abc" for a numeric property, outputs a warning and matches no
+  object, even if it's negated by the operator !.
   \sa TSqlORMapper, TMongoODMapper, TSql::ComparisonOperator, TMongo::ComparisonOperator
 */
 
@@ -163,7 +167,8 @@ TCriteria &TCriteria::add(int property, const QVariant &val)
   \li TSql::Equal, TSql::NotEqual, TSql::LessThan, TSql::GreaterThan,
   TSql::LessEqual, TSql::GreaterEqual
   \li TSql::Like, TSql::NotLike, TSql::ILike, TSql::NotILike
-  \li TSql::In, TSql::NotIn : \a val must be a QVariantList.
+  \li TSql::In, TSql::NotIn : \a val must be a QVariantList. If it's empty,
+  TSql::In matches no object and TSql::NotIn matches all objects.
 */
 TCriteria &TCriteria::add(int property, TSql::ComparisonOperator op, const QVariant &val)
 {

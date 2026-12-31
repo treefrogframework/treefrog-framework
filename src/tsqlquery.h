@@ -34,6 +34,7 @@ public:
     static QString formatValue(const QVariant &val, const QMetaType &type, const QSqlDriver *driver);
     static QString formatValue(const QVariant &val, const QSqlDriver *driver);
     static QString formatValue(const QVariant &val, const QSqlDatabase &database) { return formatValue(val, database.driver()); }
+    static bool isFormattable(const QVariant &val, const QMetaType &type);
 
 private:
     bool prepareQuery(const QString &query);

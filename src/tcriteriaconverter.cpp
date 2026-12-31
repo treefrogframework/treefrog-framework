@@ -43,6 +43,9 @@ const QMap<int, QString> formatHash = {
     {TSql::All, "ALL (%1)"},
 };
 
+// Neither true nor false, so an invalid condition matches no row even if it's negated
+constexpr auto INVALID_CONDITION = "1=NULL";
+
 
 QString TSql::formatArg(int op)
 {
@@ -59,4 +62,40 @@ QString TSql::formatArg(int op, const QString &a)
 QString TSql::formatArg(int op, const QString &a1, const QString &a2)
 {
     return formatHash.value(op).arg(a1, a2);
+}
+
+
+/*!
+  Returns the string of the value \a val that is compared with a column of the
+  \a type. If the column is a number and the value isn't, returns NULL, with which
+  the comparison matches no row.
+*/
+QString TSql::formatOperand(const QVariant &val, const QMetaType &type, const QSqlDatabase &database)
+{
+    if (!TSqlQuery::isFormattable(val, type)) {
+        Tf::warn("Invalid criteria, the value for a numeric column isn't a number. type:{}", val.typeName());
+        return QStringLiteral("NULL");
+    }
+    return TSqlQuery::formatValue(val, type, database);
+}
+
+
+/*!
+  Returns a condition that is always true or false, for an empty list.
+*/
+QString TSql::constantCondition(bool value)
+{
+    return value ? QStringLiteral("1=1") : QStringLiteral("1=0");
+}
+
+
+/*!
+  Outputs a warning and returns a condition that matches no row, even if it's
+  negated. An invalid condition must not be ignored, because all rows could be
+  updated or deleted.
+*/
+QString TSql::invalidCondition(const QString &name, int op)
+{
+    Tf::warn("Invalid criteria, which matches no row. column:{} operator:{}", name, op);
+    return QLatin1String(INVALID_CONDITION);
 }

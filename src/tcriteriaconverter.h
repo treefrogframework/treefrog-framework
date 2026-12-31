@@ -10,6 +10,9 @@ namespace TSql {
 T_CORE_EXPORT QString formatArg(int op);
 T_CORE_EXPORT QString formatArg(int op, const QString &a);
 T_CORE_EXPORT QString formatArg(int op, const QString &a1, const QString &a2);
+T_CORE_EXPORT QString formatOperand(const QVariant &val, const QMetaType &type, const QSqlDatabase &database);
+T_CORE_EXPORT QString constantCondition(bool value);
+T_CORE_EXPORT QString invalidCondition(const QString &name, int op);
 }
 
 /*!
@@ -93,6 +96,7 @@ protected:
     QString criteriaToString(const QVariant &cri) const;
     static QString criteriaToString(const QString &propertyName, const QMetaType &varType, TSql::ComparisonOperator op, const QVariant &val1, const QVariant &val2, const QSqlDatabase &database);
     static QString criteriaToString(const QString &propertyName, const QMetaType &varType, TSql::ComparisonOperator op1, TSql::ComparisonOperator op2, const QVariant &val, const QSqlDatabase &database);
+    static bool isList(const QVariant &val);
     static QString concat(const QString &s1, TCriteria::LogicalOperator op, const QString &s2);
 
 private:
@@ -130,23 +134,19 @@ inline QString TCriteriaConverter<T>::criteriaToString(const QVariant &var) cons
 
     } else if (var.canConvert<TCriteriaData>()) {
         TCriteriaData cri = var.value<TCriteriaData>();
-        if (cri.isEmpty()) {
-            return QString();
+        QString name = propertyName(cri.property, _database.driver(), _tableAlias);
+        if (cri.isEmpty() || name.isEmpty()) {
+            return TSql::invalidCondition(name, cri.op1);
         }
         cri.varType = variantType(cri.property);
 
-        QString name = propertyName(cri.property, _database.driver(), _tableAlias);
-        if (name.isEmpty()) {
-            return QString();
-        }
+        if (cri.op2 != TSql::Invalid) {
+            sqlString = criteriaToString(name, cri.varType, (TSql::ComparisonOperator)cri.op1, (TSql::ComparisonOperator)cri.op2, cri.val1, _database);
 
-        if (cri.op1 != TSql::Invalid && cri.op2 != TSql::Invalid && !cri.val1.isNull()) {
-            sqlString += criteriaToString(name, cri.varType, (TSql::ComparisonOperator)cri.op1, (TSql::ComparisonOperator)cri.op2, cri.val1, _database);
+        } else if (!cri.val1.isNull() && !cri.val2.isNull()) {
+            sqlString = criteriaToString(name, cri.varType, (TSql::ComparisonOperator)cri.op1, cri.val1, cri.val2, _database);
 
-        } else if (cri.op1 != TSql::Invalid && !cri.val1.isNull() && !cri.val2.isNull()) {
-            sqlString += criteriaToString(name, cri.varType, (TSql::ComparisonOperator)cri.op1, cri.val1, cri.val2, _database);
-
-        } else if (cri.op1 != TSql::Invalid) {
+        } else {
             switch (cri.op1) {
             case TSql::Equal:
             case TSql::NotEqual:
@@ -154,11 +154,15 @@ inline QString TCriteriaConverter<T>::criteriaToString(const QVariant &var) cons
             case TSql::GreaterThan:
             case TSql::LessEqual:
             case TSql::GreaterEqual:
+                sqlString += name + TSql::formatArg(cri.op1, TSql::formatOperand(cri.val1, cri.varType, _database));
+                break;
+
             case TSql::Like:
             case TSql::NotLike:
             case TSql::ILike:
             case TSql::NotILike:
-                sqlString += name + TSql::formatArg(cri.op1, TSqlQuery::formatValue(cri.val1, cri.varType, _database));
+                // The pattern is a string regardless of the type of the column
+                sqlString += name + TSql::formatArg(cri.op1, TSqlQuery::formatValue(cri.val1, QMetaType(QMetaType::QString), _database));
                 break;
 
             case TSql::In:
@@ -167,21 +171,22 @@ inline QString TCriteriaConverter<T>::criteriaToString(const QVariant &var) cons
                     QString str;
                     length = std::min(length, (int)lst.count() - pos);
                     for (int i = 0; i < length; i++) {
-                        auto &v = lst[pos + i];
-                        QString s = TSqlQuery::formatValue(v, cri.varType, _database);
-                        if (!s.isEmpty()) {
-                            str.append(s).append(',');
-                        }
+                        str.append(TSql::formatOperand(lst[pos + i], cri.varType, _database)).append(',');
                     }
                     str.chop(1);
                     return str;
                 };
 
                 constexpr int LIMIT_WORDS_IN_CLAUSE = 1000;
-                const QList<QVariant> lst = cri.val1.toList();
 
+                if (!isList(cri.val1)) {
+                    sqlString = TSql::invalidCondition(name, cri.op1);
+                    break;
+                }
+
+                const QList<QVariant> lst = cri.val1.toList();
                 if (lst.isEmpty()) {
-                    Tf::warn("error parameter");
+                    sqlString = TSql::constantCondition(cri.op1 == TSql::NotIn);
                     break;
                 }
 
@@ -217,7 +222,9 @@ inline QString TCriteriaConverter<T>::criteriaToString(const QVariant &var) cons
             case TSql::NotBetween: {
                 QList<QVariant> lst = cri.val1.toList();
                 if (lst.count() == 2) {
-                    sqlString += criteriaToString(name, cri.varType, (TSql::ComparisonOperator)cri.op1, lst[0], lst[1], _database);
+                    sqlString = criteriaToString(name, cri.varType, (TSql::ComparisonOperator)cri.op1, lst[0], lst[1], _database);
+                } else {
+                    sqlString = TSql::invalidCondition(name, cri.op1);
                 }
                 break;
             }
@@ -234,12 +241,9 @@ inline QString TCriteriaConverter<T>::criteriaToString(const QVariant &var) cons
                 break;
 
             default:
-                Tf::warn("error parameter");
+                sqlString = TSql::invalidCondition(name, cri.op1);
                 break;
             }
-
-        } else {
-            tSystemError("Logic error [{}:{}]", __FILE__, __LINE__);
         }
 
     } else {
@@ -293,29 +297,36 @@ template <class T>
 inline QString TCriteriaConverter<T>::criteriaToString(const QString &propertyName, const QMetaType &varType, TSql::ComparisonOperator op, const QVariant &val1, const QVariant &val2, const QSqlDatabase &database)
 {
     QString sqlString;
-    QString v1 = TSqlQuery::formatValue(val1, varType, database);
-    QString v2 = TSqlQuery::formatValue(val2, varType, database);
 
-    if (!v1.isEmpty() && !v2.isEmpty()) {
-        switch (op) {
-        case TSql::LikeEscape:
-        case TSql::NotLikeEscape:
-        case TSql::ILikeEscape:
-        case TSql::NotILikeEscape:
-        case TSql::Between:
-        case TSql::NotBetween:
+    switch (op) {
+    case TSql::LikeEscape:
+    case TSql::NotLikeEscape:
+    case TSql::ILikeEscape:
+    case TSql::NotILikeEscape: {
+        const QMetaType stringType(QMetaType::QString);
+        sqlString = QLatin1Char('(');
+        sqlString += propertyName;
+        sqlString += TSql::formatArg(op, TSqlQuery::formatValue(val1, stringType, database), TSqlQuery::formatValue(val2, stringType, database));
+        sqlString += QLatin1Char(')');
+        break;
+    }
+
+    case TSql::Between:
+    case TSql::NotBetween:
+        if (TSqlQuery::isFormattable(val1, varType) && TSqlQuery::isFormattable(val2, varType) && !val1.isNull() && !val2.isNull()) {
             sqlString = QLatin1Char('(');
             sqlString += propertyName;
-            sqlString += TSql::formatArg(op, v1, v2);
+            sqlString += TSql::formatArg(op, TSql::formatOperand(val1, varType, database), TSql::formatOperand(val2, varType, database));
             sqlString += QLatin1Char(')');
-            break;
-
-        default:
-            Tf::warn("Invalid parameters  [{}:{}]", __FILE__, __LINE__);
-            break;
+        } else {
+            // "x NOT BETWEEN NULL AND 1" could be true
+            sqlString = TSql::invalidCondition(propertyName, op);
         }
-    } else {
-        Tf::warn("Invalid parameters  [{}:{}]", __FILE__, __LINE__);
+        break;
+
+    default:
+        sqlString = TSql::invalidCondition(propertyName, op);
+        break;
     }
     return sqlString;
 }
@@ -324,34 +335,32 @@ template <class T>
 inline QString TCriteriaConverter<T>::criteriaToString(const QString &propertyName, const QMetaType &varType, TSql::ComparisonOperator op1, TSql::ComparisonOperator op2, const QVariant &val, const QSqlDatabase &database)
 {
     QString sqlString;
-    if (op1 != TSql::Invalid && op2 != TSql::Invalid && !val.isNull()) {
-        switch (op2) {
-        case TSql::Any:
-        case TSql::All: {
-            QString str;
-            const QList<QVariant> lst = val.toList();
-            for (auto &v : lst) {
-                QString s = TSqlQuery::formatValue(v, varType, database);
-                if (!s.isEmpty()) {
-                    str.append(s).append(',');
-                }
-            }
-            str.chop(1);
-            str = TSql::formatArg(op2, str);
-            if (!str.isEmpty()) {
-                sqlString += propertyName;
-                sqlString += TSql::formatArg(op1, str);
-            }
-            break;
-        }
-
-        default:
-            Tf::warn("Invalid parameters  [{}:{}]", __FILE__, __LINE__);
-        }
-    } else {
-        Tf::warn("Invalid parameters  [{}:{}]", __FILE__, __LINE__);
+    if ((op2 != TSql::Any && op2 != TSql::All) || !isList(val)) {
+        return TSql::invalidCondition(propertyName, op2);
     }
+
+    const QList<QVariant> lst = val.toList();
+    if (lst.isEmpty()) {
+        return TSql::constantCondition(op2 == TSql::All);
+    }
+
+    QString str;
+    for (auto &v : lst) {
+        str.append(TSql::formatOperand(v, varType, database)).append(',');
+    }
+    str.chop(1);
+    sqlString += propertyName;
+    sqlString += TSql::formatArg(op1, TSql::formatArg(op2, str));
     return sqlString;
+}
+
+
+template <class T>
+inline bool TCriteriaConverter<T>::isList(const QVariant &val)
+{
+    // A string could be converted to the list of the characters
+    const int type = val.typeId();
+    return type != QMetaType::QString && type != QMetaType::QByteArray && val.canConvert<QVariantList>();
 }
 
 
@@ -360,6 +369,9 @@ inline QString TCriteriaConverter<T>::concat(const QString &s1, TCriteria::Logic
 {
     if (op == TCriteria::None || (s2.isEmpty() && op != TCriteria::Not)) {
         return s1;
+    }
+    if (s1.isEmpty() && op != TCriteria::Not) {
+        return s2;
     }
 
     QString string;

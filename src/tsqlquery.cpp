@@ -15,6 +15,7 @@
 #include <QMap>
 #include <QMutex>
 #include <QMutexLocker>
+#include <QRegularExpression>
 
 namespace {
 QMap<QString, QString> queryCache;
@@ -142,9 +143,82 @@ QString TSqlQuery::escapeIdentifier(const QString &identifier, QSqlDriver::Ident
     return ret;
 }
 
+// Returns true if the type is a number, which the drivers write in a SQL statement as it is
+static bool isNumericType(const QMetaType &type)
+{
+    switch (type.id()) {
+    case QMetaType::Int:
+    case QMetaType::UInt:
+    case QMetaType::Long:
+    case QMetaType::ULong:
+    case QMetaType::LongLong:
+    case QMetaType::ULongLong:
+    case QMetaType::Short:
+    case QMetaType::UShort:
+    case QMetaType::Char:
+    case QMetaType::SChar:
+    case QMetaType::UChar:
+    case QMetaType::Double:
+    case QMetaType::Float:
+        return true;
+    default:
+        return false;
+    }
+}
+
+
+// Returns true if the drivers quote or convert the value of the type
+static bool isQuotedType(const QMetaType &type)
+{
+    switch (type.id()) {
+    case QMetaType::QString:
+    case QMetaType::QChar:
+    case QMetaType::QDate:
+    case QMetaType::QTime:
+    case QMetaType::QDateTime:
+    case QMetaType::QByteArray:
+    case QMetaType::Bool:
+        return true;
+    default:
+        return false;
+    }
+}
+
+
+// Returns true if the string is a number in SQL, such as "-1", "0.5" and "1e+20"
+static bool isNumericLiteral(const QString &str)
+{
+    static const QRegularExpression re(QStringLiteral("\\A[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)([eE][+-]?[0-9]+)?\\z"));
+    return re.match(str).hasMatch();
+}
+
+
+static bool isEnumeration(const QMetaType &type)
+{
+    return type.flags() & QMetaType::IsEnumeration;
+}
+
+
+/*!
+  Returns true if the value \a val can be written as the \a type in a SQL
+  statement, i.e. returns false only if the \a type is a number and the \a val is
+  a value such as the string "abc". NULL can be written as any type.
+*/
+bool TSqlQuery::isFormattable(const QVariant &val, const QMetaType &type)
+{
+    const QMetaType valType = val.metaType();
+    return !isNumericType(type) || val.isNull() || isNumericType(valType) || valType.id() == QMetaType::Bool
+        || isEnumeration(valType) || isNumericLiteral(val.toString().trimmed());
+}
+
 /*!
   Returns the string of the value \a val as the \a type for a SQL statement of the
   database \a databaseId. Strings are quoted and escaped.
+
+  If the \a type is a number, a string such as "123" is written without quotes. A
+  value that isn't a number is quoted, not to be interpreted as a part of the SQL
+  statement; how it's handled depends on the database.
+  \sa isFormattable()
 */
 QString TSqlQuery::formatValue(const QVariant &val, const QMetaType &type, int databaseId)
 {
@@ -159,6 +233,25 @@ QString TSqlQuery::formatValue(const QVariant &val, const QMetaType &type, const
     QMetaType metaType = type;
     if (!metaType.isValid()) {
         metaType = val.metaType();
+    }
+
+    // The drivers write a value as it is unless its type is known
+    if (!isNumericType(metaType) && !isQuotedType(metaType) && !val.isNull()) {
+        metaType = val.metaType();
+        if (isEnumeration(metaType)) {
+            return QString::number(val.toLongLong());
+        }
+        if (!isNumericType(metaType) && !isQuotedType(metaType) && metaType.id() != QMetaType::QUuid) {
+            return formatValue(val.toString(), QMetaType(QMetaType::QString), driver);
+        }
+    }
+
+    if (isNumericType(metaType) && !val.isNull() && !isNumericType(val.metaType()) && val.typeId() != QMetaType::Bool) {
+        if (isEnumeration(val.metaType())) {
+            return QString::number(val.toLongLong());
+        }
+        const QString str = val.toString().trimmed();
+        return isNumericLiteral(str) ? str : formatValue(val.toString(), QMetaType(QMetaType::QString), driver);
     }
 
     QSqlField field(QStringLiteral("dummy"), metaType);

@@ -85,6 +85,10 @@ private slots:
     void saveExisting();
     void saveWithId_data() { addDatabases(); }
     void saveWithId();
+    void criteria_data() { addDatabases(); }
+    void criteria();
+    void removeAll_data() { addDatabases(); }
+    void removeAll();
 
 private:
     void addDatabases();
@@ -417,6 +421,60 @@ void TestSqlQuery::saveWithId()
     QCOMPARE(obj2.id, 100);
     QCOMPARE(rowCount(), 4);
     QCOMPARE(mapper.findByPrimaryKey(100).title, QString("inserted"));
+}
+
+
+// The conditions must be valid also in PostgreSQL and MySQL, which check the types more or less strictly
+void TestSqlQuery::criteria()
+{
+    TSqlORMapper<ItemObject> mapper;
+    auto count = [&](const TCriteria &cri) { return mapper.findCount(cri); };
+
+    for (const QVariant &val : {QVariant("abc"), QVariant("0 OR 1=1"), QVariant("' OR ''='"), QVariant("\\' OR 1=1 -- "), QVariant("")}) {
+        for (auto op : {TSql::Equal, TSql::NotEqual, TSql::GreaterThan}) {
+            QCOMPARE(count(TCriteria(ItemObject::Point, op, val)), 0);
+            QCOMPARE(count(!TCriteria(ItemObject::Point, op, val)), 0);
+        }
+        QCOMPARE(count(TCriteria(ItemObject::Point, TSql::In, QVariantList {val, 2})), 1);
+        QCOMPARE(count(TCriteria(ItemObject::Point, TSql::NotIn, QVariantList {val, 2})), 0);
+        QCOMPARE(count(TCriteria(ItemObject::Point, TSql::Between, val, 5)), 0);
+        QCOMPARE(count(TCriteria(ItemObject::Title, val)), 0);
+    }
+    QCOMPARE(count(TCriteria(ItemObject::Point, TSql::GreaterEqual, "2")), 2);
+    QCOMPARE(count(TCriteria(ItemObject::Point, TSql::LessThan, "+2.5e0")), 2);
+    QCOMPARE(count(TCriteria(ItemObject::Point, TSql::GreaterThan, "-1")), 3);
+
+    const TCriteria in(ItemObject::Point, TSql::In, QVariantList());
+    const TCriteria notIn(ItemObject::Point, TSql::NotIn, QVariantList());
+    const TCriteria invalid(ItemObject::Point, TSql::Between, 1, QVariant());
+    const TCriteria title(ItemObject::Title, "b");
+    QCOMPARE(count(in), 0);
+    QCOMPARE(count(!in), 3);
+    QCOMPARE(count(notIn), 3);
+    QCOMPARE(count(!notIn), 0);
+    QCOMPARE(count(in || title), 1);
+    QCOMPARE(count(invalid), 0);
+    QCOMPARE(count(!invalid), 0);
+    QCOMPARE(count(invalid || title), 1);
+}
+
+
+void TestSqlQuery::removeAll()
+{
+    TSqlORMapper<ItemObject> mapper;
+
+    for (const TCriteria &cri : {TCriteria(ItemObject::Id, TSql::In, QVariantList()), TCriteria(ItemObject::Id, "0 OR 1=1"),
+             TCriteria(ItemObject::Id, TSql::Between, 1, QVariant()), TCriteria(ItemObject::Id, TSql::NotIn, QVariant()), TCriteria(100, 1)}) {
+        QCOMPARE(mapper.removeAll(cri), 0);
+        QCOMPARE(mapper.updateAll(cri, ItemObject::Title, "x"), 0);
+        QCOMPARE(rowCount(), 3);
+    }
+
+    // The value to be written isn't interpreted as SQL
+    QCOMPARE(mapper.updateAll(TCriteria(ItemObject::Id, 1), ItemObject::Point, "10"), 1);
+    QCOMPARE(mapper.findByPrimaryKey(1).point, 10);
+    QCOMPARE(mapper.removeAll(TCriteria(ItemObject::Id, TSql::In, QVariantList {1, 2})), 2);
+    QCOMPARE(mapper.updateAll(TCriteria(ItemObject::Id, 3), ItemObject::Point, "point+1"), -1);  // Error
 }
 
 

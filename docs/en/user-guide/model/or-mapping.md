@@ -151,6 +151,12 @@ If you add a condition in the addOr() method, the condition clause is enclosed i
 
 Remember, that when using AND and OR operators together, the AND operator has priority during its evaluation. That means, when expressions mix AND and OR operators, the AND operator is evaluated from the expression first, while the OR operator is evaluated in the second place. If you don't wish an operator to be evaluated in this order, you have to parantheses.
 
+##### Values of conditions
+
+The values are escaped, so values from users can be passed to TCriteria. If a value for a numeric field isn't a number, such as "abc", the condition matches no record. The wildcards of LIKE, '%' and '_', in a value are effective.
+
+If the list for `TSql::In` is empty, no record matches; for `TSql::NotIn`, all records match.
+
 ## Create an ORM Object
 
 Create an ORM object in the same way as an ordinary object and then set its properties. Use the create() method to insert it in the database.
