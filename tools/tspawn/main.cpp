@@ -117,7 +117,7 @@ const QMap<QString, SubCommand> subCommands = {
 const QMap<QString, TemplateSystem> templateSystemMap = {
     {"erb", TemplateSystem::Erb},
     {"otama", TemplateSystem::Otama},
-    {"vue", TemplateSystem::Vue},
+    {"vue", TemplateSystem::Vue},  // Deprecated
     {"vite+vue", TemplateSystem::Vite_Vue},
 };
 
@@ -213,7 +213,7 @@ void usage()
                 "Type 'tspawn --show-tables' to show all tables to user in the setting of 'dev'.\n"
                 "Type 'tspawn --show-collections' to show all collections in the MongoDB.\n\n"
                 "Available subcommands:\n"
-                "  new (n)         <application-name> [--template [erb | otama | vue | vite+vue]]\n"
+                "  new (n)         <application-name> [--template [erb | otama | vite+vue]]\n"
                 "  scaffold (s)    <table-name> [model-name]\n"
                 "  controller (c)  <controller-name> action [action ...]\n"
                 "  model (m)       <table-name> [model-name]\n"
@@ -330,6 +330,13 @@ QByteArray randomString(int length)
         ret += ch[random(max)];
     }
     return ret;
+}
+
+
+void warnVueDeprecated()
+{
+    std::fflush(stdout);  // Keeps the order of the messages
+    qWarning("Warning: The template system 'vue' is deprecated and will be removed in the future. Use 'vite+vue' or 'erb'.");
 }
 
 
@@ -642,6 +649,7 @@ std::unique_ptr<Generator> createViewGenerator(TemplateSystem templateSystem, co
     if (templateSystem == TemplateSystem::Erb) {
         return std::make_unique<ErbGenerator>(view, fields, pkIdx, autoValIdx);
     } else if (templateSystem == TemplateSystem::Vue) {
+        warnVueDeprecated();
         return std::make_unique<VueErbGenerator>(view, fields, pkIdx, autoValIdx);
     } else if (templateSystem == TemplateSystem::Vite_Vue) {
         return std::make_unique<ViteVueGenerator>(view, fields, pkIdx, autoValIdx);
@@ -684,6 +692,10 @@ int main(int argc, char *argv[])
 
         if (!createNewApplication(args.value(2), ts)) {
             return 1;
+        }
+
+        if (templateSystemMap.value(ts) == TemplateSystem::Vue) {
+            warnVueDeprecated();
         }
         break;
     }

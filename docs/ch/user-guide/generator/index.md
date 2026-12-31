@@ -119,7 +119,7 @@ Type 'tspawn --show-tables' to show all tables to user in the setting of 'dev'.
 Type 'tspawn --show-collections' to show all collections in the MongoDB.
 
 Available subcommands:
-  new (n)         <application-name> [--template [erb | otama | vue | vite+vue]]
+  new (n)         <application-name> [--template [erb | otama | vite+vue]]
   scaffold (s)    <table-name> [model-name]
   controller (c)  <controller-name> action [action ...]
   model (m)       <table-name> [model-name]

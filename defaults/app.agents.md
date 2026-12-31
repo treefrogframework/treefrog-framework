@@ -113,12 +113,11 @@ void BlogService::show(int id)                 // models/blogservice.cpp
 <value>` sets it for a new application:
 
 - `erb`: HTML on the server, without Vue
-- `vue`: Vue in each `.erb`, loaded from a CDN. No Node.js or build is needed
 - `vite+vue`: `.erb` and the components
   `frontend/src/components/Blog{Index,Show,Create,Save}.vue`. For a richer UI
 
-Changing it affects only the files generated later, so the three can be mixed in
-one application.
+Changing it affects only the files generated later, so both can be used in one
+application. The value `vue` is deprecated; don't use it.
 
 With `vite+vue`, each page is still an action (MPA): no SPA router or Web API is
 needed. The service passes the data as JSON, and the component receives its keys

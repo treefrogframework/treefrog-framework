@@ -71,7 +71,7 @@ src/test/testall.sh                                    # all; cleans and rebuild
   the sockets of Qt.
 - Scaffolds: `TemplateSystem` in an application's `development.ini` selects the
   view and service generators in `tools/tspawn`: `erbgenerator`,
-  `vueerbgenerator` and `vueservicegenerator` (Vue from a CDN),
+  `vueerbgenerator` and `vueservicegenerator` (Vue from a CDN; deprecated),
   `vitevuegenerator` and `vitevueservicegenerator` (Vite and `.vue` files).
 - Platform code is in files with the suffix `_linux`, `_unix`, `_macx`, `_win`,
   `_freebsd` or `_qt`, selected in `src/corelib.pro`.
