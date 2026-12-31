@@ -43,9 +43,10 @@
 
   An empty criteria means no condition, i.e. all objects.
 
-  In a SQL database, a condition that isn't valid, such as TSql::Between with NULL,
-  or the string "abc" for a numeric property, outputs a warning and matches no
-  object, even if it's negated by the operator !.
+  A condition that isn't valid outputs a warning and matches no object, even if it's
+  negated by the operator !. For example, TSql::Between with NULL, the string "abc"
+  for a numeric property of a SQL database, and an operator that MongoDB doesn't
+  support, such as TSql::Like.
   \sa TSqlORMapper, TMongoODMapper, TSql::ComparisonOperator, TMongo::ComparisonOperator
 */
 

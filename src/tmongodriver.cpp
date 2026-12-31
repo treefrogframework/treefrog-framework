@@ -99,6 +99,10 @@ bool TMongoDriver::find(const QString &collection, const QVariantMap &criteria, 
 
     bson_error_t error;
     clearError();
+    if (!checkCriteria(criteria)) {
+        _mongoCursor->setCursor(nullptr);  // Clears the previous result
+        return false;
+    }
 
     mongoc_collection_t *col = mongoc_client_get_collection((mongoc_client_t *)_mongoClient, qUtf8Printable(_dbName), qUtf8Printable(collection));
     if (!col) {
@@ -193,6 +197,9 @@ bool TMongoDriver::removeOne(const QString &collection, const QVariantMap &crite
 
     bson_error_t error;
     clearError();
+    if (!checkCriteria(criteria)) {
+        return false;
+    }
 
     mongoc_collection_t *col = mongoc_client_get_collection((mongoc_client_t *)_mongoClient, qUtf8Printable(_dbName), qUtf8Printable(collection));
     bson_t rep;
@@ -219,6 +226,9 @@ bool TMongoDriver::removeMany(const QString &collection, const QVariantMap &crit
 
     bson_error_t error;
     clearError();
+    if (!checkCriteria(criteria)) {
+        return false;
+    }
 
     mongoc_collection_t *col = mongoc_client_get_collection((mongoc_client_t *)_mongoClient, qUtf8Printable(_dbName), qUtf8Printable(collection));
     bson_t rep;
@@ -246,6 +256,9 @@ bool TMongoDriver::updateOne(const QString &collection, const QVariantMap &crite
 
     bson_error_t error;
     clearError();
+    if (!checkCriteria(criteria)) {
+        return false;
+    }
 
     mongoc_collection_t *col = mongoc_client_get_collection((mongoc_client_t *)_mongoClient, qUtf8Printable(_dbName), qUtf8Printable(collection));
     bson_t rep;
@@ -275,6 +288,9 @@ bool TMongoDriver::updateMany(const QString &collection, const QVariantMap &crit
 
     bson_error_t error;
     clearError();
+    if (!checkCriteria(criteria)) {
+        return false;
+    }
 
     mongoc_collection_t *col = mongoc_client_get_collection((mongoc_client_t *)_mongoClient, qUtf8Printable(_dbName), qUtf8Printable(collection));
     bson_t rep;
@@ -306,6 +322,9 @@ int64_t TMongoDriver::count(const QString &collection, const QVariantMap &criter
 
     bson_error_t error;
     clearError();
+    if (!checkCriteria(criteria)) {
+        return count;
+    }
 
     mongoc_collection_t *col = mongoc_client_get_collection((mongoc_client_t *)_mongoClient, qUtf8Printable(_dbName), qUtf8Printable(collection));
 #if MONGOC_CHECK_VERSION(1, 11, 0)
@@ -320,6 +339,23 @@ int64_t TMongoDriver::count(const QString &collection, const QVariantMap &criter
         setLastError(&error);
     }
     return count;
+}
+
+
+/*!
+  Returns false and sets the error if the \a criteria has a value that can't be
+  converted to BSON. Such a condition must not be ignored, because all documents
+  could be updated or removed.
+*/
+bool TMongoDriver::checkCriteria(const QVariantMap &criteria)
+{
+    if (TBson::isConvertible(criteria)) {
+        return true;
+    }
+
+    _errorString = QStringLiteral("The criteria has a value of an unsupported type");
+    tSystemError("MongoDB Error: {}", _errorString);
+    return false;
 }
 
 

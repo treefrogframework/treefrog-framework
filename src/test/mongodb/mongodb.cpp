@@ -182,6 +182,12 @@ private slots:
     void mapperUpdateAll();
     void mapperRemoveAll();
     void mapperRemoveAllNot();
+    void mapperInvalidCriteria_data();
+    void mapperInvalidCriteria();
+    void mapperEmptyCriteria();
+    void numberTypes();
+    void unsupportedType_data();
+    void unsupportedType();
     void concurrentAccess();
 
 private:
@@ -1295,6 +1301,131 @@ void TestMongodb::mapperRemoveAllNot()
     TMongoODMapper<BlogObject> mapper;
     QCOMPARE(mapper.removeAll(!TCriteria(BlogObject::Title, "b")), 4);
     QCOMPARE(findTitles(TCriteria()), QStringList({"b"}));
+}
+
+
+void TestMongodb::mapperInvalidCriteria_data()
+{
+    QTest::addColumn<TCriteria>("criteria");
+
+    QTest::newRow("Between") << TCriteria(BlogObject::Point, TSql::Between, 1, 2);
+    QTest::newRow("Like") << TCriteria(BlogObject::Title, TSql::Like, "a%");
+    QTest::newRow("TSql::In") << TCriteria(BlogObject::Point, TSql::In, QVariantList {1});
+    QTest::newRow("IsNull") << TCriteria(BlogObject::Title, TSql::IsNull);
+    QTest::newRow("Any") << TCriteria(BlogObject::Point, TSql::Equal, TSql::Any, QVariantList {1});
+    QTest::newRow("Equal, two values") << TCriteria(BlogObject::Point, TSql::Equal, 1, 2);
+    QTest::newRow("invalid operator") << TCriteria(BlogObject::Point, TMongo::Invalid, 1);
+    QTest::newRow("no such property") << TCriteria(100, 1);
+    QTest::newRow("invalid property") << TCriteria(-1, 1);
+}
+
+
+// An invalid condition must not match any document even if it's negated, because all
+// documents could otherwise be updated or removed
+void TestMongodb::mapperInvalidCriteria()
+{
+    QFETCH(TCriteria, criteria);
+    createBlogs();
+    TMongoODMapper<BlogObject> mapper;
+    const int all = mapper.findCount();
+    QVERIFY(all > 1);
+    const TCriteria first(BlogObject::Point, 1);
+    QCOMPARE(mapper.findCount(first), 1);
+
+    QCOMPARE(mapper.findCount(criteria), 0);
+    QCOMPARE(mapper.findCount(!criteria), 0);
+    QCOMPARE(mapper.findCount(!!criteria), 0);
+    QCOMPARE(mapper.findCount(criteria && first), 0);
+    QCOMPARE(mapper.findCount(first && criteria), 0);
+    QCOMPARE(mapper.findCount(criteria || first), 1);
+    QCOMPARE(mapper.findCount(!(criteria || first)), 0);
+    QCOMPARE(mapper.findCount(!(criteria && first)), all - 1);  // The same as SQL
+    QCOMPARE(mapper.findCount(criteria && criteria), 0);
+    QCOMPARE(mapper.findCount(criteria || !criteria), 0);
+    QCOMPARE(findTitles(criteria), QStringList());
+    QCOMPARE(mapper.updateAll(criteria, BlogObject::Title, "x"), 0);
+    QCOMPARE(mapper.removeAll(criteria), 0);
+    QCOMPARE(mapper.removeAll(!criteria), 0);
+    QCOMPARE(mapper.findCount(), all);
+}
+
+
+void TestMongodb::mapperEmptyCriteria()
+{
+    createBlogs();
+    TMongoODMapper<BlogObject> mapper;
+    const int all = mapper.findCount();
+    const TCriteria first(BlogObject::Point, 1);
+
+    const TCriteria in(BlogObject::Point, TMongo::In, QVariantList());
+    const TCriteria notIn(BlogObject::Point, TMongo::NotIn, QVariantList());
+    QCOMPARE(mapper.findCount(in), 0);
+    QCOMPARE(mapper.findCount(!in), all);
+    QCOMPARE(mapper.findCount(notIn), all);
+    QCOMPARE(mapper.findCount(!notIn), 0);
+
+    // Empty criteria has no condition
+    TCriteria empty;
+    empty.add(TCriteria());
+    QCOMPARE(mapper.findCount(empty), all);
+    QCOMPARE(mapper.findCount(empty && first), 1);
+    QCOMPARE(mapper.findCount(empty || first), 1);
+    QCOMPARE(mapper.findCount(first || empty), 1);
+}
+
+
+void TestMongodb::numberTypes()
+{
+    insertNumbers(3);
+    TMongoQuery query(COLLECTION);
+    const int expected = query.count({{"n", 1}});
+    QCOMPARE(expected, 1);
+
+    for (const QVariant &val : {QVariant(1u), QVariant(Q_UINT64_C(1)), QVariant::fromValue(1L), QVariant::fromValue(1UL),
+             QVariant::fromValue((short)1), QVariant::fromValue((ushort)1), QVariant(1.0f)}) {
+        QCOMPARE(query.count({{"n", val}}), expected);
+        QCOMPARE(query.count({{"n", QVariantMap {{"$nin", QVariantList {val}}}}}), 3 - expected);
+    }
+    QCOMPARE(TBson::fromBson(TBson::toBson({{"a", 4000000000u}}))["a"].toLongLong(), Q_INT64_C(4000000000));
+}
+
+
+void TestMongodb::unsupportedType_data()
+{
+    QTest::addColumn<QVariantMap>("criteria");
+    const QVariant date = QDate(2026, 1, 2);
+    const QVariant url = QUrl("a");
+
+    QTest::newRow("value") << QVariantMap {{"n", date}};
+    QTest::newRow("before another") << QVariantMap {{"a", url}, {"n", 1}};
+    QTest::newRow("operator") << QVariantMap {{"n", QVariantMap {{"$ne", date}}}};
+    QTest::newRow("$nin") << QVariantMap {{"n", QVariantMap {{"$nin", QVariantList {date}}}}};
+    QTest::newRow("$or") << QVariantMap {{"$or", QVariantList {QVariantMap {{"n", 1}}, QVariantMap {{"n", date}}}}};
+    QTest::newRow("_id") << QVariantMap {{"_id", QVariantMap {{"$nin", QVariantList {QVariantMap {{"a", date}}}}}}};
+    QTest::newRow("QList<int>") << QVariantMap {{"n", QVariantMap {{"$nin", QVariant::fromValue(QList<int> {1})}}}};
+    QTest::newRow("too large number") << QVariantMap {{"n", Q_UINT64_C(18446744073709551615)}};
+}
+
+
+// The condition must not be ignored
+void TestMongodb::unsupportedType()
+{
+    QFETCH(QVariantMap, criteria);
+    insertNumbers(3);
+    TMongoQuery query(COLLECTION);
+    QVERIFY(query.find());
+
+    QVERIFY(!query.find(criteria));
+    QVERIFY(!query.lastErrorString().isEmpty());
+    QVERIFY(!query.next());  // Not the previous result
+    QVERIFY(query.findOne(criteria).isEmpty());
+    QCOMPARE(query.count(criteria), -1);
+    QCOMPARE(query.update(criteria, {{"x", 1}}), -1);
+    QCOMPARE(query.update(criteria, {{"x", 1}}, true), -1);
+    QCOMPARE(query.updateMany(criteria, {{"x", 1}}), -1);
+    QCOMPARE(query.remove(criteria), -1);
+    QCOMPARE(query.count(), 3);
+    QCOMPARE(query.count({{"x", 1}}), 0);
 }
 
 

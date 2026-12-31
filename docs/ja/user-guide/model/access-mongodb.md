@@ -147,6 +147,8 @@ criteria.insert("$or", orlst);
 
 その他の演算子については [MongoDB ドキュメント](http://docs.mongodb.org/manual/reference/operator/nav-query/){:target="_blank"}をご覧ください。
 
+検索条件の値には、int、qint64、double、bool、QString、QDateTime、QByteArray、QVariantList、QStringList、QVariantMap 型を使ってください。QDate など、それ以外の型の値があると、クエリは実行されずに失敗します。
+
 ## ドキュメントを更新する
 
 MongoDB サーバから読み込んだドキュメントを更新してみます。次で示す update() メソッドは、条件にマッチする１件のドキュメントを更新するものです。

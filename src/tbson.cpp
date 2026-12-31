@@ -224,6 +224,70 @@ static bool isOperatorMap(const QVariant &value)
 }
 
 
+// Returns true if the value of '_id' is converted as a scalar
+static bool isScalarId(const QVariant &value)
+{
+    const int type = value.typeId();
+    return type != QMetaType::QVariantMap && type != QMetaType::QVariantList && type != QMetaType::QStringList;
+}
+
+
+// Returns true if appendBsonValue() can convert the value
+static bool isConvertibleValue(const QString &key, const QVariant &value, bool isId = false)
+{
+    isId |= (key == QLatin1String("_id"));
+    if (isId && isScalarId(value)) {
+        return true;
+    }
+
+    switch (value.typeId()) {
+    case QMetaType::QVariantMap: {
+        isId &= isOperatorMap(value);
+        const QVariantMap map = value.toMap();
+        for (auto it = map.begin(); it != map.end(); ++it) {
+            if (!isConvertibleValue(it.key(), it.value(), isId)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    case QMetaType::QVariantList: {
+        const QVariantList list = value.toList();
+        for (auto &var : list) {
+            if (!isConvertibleValue(QString(), var, isId)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    case QMetaType::ULong:
+    case QMetaType::ULongLong:
+        return value.toULongLong() <= (qulonglong)INT64_MAX;
+
+    case QMetaType::Int:
+    case QMetaType::QString:
+    case QMetaType::UInt:
+    case QMetaType::Long:
+    case QMetaType::LongLong:
+    case QMetaType::Short:
+    case QMetaType::UShort:
+    case QMetaType::Double:
+    case QMetaType::Float:
+    case QMetaType::Bool:
+    case QMetaType::QDateTime:
+    case QMetaType::QByteArray:
+    case QMetaType::QStringList:
+    case QMetaType::UnknownType:
+        return true;
+
+    default:
+        return false;
+    }
+}
+
+
 // If the 'isId' is true, the value is converted as a value of '_id'
 static bool appendBsonValue(bson_t *bson, const QString &key, const QVariant &value, bool isId = false)
 {
@@ -245,7 +309,7 @@ static bool appendBsonValue(bson_t *bson, const QString &key, const QVariant &va
         return ok;
     }
 
-    if (isId && type != QMetaType::QVariantMap && type != QMetaType::QVariantList && type != QMetaType::QStringList) {
+    if (isId && isScalarId(value)) {
         QByteArray oidVal = value.toByteArray();
         if (oidVal.length() == 24) {
             // ObjectId
@@ -265,6 +329,8 @@ static bool appendBsonValue(bson_t *bson, const QString &key, const QVariant &va
 
     switch (type) {
     case QMetaType::Int:
+    case QMetaType::Short:
+    case QMetaType::UShort:
         BSON_APPEND_INT32(bson, qUtf8Printable(key), value.toInt(&ok));
         break;
 
@@ -272,6 +338,16 @@ static bool appendBsonValue(bson_t *bson, const QString &key, const QVariant &va
         BSON_APPEND_UTF8(bson, qUtf8Printable(key), value.toString().toUtf8().data());
         break;
 
+    case QMetaType::ULong:
+    case QMetaType::ULongLong:
+        if (value.toULongLong() > (qulonglong)INT64_MAX) {
+            Tf::error("toBson() too large number  name:{}", key);
+            ok = false;
+            break;
+        }
+        [[fallthrough]];
+    case QMetaType::UInt:
+    case QMetaType::Long:
     case QMetaType::LongLong:
         BSON_APPEND_INT64(bson, qUtf8Printable(key), value.toLongLong(&ok));
         break;
@@ -281,6 +357,7 @@ static bool appendBsonValue(bson_t *bson, const QString &key, const QVariant &va
         break;
 
     case QMetaType::Double:
+    case QMetaType::Float:
         BSON_APPEND_DOUBLE(bson, qUtf8Printable(key), value.toDouble(&ok));
         break;
 
@@ -396,6 +473,22 @@ TBson TBson::toBson(const QStringList &lst)
             break;
     }
     return ret;
+}
+
+
+/*!
+  Returns true if all values in the \a map can be converted to BSON, including the
+  ones in the nested maps and lists. toBson() ends the conversion at a value that
+  can't be converted, so check the conditions of a query by this function.
+*/
+bool TBson::isConvertible(const QVariantMap &map)
+{
+    for (auto it = map.begin(); it != map.end(); ++it) {
+        if (!isConvertibleValue(it.key(), it.value())) {
+            return false;
+        }
+    }
+    return true;
 }
 
 

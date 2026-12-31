@@ -40,6 +40,7 @@ public:
     const TMongoCursor &cursor() const { return *_mongoCursor; }
 
 private:
+    bool checkCriteria(const QVariantMap &criteria);
     void clearError();
     void setLastError(const void *error);
 

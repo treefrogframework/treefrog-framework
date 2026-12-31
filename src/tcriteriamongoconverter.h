@@ -18,7 +18,8 @@ public:
     static QString propertyName(int property);
 
 protected:
-    static QVariantMap criteriaToVariantMap(const QVariant &cri);
+    static QVariantMap criteriaToVariantMap(const QVariant &cri, bool negated = false);
+    static QVariantMap invalidCondition(const QString &name, int op, bool negated);
     static QVariantMap join(const QVariantMap &v1, TCriteria::LogicalOperator op, const QVariantMap &v2);
 
 private:
@@ -34,7 +35,7 @@ inline QVariantMap TCriteriaMongoConverter<T>::toVariantMap() const
 
 
 template <class T>
-inline QVariantMap TCriteriaMongoConverter<T>::criteriaToVariantMap(const QVariant &var)
+inline QVariantMap TCriteriaMongoConverter<T>::criteriaToVariantMap(const QVariant &var, bool negated)
 {
     QVariantMap ret;
 
@@ -45,14 +46,15 @@ inline QVariantMap TCriteriaMongoConverter<T>::criteriaToVariantMap(const QVaria
     if (var.canConvert<TCriteria>()) {
         TCriteria cri = var.value<TCriteria>();
         if (!cri.isEmpty()) {
-            ret = join(criteriaToVariantMap(cri.first()), cri.logicalOperator(), criteriaToVariantMap(cri.second()));
+            const bool neg = (cri.logicalOperator() == TCriteria::Not) ? !negated : negated;
+            ret = join(criteriaToVariantMap(cri.first(), neg), cri.logicalOperator(), criteriaToVariantMap(cri.second(), neg));
         }
 
     } else if (var.canConvert<TCriteriaData>()) {
         TCriteriaData cri = var.value<TCriteriaData>();
         QString name = propertyName(cri.property);
-        if (cri.isEmpty() || name.isEmpty()) {
-            return ret;
+        if (cri.isEmpty() || name.isEmpty() || cri.op2 != TSql::Invalid || !cri.val2.isNull()) {
+            return invalidCondition(name, cri.op1, negated);
         }
 
         switch (cri.op1) {
@@ -152,7 +154,7 @@ inline QVariantMap TCriteriaMongoConverter<T>::criteriaToVariantMap(const QVaria
         }
 
         default:
-            Tf::warn("error parameter: {}", cri.op1);
+            ret = invalidCondition(name, cri.op1, negated);
             break;
         }
 
@@ -160,6 +162,19 @@ inline QVariantMap TCriteriaMongoConverter<T>::criteriaToVariantMap(const QVaria
         tSystemError("Logic error [{}:{}]", __FILE__, __LINE__);
     }
     return ret;
+}
+
+
+/*!
+  Outputs a warning and returns a condition by which the whole of the criteria matches
+  no document. An invalid condition must not be ignored, because all documents could be
+  updated or removed. If it's \a negated by '$nor', the condition must be always true.
+*/
+template <class T>
+inline QVariantMap TCriteriaMongoConverter<T>::invalidCondition(const QString &name, int op, bool negated)
+{
+    Tf::warn("Invalid criteria, which matches no document. field:{} operator:{}", name, op);
+    return QVariantMap {{"_id", QVariantMap {{"$exists", negated}}}};  // All documents have _id
 }
 
 
@@ -185,6 +200,9 @@ inline QVariantMap TCriteriaMongoConverter<T>::join(const QVariantMap &v1, TCrit
 
     if (op == TCriteria::None || v2.isEmpty()) {
         return v1;
+    }
+    if (v1.isEmpty()) {
+        return v2;
     }
 
     if (op == TCriteria::And) {

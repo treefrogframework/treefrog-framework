@@ -148,6 +148,8 @@ As described above, the search condition in *TMongoQuery* is represented by an o
 
 There are more operators provided by MongoDB. Please have a look at the [MongoDB documents](http://docs.mongodb.org/manual/reference/operator/nav-query/){:target="_blank"} for an insight view.
 
+Use values of the types int, qint64, double, bool, QString, QDateTime, QByteArray, QVariantList, QStringList and QVariantMap for the criteria. If the criteria has a value of another type, such as QDate, the query fails without being executed.
+
 ## Updating a Document
 
 We will read a document from the MongoDB server and then update it. As indicated by the update() method, we will update one document that matches the criteria.

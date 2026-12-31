@@ -41,6 +41,10 @@ const QString ObjectIdKey("_id");
 
   The cursor is shared by the queries in the same context; read all results of a
   find() before executing another find().
+
+  If the criteria has a value of a type that can't be converted to BSON, such as
+  QDate and QList<int>, the functions fail without executing the query. Use
+  QDateTime and QVariantList instead.
   \sa TMongoODMapper, TMongoObject
 */
 

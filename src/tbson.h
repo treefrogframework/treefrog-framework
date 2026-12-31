@@ -25,6 +25,7 @@ public:
     static TBson toBson(const QString &op, const QVariantMap &map);
     static TBson toBson(const QVariantMap &query, const QVariantMap &orderBy);
     static TBson toBson(const QStringList &lst);
+    static bool isConvertible(const QVariantMap &map);
     static QString generateObjectId();
 
 protected:
