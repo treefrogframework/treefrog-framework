@@ -170,6 +170,17 @@ $ curl -sS -X QUERY -H "Content-Type: application/json" -d '{"title":"Hello"}'  
 {"detail":"Invalid values","errors":[{"detail":"Required","pointer":"#/title"}],"status":422,"title":"Unprocessable Content","type":"about:blank"}
 ```
 
+自分で書いたコントローラからこの形式のエラーを返すには、`renderProblemDetails()` を呼び出します。`status` の値は、レスポンスのステータスコードにも設定されます。
+
+```c++
+renderProblemDetails({
+    {"type", "about:blank"},
+    {"title", "Conflict"},
+    {"status", (int)Tf::StatusCode::Conflict},
+    {"detail", "Updated by another request"},
+});
+```
+
 存在しない URL への 404 や例外による 500 など、アクションの代わりにフレームワークが返すエラーも、`detail` と `errors` がないことを除いて同じ形式です。ただし、JSON になるのはクライアントが `Accept: application/json` を送った場合だけで、それ以外は HTML です。[エラー表示](/ja/user-guide/view/static-contents.html){:target="_blank"}を参照してください。
 
 ## 値を検証する

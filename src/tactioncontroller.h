@@ -95,6 +95,7 @@ protected:
     bool renderCbor(const QCborArray &array, QCborValue::EncodingOptions opt = QCborValue::NoTransformation);
     bool renderErrorResponse(Tf::StatusCode statusCode);
     bool renderUnauthorized(const QByteArray &realm = "api");
+    bool renderProblemDetails(const QJsonObject &problem);
     void redirect(const QUrl &url, Tf::StatusCode statusCode = Tf::StatusCode::Found);
     bool sendFile(const QString &filePath, const QByteArray &contentType, const QString &name = QString(), bool autoRemove = false);
     bool sendData(const QByteArray &data, const QByteArray &contentType, const QString &name = QString());

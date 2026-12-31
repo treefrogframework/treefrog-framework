@@ -765,6 +765,37 @@ bool TActionController::renderUnauthorized(const QByteArray &realm)
 }
 
 /*!
+  Renders an error of an API in the format of RFC 9457 (Problem Details). The
+  content type is "application/problem+json", regardless of the Accept header.
+
+  The \a problem is sent as it is. If its member "status" is a status code of an
+  error, it's set to the response too; otherwise use setStatusCode(). To return
+  an error without details, in JSON or HTML according to the client, use
+  renderErrorResponse().
+
+  \code
+  renderProblemDetails({
+      {"type", "about:blank"},
+      {"title", "Conflict"},
+      {"status", (int)Tf::StatusCode::Conflict},
+      {"detail", "Updated by another request"},
+  });
+  \endcode
+*/
+bool TActionController::renderProblemDetails(const QJsonObject &problem)
+{
+    if (!sendData(QJsonDocument(problem).toJson(QJsonDocument::Compact), "application/problem+json")) {
+        return false;
+    }
+
+    const int status = problem["status"].toInt();
+    if (status >= 400 && status < 600) {
+        setStatusCode((Tf::StatusCode)status);
+    }
+    return true;
+}
+
+/*!
   Returns the layout class name. Internal use.
  */
 QString TActionController::layoutClassName(const QString &layout)

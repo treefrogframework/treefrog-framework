@@ -115,6 +115,15 @@ public slots:
         }
     }
     void forbidden() { renderErrorResponse(Tf::StatusCode::Forbidden); }
+    void problem()
+    {
+        if (httpRequest().hasQueryItem("rendered")) {
+            renderText("rendered");
+        }
+        setStatusCode((Tf::StatusCode)httpRequest().queryItemValue("s", "200").toInt());
+        const bool res = renderProblemDetails(httpRequest().jsonData().object());
+        httpResponse().header().setRawHeader("X-Result", res ? "true" : "false");
+    }
     void exception()
     {
         const QByteArray type = httpRequest().queryItemValue("s").toLatin1();
@@ -316,6 +325,8 @@ private slots:
     void acceptHeader();
     void problemDetails_data();
     void problemDetails();
+    void renderProblemDetails_data();
+    void renderProblemDetails();
     void bearerToken_data();
     void bearerToken();
     void connectionClose_data();
@@ -471,6 +482,18 @@ void TestUringServer::problemDetails_data()
 void TestUringServer::problemDetails()
 {
     checkProblem();
+}
+
+
+void TestUringServer::renderProblemDetails_data()
+{
+    addRenderProblems();
+}
+
+
+void TestUringServer::renderProblemDetails()
+{
+    checkRenderProblem();
 }
 
 

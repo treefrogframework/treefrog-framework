@@ -142,7 +142,7 @@ void Api%clsname%Controller::renderResponse(Tf::StatusCode status, const QJsonOb
     if (status == Tf::StatusCode::NoContent) {
         renderText("");
     } else if ((int)status >= 400) {
-        sendData(QJsonDocument(json).toJson(QJsonDocument::Compact), "application/problem+json");  // RFC 9457
+        renderProblemDetails(json);
     } else {
         renderJson(json);
     }
@@ -151,7 +151,7 @@ void Api%clsname%Controller::renderResponse(Tf::StatusCode status, const QJsonOb
 void Api%clsname%Controller::renderMethodNotAllowed(const QByteArray &allow)
 {
     httpResponse().header().setRawHeader("Allow", allow);
-    renderResponse(Tf::StatusCode::MethodNotAllowed, {
+    renderProblemDetails({
         {"type", "about:blank"},
         {"title", "Method Not Allowed"},
         {"status", (int)Tf::StatusCode::MethodNotAllowed},

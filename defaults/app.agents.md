@@ -115,6 +115,7 @@ authentication: check the user in `preFilter()`, for example with
 `request().bearerToken()` and `renderUnauthorized()`. Its values aren't validated
 either: add the checks to `create()` and `save()` of the service. `search()`
 (`QUERY /api/blog`) ignores the conditions in the body until you implement them.
+Return errors of an API by `renderProblemDetails()` (RFC 9457).
 
 To allow pages of other origins to call the API, set `Cors.AllowedOrigins` in
 `config/application.ini`. CORS isn't an access control.

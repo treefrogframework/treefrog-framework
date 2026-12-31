@@ -170,6 +170,17 @@ An error is returned in the format of [RFC 9457](https://www.rfc-editor.org/rfc/
 {"detail":"Invalid values","errors":[{"detail":"Required","pointer":"#/title"}],"status":422,"title":"Unprocessable Content","type":"about:blank"}
 ```
 
+To return an error in this format from a controller you wrote, call `renderProblemDetails()`. The value of `status` is also set to the status code of the response.
+
+```c++
+renderProblemDetails({
+    {"type", "about:blank"},
+    {"title", "Conflict"},
+    {"status", (int)Tf::StatusCode::Conflict},
+    {"detail", "Updated by another request"},
+});
+```
+
 The framework itself returns errors without executing the action or if it throws an exception, such as 404 for an unknown URL and 500. They are in the same format without `detail` and `errors`, but only if the client sends `Accept: application/json`; otherwise they are in HTML. See [Error Display](/en/user-guide/view/static-contents.html){:target="_blank"}.
 
 ## Validate the values

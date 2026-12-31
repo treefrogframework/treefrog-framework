@@ -1,7 +1,8 @@
 #pragma once
 //
 // Errors in JSON (RFC 9457) and HTML, selected by the Accept header. Common to the tests of the
-// servers. /test/forbidden calls renderErrorResponse().
+// servers. /test/forbidden calls renderErrorResponse(), and /test/problem
+// passes the JSON of the request to renderProblemDetails().
 //
 #include "client.h"
 #include <QJsonDocument>
@@ -106,4 +107,40 @@ inline void checkProblem()
         QVERIFY(res.header.contains("\r\nContent-Type: application/problem+json\r\n"));
         QVERIFY(client.isClosed());
     }
+}
+
+
+inline void addRenderProblems()
+{
+    QTest::addColumn<QByteArray>("query");
+    QTest::addColumn<QByteArray>("problem");
+    QTest::addColumn<int>("status");
+    QTest::addColumn<bool>("result");
+
+    const QByteArray problem = R"({"detail":"Invalid values","errors":[{"detail":"Required","pointer":"#/title"}],"status":422,"title":"Unprocessable Content"})";
+    QTest::newRow("status") << QByteArray() << problem << 422 << true;
+    QTest::newRow("status set before") << QByteArray("s=400") << problem << 422 << true;
+    QTest::newRow("no status") << QByteArray("s=409") << QByteArray(R"({"title":"Conflict"})") << 409 << true;
+    QTest::newRow("not an error") << QByteArray("s=409") << QByteArray(R"({"status":200})") << 409 << true;
+    QTest::newRow("not a number") << QByteArray("s=409") << QByteArray(R"({"status":"422"})") << 409 << true;
+    QTest::newRow("rendered already") << QByteArray("rendered=1") << problem << 200 << false;
+}
+
+
+// The format doesn't depend on the Accept header
+inline void checkRenderProblem()
+{
+    QFETCH(QByteArray, query);
+    QFETCH(QByteArray, problem);
+    QFETCH(int, status);
+    QFETCH(bool, result);
+
+    Client client;
+    client.send("POST /test/problem?" + query + " HTTP/1.1\r\nHost: x\r\nAccept: text/html\r\nContent-Type: application/json\r\nContent-Length: "
+        + QByteArray::number(problem.size()) + "\r\n\r\n" + problem);
+    auto res = client.receive();
+    QCOMPARE(res.status, status);
+    QVERIFY(res.header.contains(result ? "\r\nX-Result: true\r\n" : "\r\nX-Result: false\r\n"));
+    QCOMPARE(res.header.contains("\r\nContent-Type: application/problem+json\r\n"), result);
+    QCOMPARE(res.body, result ? problem : QByteArray("rendered"));
 }
