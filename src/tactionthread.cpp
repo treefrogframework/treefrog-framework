@@ -22,6 +22,12 @@
 #include <atomic>
 
 constexpr int RECV_BUF_SIZE = 8 * 1024;
+constexpr int LINGER_TIMEOUT = 2 * 1000;  // msecs
+#ifdef Q_OS_WIN
+constexpr int SHUTDOWN_SEND = SD_SEND;
+#else
+constexpr int SHUTDOWN_SEND = SHUT_WR;
+#endif
 
 namespace {
 std::atomic<int> threadCounter(0);
@@ -108,6 +114,7 @@ void TActionThread::run()
     }
     TActionContext::_socketDesc = 0;
     TDatabaseContext::setCurrentDatabaseContext(this);
+    bool rejected = false;
 
     try {
         for (;;) {
@@ -155,12 +162,28 @@ void TActionThread::run()
         _keepAlive = false;
         THttpResponseHeader header;
         TActionContext::writeResponse((Tf::StatusCode)e.statusCode(), header);
+        rejected = true;
     } catch (std::exception &e) {
         Tf::error("Caught Exception: {}", e.what());
         tSystemError("Caught Exception: {}", e.what());
         _keepAlive = false;
         THttpResponseHeader header;
         TActionContext::writeResponse(Tf::StatusCode::InternalServerError, header);
+        rejected = true;
+    }
+
+    // Lingering close. The rest of the request may not have been read. If the socket is
+    // closed with unread data, RST is sent and the client may lose the response.
+    if (rejected && _httpSocket->state() == QAbstractSocket::ConnectedState) {
+        ::shutdown(_httpSocket->socketDescriptor(), SHUTDOWN_SEND);
+        QElapsedTimer timer;
+        timer.start();
+        QByteArray discard(RECV_BUF_SIZE, Qt::Uninitialized);
+        for (int64_t msecs = LINGER_TIMEOUT; msecs > 0; msecs = LINGER_TIMEOUT - timer.elapsed()) {
+            if (_httpSocket->readRawData(discard.data(), discard.size(), msecs) <= 0) {
+                break;
+            }
+        }
     }
 
 receive_end:

@@ -62,6 +62,10 @@ THttpSocket::~THttpSocket()
 }
 
 
+/*!
+  Returns the request received entirely. The data after its body, which belongs to
+  the next request (HTTP pipelining), is left in the buffer.
+*/
 THttpRequest THttpSocket::read()
 {
     THttpRequest request;
@@ -74,14 +78,14 @@ THttpRequest THttpSocket::read()
             QByteArray body;
             int headidx = _readBuffer.indexOf(Tf::CRLFCRLF);
             if (headidx > 0) {
-                body = _readBuffer.mid(headidx + 4);
+                body = _readBuffer.mid(headidx + 4, _header.contentLength());
+                _readBuffer.remove(0, headidx + 4 + _header.contentLength());
             }
             request = THttpRequest(_header, body, peerAddress(), _context);
         }
 
         _lengthToRead = -1;
         _header.clear();
-        _readBuffer.resize(0);
     }
     return request;
 }
@@ -307,25 +311,34 @@ bool THttpSocket::waitForReadyReadRequest(int msecs)
 {
     static const int64_t systemLimitBodyBytes = Tf::appSettings()->value(Tf::LimitRequestBody).toLongLong();
 
-    int64_t buflen = _readBuffer.capacity() - _readBuffer.size();
-    int64_t len = readRawData(_readBuffer.data() + _readBuffer.size(), buflen, msecs);
+    int64_t len = 0;
+    // The next request may have been received together with the previous one (HTTP pipelining)
+    const bool received = (_lengthToRead < 0 && _readBuffer.indexOf(Tf::CRLFCRLF) > 0);
+
+    if (!received) {
+        // remove() may leave a space at the beginning, which capacity() includes. reserve() removes it.
+        _readBuffer.reserve(_readBuffer.capacity());
+        int64_t buflen = _readBuffer.capacity() - _readBuffer.size();
+        len = readRawData(_readBuffer.data() + _readBuffer.size(), buflen, msecs);
+    }
 
     if (len < 0) {
         setSocketDescriptor(_socket, QAbstractSocket::ClosingState);
         return false;
     }
 
-    if (len > 0) {
+    if (len > 0 || received) {
         _readBuffer.resize(_readBuffer.size() + len);
 
         if (_lengthToRead > 0) {
             // Writes to buffer
             if (_fileBuffer.isOpen()) {
-                if (_fileBuffer.write(_readBuffer.data(), _readBuffer.size()) < 0) {
+                const int64_t bodylen = std::min((int64_t)_readBuffer.size(), _lengthToRead);
+                if (_fileBuffer.write(_readBuffer.data(), bodylen) < 0) {
                     throw RuntimeException(QLatin1String("write error: ") + _fileBuffer.fileName(), __FILE__, __LINE__);
                 }
-                _lengthToRead = std::max(_lengthToRead - (int64_t)_readBuffer.size(), (int64_t)0);
-                _readBuffer.resize(0);
+                _lengthToRead -= bodylen;
+                _readBuffer.remove(0, bodylen);
             } else {
                 _lengthToRead = std::max(_lengthToRead - len, (int64_t)0);
             }
@@ -353,13 +366,14 @@ bool THttpSocket::waitForReadyReadRequest(int msecs)
                         throw RuntimeException(QLatin1String("temporary file open error: ") + _fileBuffer.fileTemplate(), __FILE__, __LINE__);
                     }
                     _fileBuffer.resize(0);  // truncate
-                    if (_readBuffer.length() > idx + 4) {
+                    const int64_t bodylen = std::min((int64_t)_readBuffer.length() - idx - 4, _header.contentLength());
+                    if (bodylen > 0) {
                         tSystemDebug("fileBuffer name: {}", _fileBuffer.fileName());
-                        if (_fileBuffer.write(_readBuffer.data() + idx + 4, _readBuffer.length() - (idx + 4)) < 0) {
+                        if (_fileBuffer.write(_readBuffer.data() + idx + 4, bodylen) < 0) {
                             throw RuntimeException(QLatin1String("write error: ") + _fileBuffer.fileName(), __FILE__, __LINE__);
                         }
                     }
-                    _readBuffer.resize(0);
+                    _readBuffer.remove(0, idx + 4 + bodylen);
                 } else {
                     // Memory buffer
                     if (_lengthToRead > 0) {

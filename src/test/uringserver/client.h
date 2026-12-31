@@ -49,15 +49,17 @@ public:
         _sd = -1;
     }
 
-    void send(const QByteArray &data)
+    // Returns false if the server closed the connection before all the data was sent
+    bool send(const QByteArray &data)
     {
         for (qsizetype len = 0; len < data.size();) {
             auto n = ::send(_sd, data.data() + len, data.size() - len, MSG_NOSIGNAL);
             if (n <= 0) {
-                break;
+                return false;
             }
             len += n;
         }
+        return true;
     }
 
     // Specify false to hasBody for the response to HEAD, which has only a header

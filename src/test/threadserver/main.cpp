@@ -129,6 +129,10 @@ private slots:
     void ambiguousRequest_data();
     void ambiguousRequest();
     void smuggling();
+    void pipeline_data();
+    void pipeline();
+    void rejectedWhileSending_data();
+    void rejectedWhileSending();
     void responseBody();
     void staticFiles();
     void methods_data();
@@ -325,6 +329,85 @@ void TestThreadServer::smuggling()
     client.send("GET /test/echo?s=smuggled HTTP/1.1\r\nHost: x\r\n\r\n");
     QCOMPARE(client.receive().status, 501);
     QVERIFY(client.receive().body != "[smuggled]");
+}
+
+
+void TestThreadServer::pipeline_data()
+{
+    QTest::addColumn<QByteArray>("header");
+    QTest::addColumn<QByteArray>("body");
+    QTest::addColumn<int>("count");
+    QTest::addColumn<int>("unit");  // Size to send at a time, 0 for all
+
+    const QByteArray multipart = "Content-Type: multipart/form-data; boundary=x\r\n";
+    const QByteArray form = "--x\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\n1\r\n--x--\r\n";
+    QTest::newRow("no body") << QByteArray() << QByteArray() << 500 << 0;
+    QTest::newRow("no body, divided") << QByteArray() << QByteArray() << 50 << 100;
+    QTest::newRow("memory") << QByteArray() << QByteArray("a\r\n\r\nb") << 500 << 0;
+    QTest::newRow("memory, divided") << QByteArray() << QByteArray("a\r\n\r\nb") << 50 << 100;
+    QTest::newRow("memory, large") << QByteArray() << QByteArray(100000, 'a') << 10 << 0;
+    QTest::newRow("multipart file") << multipart << form << 100 << 0;
+    QTest::newRow("multipart file, divided") << multipart << form << 20 << 100;
+    QTest::newRow("file") << QByteArray() << QByteArray(5000000, 'a') << 2 << 0;
+}
+
+
+// Sends the next requests without waiting for the response
+void TestThreadServer::pipeline()
+{
+    QFETCH(QByteArray, header);
+    QFETCH(QByteArray, body);
+    QFETCH(int, count);
+    QFETCH(int, unit);
+
+    QByteArray reqs;
+    for (int i = 0; i < count; i++) {
+        reqs += "POST /test/" + QByteArray(header.isEmpty() ? "body" : "echo?s=form") + " HTTP/1.1\r\nHost: x\r\n" + header
+            + "Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body;
+        reqs += "GET /test/echo?s=" + QByteArray::number(i) + " HTTP/1.1\r\nHost: x\r\n\r\n";
+    }
+
+    Client client;
+    std::jthread sender([&]() {
+        for (int i = 0; i < reqs.size(); i += unit) {
+            client.send(unit > 0 ? reqs.mid(i, unit) : reqs);
+            if (unit <= 0) {
+                break;
+            }
+            Tf::msleep(1);
+        }
+    });
+    for (int i = 0; i < count; i++) {
+        QVERIFY(client.receive().body == "[" + (header.isEmpty() ? body : QByteArray("form")) + "]");
+        QCOMPARE(client.receive().body, "[" + QByteArray::number(i) + "]");
+    }
+}
+
+
+void TestThreadServer::rejectedWhileSending_data()
+{
+    QTest::addColumn<QByteArray>("request");
+    QTest::addColumn<int>("status");
+    const QByteArray post = "POST /test/body HTTP/1.1\r\nHost: x\r\n";
+    QTest::newRow("too large header") << "GET / HTTP/1.1\r\nX: " + QByteArray(40000, 'a') << 431;
+    QTest::newRow("very large header") << "GET / HTTP/1.1\r\nX: " + QByteArray(3000000, 'a') + "\r\n\r\n" << 431;
+    QTest::newRow("too large body") << post + "Content-Length: 9000000\r\n\r\n" + QByteArray(9000000, 'a') << 413;
+    QTest::newRow("chunked") << post + "Transfer-Encoding: chunked\r\n\r\n" + QByteArray(3000000, 'a') << 501;
+}
+
+
+// The client must receive the error response, though the server doesn't read the entire request
+void TestThreadServer::rejectedWhileSending()
+{
+    QFETCH(QByteArray, request);
+    QFETCH(int, status);
+
+    for (int i = 0; i < 5; i++) {
+        Client client;
+        QVERIFY(client.send(request));
+        QCOMPARE(client.receive().status, status);
+        QVERIFY(client.isClosed());
+    }
 }
 
 
