@@ -12,11 +12,12 @@
 #include <TFormValidator>
 #include <TWebApplication>
 
-#define ATOM "[a-zA-Z0-9_!#\\$\\%&'*+/=?\\^`{}~|\\-]+"
-#define DOT_ATOM ATOM "(?:\\." ATOM ")*"
-#define QUOTED "\\\"(?:[\\x20\\x23-\\x5b\\x5d-\\x7e]|\\\\[\\x20-\\x7e])*\\\""
-#define LOCAL "(?:" DOT_ATOM "|" QUOTED ")"
-#define ADDR_SPEC LOCAL "@" DOT_ATOM
+// Regular expression of mail addresses
+constexpr auto ATOM = R"([a-zA-Z0-9_!#\$\%&'*+/=?\^`{}~|\-]+)";
+constexpr auto DOT_ATOM = R"(%1(?:\.%1)*)";  // %1:ATOM
+constexpr auto QUOTED = R"(\"(?:[\x20\x23-\x5b\x5d-\x7e]|\\[\x20-\x7e])*\")";
+constexpr auto LOCAL = R"((?:%1|%2))";  // %1:DOT_ATOM  %2:QUOTED
+constexpr auto ADDR_SPEC = R"(%1@%2)";  // %1:LOCAL  %2:DOT_ATOM
 
 /*!
   \class TFormValidator::RuleEntry
@@ -388,7 +389,9 @@ bool TFormValidator::validate(const QVariantMap &map)
 
             case (int)Tf::ValidationRule::EmailAddress: {  // refer to RFC5321
                 if (r.value.toBool()) {
-                    QRegularExpression re("^" ADDR_SPEC "$");
+                    static const QString dotAtom = QString(DOT_ATOM).arg(ATOM);
+                    static const QString local = QString(LOCAL).arg(dotAtom, QUOTED);
+                    static const QRegularExpression re("^" + QString(ADDR_SPEC).arg(local, dotAtom) + "$");
                     auto match = re.match(str);
                     if (!match.hasMatch()) {
                         errors << qMakePair(r.key, r.rule);
