@@ -17,7 +17,7 @@ TreeFrog にはセキュリティに関する仕組みが実装されている�
 * SQL 文を組み立てる場合は、TSqlQuery のプレースホルダを使う → 値は自動的にエスケープ処理が施される
 * 文字列連結などにより SQL 文を組み立てる場合は、フイールド名にはTSqlQuery::escapeIdentifier() メソッドを使い、値に対しては TSqlQuery::formatValue()メソッドを使う  → それぞれエスケープ処理が施される
 
-## クロスサイト・スクリプティング対策 (CSRF)
+## クロスサイト・スクリプティング対策 (XSS)
 
 Web ページの生成処理の中に不備があると、悪意のあるスクリプトの混入を許し、クロスサイト・スクリプティング攻撃が成立する場合があります。この対策をするには、ビューの中で動的に出力する全ての値や属性に対してエスケープ処理を施すことです。TreeFrog では次を行います。
 
@@ -46,9 +46,52 @@ CSRF 対策を有効にするには、application.ini ファイルで次のよ�
 
 あとは、フレームワークがその処理をしてくれます。フレームワークが CSRF を検知すると、リクエストは破棄され、その旨のログが出力されます。ただし、アプリの開発中はオフにしておいてよいでしょうね。
 
-検証の対象は、GET、HEAD、OPTIONS、TRACE 以外のメソッドのリクエストです。QUERY メソッドも対象になります。GET メソッドのアクションは保護されないので、データを変更する処理を書かないでください。
+検証の対象は、GET、HEAD、OPTIONS、TRACE、QUERY 以外のメソッドのリクエストです。GET や QUERY メソッドのアクションは保護されないので、データを変更する処理を書かないでください。
 
 ##### 結論： フォームは formTag() メソッドで生成せよ。
+
+### コントローラごとの設定
+
+application.ini の設定は、すべてのコントローラのデフォルト値です。コントローラで `csrfProtectionEnabled()` をオーバーライドすると、**設定よりもその戻り値が優先されます**。
+
+<div class="table-div" markdown="1">
+
+| csrfProtectionEnabled() | そのコントローラの CSRF 対策 |
+| ----------------------- | ---------------------------- |
+| オーバーライドしない | EnableCsrfProtectionModule の設定に従う |
+| true を返す | 有効 |
+| false を返す | 無効 |
+
+</div><br>
+
+```
+class T_CONTROLLER_EXPORT BlogController : public ApplicationController {
+    Q_OBJECT
+public:
+    bool csrfProtectionEnabled() const override { return true; }
+    :
+```
+
+CSRF 対策にはセッションが必要なので、`sessionEnabled()` が false を返すコントローラでは有効にしないでください。
+
+設定が false の場合、`formTag()` がトークンを埋め込むのは、対策を有効にしたコントローラのビューだけです。ほかのコントローラのビューからそのコントローラにフォームを送信するなら、設定を true にしてください。
+
+一部のアクションだけを対象から外すには、`exceptionActionsOfCsrfProtection()` をオーバーライドして、アクション名のリストを返します。
+
+### Web API の場合
+
+CSRF は、ブラウザが Cookie を自動で送信することを悪用する攻撃です。対策が必要かどうかは、API がユーザを認証する方法で決まります。
+
+- **Cookie を使わない API**（Bearer トークンによる認証など）：対策は不要です。`tspawn api` で生成したコントローラは、`sessionEnabled()` と `csrfProtectionEnabled()` がどちらも false を返します。
+- **セッションで認証する API**（ログインしたユーザのページから呼び出す場合など）：対策が必要です。この2つの関数がどちらも true を返すように変更してください。
+
+##### sessionEnabled() だけを有効にして、セッションで認証する API を公開してはいけません。
+
+トークンは、`authenticity_token` という名前で、URL のクエリかフォームデータに入れて送信します。JSON のリクエストボディに入れても検証されないので、JSON を送信する場合は URL のクエリに付けます。ビューでは `authenticityToken()` でトークンを取得できます。
+
+```
+ /api/blog?authenticity_token=（トークン）
+```
 
 ## セッションハイジャック対策
 

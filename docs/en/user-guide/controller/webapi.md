@@ -79,7 +79,7 @@ The following URLs are also available, in which POST can also be used to update 
 /apiblog/remove/(id)
 ```
 
-<span style="color: #b22222">**The generated Web API has no authentication.**</span> Anyone who can access the server can change the data. Check the user in `preFilter()` of the controller before you publish it. The session and the CSRF protection are disabled in the controller; to call the API from the pages of logged-in users, remove the functions `sessionEnabled()` and `csrfProtectionEnabled()` from it.
+<span style="color: #b22222">**The generated Web API has no authentication.**</span> Anyone who can access the server can change the data. Check the user in `preFilter()` of the controller before you publish it. The session and the CSRF protection are disabled in the controller, because an API that doesn't use cookies needs neither of them. To call the API from the pages of logged-in users with the authentication by the session, change both functions `sessionEnabled()` and `csrfProtectionEnabled()` to return true. For details, see the chapter [security](/en/user-guide/security/index.html){:target="_blank"}.
 
 ## Check Web API
 

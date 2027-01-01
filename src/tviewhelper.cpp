@@ -9,6 +9,7 @@
 #include <QMutexLocker>
 #include <QRegularExpression>
 #include <QSettings>
+#include <TActionController>
 #include <TActionView>
 #include <TAppSettings>
 #include <THttpUtility>
@@ -457,13 +458,17 @@ QString TViewHelper::optionTags(const QList<QPair<QString, QVariant>> &valueList
 
 /*!
   Creates a hidden input tag of the authenticity token for CSRF protection.
-  Returns an empty string if the CSRF protection is disabled in application.ini.
+  Returns an empty string if the CSRF protection is disabled both in
+  application.ini and by TActionController::csrfProtectionEnabled().
   It isn't necessary to call this function if the form is created by formTag().
 */
 QString TViewHelper::inputAuthenticityTag() const
 {
     QString tag;
-    if (Tf::appSettings()->value(Tf::EnableCsrfProtectionModule).toBool()) {
+    // Outputs it also in a controller without the protection if the setting is true,
+    // because the form can be sent to another controller
+    auto *controller = dynamic_cast<const TActionController *>(actionView()->controller());
+    if (Tf::appSettings()->value(Tf::EnableCsrfProtectionModule).toBool() || (controller && controller->csrfProtectionEnabled())) {
         QString token = actionView()->authenticityToken();
         if (!token.isEmpty()) {
             tag = inputTag("hidden", "authenticity_token", token, a("id", "authenticity_token"));

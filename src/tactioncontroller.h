@@ -33,7 +33,7 @@ public:
     const TSession &session() const override { return _sessionStore; }
     QString getRenderingData(const QString &templateName, const QVariantMap &vars = QVariantMap()) override;
     virtual bool sessionEnabled() const { return true; }
-    virtual bool csrfProtectionEnabled() const { return true; }
+    virtual bool csrfProtectionEnabled() const;
     virtual QStringList exceptionActionsOfCsrfProtection() const { return QStringList(); }
     virtual bool transactionEnabled() const { return true; }
     QByteArray authenticityToken() const override;

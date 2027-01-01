@@ -1,18 +1,23 @@
 //
-// Tests of the CSRF protection with the methods of HTTP and the method override.
-// A server runs in this process and clients access it by raw sockets.
+// Tests of the CSRF protection with the methods of HTTP, the method override and
+// the setting of each controller. A server runs in this process and clients access
+// it by raw sockets. As the setting is read only once, this program runs itself
+// again with EnableCsrfProtectionModule=false.
 //
 #include <TfTest/TfTest>
 #include "tthreadapplicationserver.h"
 #include "../common/client.h"
 #include <TActionController>
+#include <TActionView>
 #include <THttpRequest>
 #include <QDir>
 #include <QFile>
+#include <QProcess>
 #include <QTemporaryDir>
 #include <atomic>
 
 static std::atomic<int> executedCount {0};
+static bool moduleEnabled = true;  // EnableCsrfProtectionModule
 
 
 class ApplicationController : public TActionController {
@@ -25,6 +30,7 @@ class TestController : public ApplicationController {
     Q_OBJECT
 public slots:
     void token() { renderText(authenticityToken()); }
+    void form() { renderTemplate("test/form"); }
     void update()
     {
         executedCount++;
@@ -32,6 +38,34 @@ public slots:
     }
 };
 T_DEFINE_CONTROLLER(TestController)
+
+
+class EnabledController : public TestController {
+    Q_OBJECT
+public:
+    bool csrfProtectionEnabled() const override { return true; }
+};
+T_DEFINE_CONTROLLER(EnabledController)
+
+
+class DisabledController : public TestController {
+    Q_OBJECT
+public:
+    bool csrfProtectionEnabled() const override { return false; }
+};
+T_DEFINE_CONTROLLER(DisabledController)
+
+
+class test_formView : public TActionView {
+    Q_OBJECT
+public:
+    QString toString() override
+    {
+        responsebody = formTag(QUrl("/test/update")) + endTag();
+        return responsebody;
+    }
+};
+T_DEFINE_VIEW(test_formView)
 
 
 class TestCsrfProtection : public QObject {
@@ -44,6 +78,8 @@ private slots:
     void withToken();
     void safeMethods_data();
     void safeMethods();
+    void controllers_data();
+    void controllers();
 
 private:
     Response request(const QByteArray &method, const QByteArray &query, const QByteArray &header, const QByteArray &body);
@@ -69,7 +105,8 @@ void TestCsrfProtection::initTestCase()
 Response TestCsrfProtection::request(const QByteArray &method, const QByteArray &query, const QByteArray &header, const QByteArray &body)
 {
     Client client;
-    QByteArray data = method + " /test/update" + query + " HTTP/1.1\r\nHost: x\r\nCookie: " + _cookie + "\r\n" + header;
+    const QByteArray controller = moduleEnabled ? "/test" : "/enabled";
+    QByteArray data = method + " " + controller + "/update" + query + " HTTP/1.1\r\nHost: x\r\nCookie: " + _cookie + "\r\n" + header;
     if (!body.isEmpty()) {
         data += "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\n";
     }
@@ -180,8 +217,51 @@ void TestCsrfProtection::safeMethods()
 }
 
 
+void TestCsrfProtection::controllers_data()
+{
+    QTest::addColumn<QByteArray>("controller");
+    QTest::addColumn<bool>("isProtected");
+    QTest::addColumn<bool>("hasToken");
+
+    QTest::newRow("not overridden") << QByteArray("test") << moduleEnabled << moduleEnabled;
+    QTest::newRow("true") << QByteArray("enabled") << true << true;
+    // The form can be sent to another controller
+    QTest::newRow("false") << QByteArray("disabled") << false << moduleEnabled;
+}
+
+
+// The return value of csrfProtectionEnabled() precedes the setting
+void TestCsrfProtection::controllers()
+{
+    QFETCH(QByteArray, controller);
+    QFETCH(bool, isProtected);
+    QFETCH(bool, hasToken);
+
+    const QByteArray header = " HTTP/1.1\r\nHost: x\r\nCookie: " + _cookie + "\r\n";
+    const QByteArray type = "Content-Type: application/x-www-form-urlencoded\r\n";
+    const QByteArray token = "authenticity_token=" + _token;
+
+    Client client;
+    client.send("POST /" + controller + "/update" + header + type + "Content-Length: 3\r\n\r\nf=x");
+    QCOMPARE(client.receive().status, isProtected ? 403 : 200);
+
+    Client client2;
+    client2.send("POST /" + controller + "/update" + header + type + "Content-Length: " + QByteArray::number(token.size()) + "\r\n\r\n" + token);
+    QCOMPARE(client2.receive().status, 200);
+
+    Client client3;
+    client3.send("GET /" + controller + "/form" + header + "\r\n");
+    auto res = client3.receive();
+    QCOMPARE(res.status, 200);
+    QVERIFY(res.body.contains("<form"));
+    QCOMPARE(res.body.contains("name=\"authenticity_token\""), hasToken);
+}
+
+
 int main(int argc, char *argv[])
 {
+    moduleEnabled = (qgetenv("TEST_CSRF_MODULE") != "false");
+
     // An application root in a temporary directory
     QTemporaryDir root;
     QFile ini(root.filePath("config/application.ini"));
@@ -189,9 +269,10 @@ int main(int argc, char *argv[])
         return 1;
     }
     ini.write("ListenPort=8800\nMultiProcessingModule=thread\nMPM.thread.MaxAppServers=1\nMPM.thread.MaxThreadsPerAppServer=4\n"
-              "EnableCsrfProtectionModule=true\nEnableHttpMethodOverride=true\nHttpKeepAliveTimeout=5\n"
+              "EnableHttpMethodOverride=true\nHttpKeepAliveTimeout=5\n"
               "Session.Name=TFSESSION\nSession.StoreType=file\nSession.GcMaxLifeTime=1800\nSession.CookiePath=/\n"
               "Session.Secret=DqLKxhbDQ34JOLByfPlPjOrOCA9w1K\n");
+    ini.write(moduleEnabled ? "EnableCsrfProtectionModule=true\n" : "EnableCsrfProtectionModule=false\n");
     ini.close();
 
     QByteArray path = root.path().toLocal8Bit();
@@ -218,6 +299,11 @@ int main(int argc, char *argv[])
     TestCsrfProtection test;
     int ret = QTest::qExec(&test, argc, argv);
     server->stop();
+
+    if (moduleEnabled) {
+        qputenv("TEST_CSRF_MODULE", "false");
+        ret += QProcess::execute(app.applicationFilePath(), app.arguments().mid(2));
+    }
     return ret;
 }
 

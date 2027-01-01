@@ -197,8 +197,9 @@ while (query.next()) { /* query.value(0) */ }
   helpers such as `linkTo()`, never for input. This is the opposite of eRuby.
 - Bind values to SQL; don't concatenate input.
 - Change data only by POST or the like. Check `request().method()`.
-- Make forms with `formTag()`, which adds the CSRF token. The check works only
-  if `EnableCsrfProtectionModule=true` in `config/application.ini`.
+- Make forms with `formTag()`, which adds the CSRF token. The check works
+  if `EnableCsrfProtectionModule=true` in `config/application.ini`, or in the
+  controllers whose `csrfProtectionEnabled()` returns true.
 - Validate input on the server with a `TFormValidator`.
 - Don't publish `Session.Secret` or the passwords in `config/`.
 

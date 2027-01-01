@@ -41,7 +41,6 @@ SystemLogFile=log/treefrog.log
 HttpKeepAliveTimeout=30
 MPM.thread.MaxAppServers=1
 MPM.uring.MaxAppServers=1
-MPM.epoll.MaxAppServers=1
 EOF
 }
 

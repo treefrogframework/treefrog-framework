@@ -119,7 +119,6 @@ void TActionContext::execute(THttpRequest &request)
     // App parameters
     static const int64_t LimitRequestBodyBytes = Tf::appSettings()->value(Tf::LimitRequestBody).toLongLong();
     static const uint ListenPort = Tf::appSettings()->value(Tf::ListenPort).toUInt();
-    static const bool EnableCsrfProtectionModuleFlag = Tf::appSettings()->value(Tf::EnableCsrfProtectionModule).toBool();
     static const bool SessionAutoIdRegeneration = Tf::appSettings()->value(Tf::SessionAutoIdRegeneration).toBool();
 
     THttpResponseHeader responseHeader;
@@ -272,7 +271,7 @@ void TActionContext::execute(THttpRequest &request)
             }
 
             // Verify authenticity token
-            if (EnableCsrfProtectionModuleFlag && _currController->csrfProtectionEnabled() && !_currController->exceptionActionsOfCsrfProtection().contains(route.action)) {
+            if (_currController->csrfProtectionEnabled() && !_currController->exceptionActionsOfCsrfProtection().contains(route.action)) {
                 // Checks both methods, because either of them can be the one that changes data:
                 // a real POST, or a GET overridden by '_method=delete'
                 if (isCsrfProtectedMethod(_httpRequest->realMethod()) || isCsrfProtectedMethod(method)) {

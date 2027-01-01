@@ -27,8 +27,7 @@ constexpr auto CONTROLLER_HEADER_FILE_TEMPLATE = R"(
 class T_CONTROLLER_EXPORT Api%clsname%Controller : public ApplicationController {
     Q_OBJECT
 public:
-    // The API uses neither the session nor the cookie. To call it from the pages
-    // of logged-in users, remove both of these functions.
+    // Return true in both functions if the API authenticates users by the session
     bool sessionEnabled() const override { return false; }
     bool csrfProtectionEnabled() const override { return false; }
 

@@ -79,7 +79,7 @@ delete  /api/blog/:param  ApiBlog.remove
 /apiblog/remove/(id)
 ```
 
-<span style="color: #b22222">**生成された Web API には認証がありません。**</span>サーバにアクセスできる人は誰でもデータを変更できます。公開する前に、コントローラの `preFilter()` でユーザを確認してください。また、このコントローラではセッションと CSRF 対策が無効になっています。ログインしたユーザのページから API を呼び出す場合は、`sessionEnabled()` と `csrfProtectionEnabled()` の2つの関数を削除してください。
+<span style="color: #b22222">**生成された Web API には認証がありません。**</span>サーバにアクセスできる人は誰でもデータを変更できます。公開する前に、コントローラの `preFilter()` でユーザを確認してください。また、このコントローラではセッションと CSRF 対策が無効になっています。Cookie を使わない API には、どちらも必要ないためです。ログインしたユーザのページから、セッションで認証する API として呼び出す場合は、`sessionEnabled()` と `csrfProtectionEnabled()` の2つの関数がどちらも true を返すように変更してください。詳しくは[セキュリティの章](/ja/user-guide/security/index.html){:target="_blank"}をご覧ください。
 
 ## Web API の動作確認
 

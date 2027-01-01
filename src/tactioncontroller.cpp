@@ -247,8 +247,8 @@ bool TActionController::addCookie(const QByteArray &name, const QByteArray &valu
 /*!
   Returns the authenticity token of the current session, which protects
   against CSRF. A request must have it as the parameter "authenticity_token",
-  unless the method is GET, HEAD, OPTIONS or TRACE. TViewHelper::formTag()
-  outputs it automatically.
+  unless the method is GET, HEAD, OPTIONS, TRACE or QUERY.
+  TViewHelper::formTag() outputs it automatically.
   \sa csrfProtectionEnabled(), TViewHelper::inputAuthenticityTag()
 */
 QByteArray TActionController::authenticityToken() const
@@ -258,7 +258,7 @@ QByteArray TActionController::authenticityToken() const
         QByteArray csrfId = session().value(key).toByteArray();
 
         if (csrfId.isEmpty()) {
-            if (Tf::appSettings()->value(Tf::EnableCsrfProtectionModule).toBool() && csrfProtectionEnabled()) {
+            if (csrfProtectionEnabled()) {
                 // Throw an exceptioon if CSRF is enabled
                 throw RuntimeException("CSRF protectionsession value is empty", __FILE__, __LINE__);
             }
@@ -1351,13 +1351,18 @@ bool TActionController::renderCbor(const QCborArray &array, QCborValue::Encoding
 */
 
 /*!
-  \fn virtual bool TActionController::csrfProtectionEnabled() const
-  Returns true if the CSRF protection is enabled. The default implementation
-  returns true. Reimplement this function to return false to disable the
-  protection of all the actions of the controller. It is enabled only if the
-  option EnableCsrfProtectionModule is also true in application.ini.
-  \sa exceptionActionsOfCsrfProtection(), authenticityToken()
+  Returns true if the CSRF protection is enabled for the actions of the
+  controller. The default implementation returns the value of the setting
+  EnableCsrfProtectionModule in application.ini. Reimplement this function to
+  enable or disable the protection regardless of the setting. It requires the
+  session.
+  \sa sessionEnabled(), exceptionActionsOfCsrfProtection(), authenticityToken()
 */
+bool TActionController::csrfProtectionEnabled() const
+{
+    static const bool enabled = Tf::appSettings()->value(Tf::EnableCsrfProtectionModule).toBool();
+    return enabled;
+}
 
 /*!
   \fn virtual QStringList TActionController::exceptionActionsOfCsrfProtection() const
