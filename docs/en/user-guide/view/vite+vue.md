@@ -178,6 +178,20 @@ The Vite development server also allows frontend changes to be reflected immedia
  $ yarn dev
 ```
 
+The `treefrog` command outputs a message to the terminal and _log/treefrog.log_ when it can connect to the Vite development server, and a warning if it can't within about 5 seconds after the startup. With the `-d` option, they are output only to the log file.
+
+```
+ TreeFrog application servers started up. port:8800 MPM:thread environment:dev
+ Vite development server is not running: http://localhost:5173  Run `yarn dev` in the directory 'frontend'.
+ Connected to the Vite development server: http://localhost:5173
+```
+
+The URL to connect to can be specified by `Vite.DevServerUrl` in _config/development.ini_. It is also used in the tag that `viteTags()` outputs. If it isn't specified, it is `http://localhost:5173`.
+
+```
+Vite.DevServerUrl=http://localhost:5173
+```
+
 When you access [http://localhost:8800/blog](http://localhost:8800/blog){:target="_blank"}, the basic CRUD operations should be functioning properly. Thanks to Vite’s capabilities, any changes made to the frontend are reflected immediately upon saving, without the need to manually reload the browser, making development smooth and efficient.
 
 The backend server, when launched with the `-r` option, is automatically reloaded upon completion of a rebuild. However, the updated page will not be visible in the browser unless it is manually reloaded, as HMR (Hot Module Replacement) is a feature designed for the frontend.

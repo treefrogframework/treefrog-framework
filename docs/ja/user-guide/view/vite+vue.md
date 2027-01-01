@@ -176,6 +176,20 @@ Vite開発サーバを使うと、フロントエンドの修正を自動で即�
  $ yarn dev
 ```
 
+`treefrog` は、Vite開発サーバに接続できたことを端末と _log/treefrog.log_ に出力します。起動から約5秒たっても接続できないときは、警告を出力します。`-d`オプションで起動した場合は、ログファイルだけに出力します。
+
+```
+ TreeFrog application servers started up. port:8800 MPM:thread environment:dev
+ Vite development server is not running: http://localhost:5173  Run `yarn dev` in the directory 'frontend'.
+ Connected to the Vite development server: http://localhost:5173
+```
+
+接続先の URL は、_config/development.ini_ の `Vite.DevServerUrl` で指定できます。`viteTags()` が出力する URL にも使われます。指定がない場合は `http://localhost:5173` です。
+
+```
+Vite.DevServerUrl=http://localhost:5173
+```
+
 [http://localhost:8800/blog](http://localhost:8800/blog){:target="_blank"} にアクセスすると、ひととおりの CRUD は動作していると思います。Vite の機能によって、フロントエンドを修正し保存するとその内容が即座に反映されます。ブラウザでページを再読み込みする必要がないため、快適に開発が進められるでしょう。
 
 

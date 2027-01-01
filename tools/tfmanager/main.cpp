@@ -10,6 +10,7 @@
 #include <QHostInfo>
 #include <QJsonDocument>
 #include <QSysInfo>
+#include <QTcpSocket>
 #include <QtCore>
 #include <TAppSettings>
 #include <TSystemGlobal>
@@ -123,6 +124,8 @@ bool checkArguments()
 }
 
 
+// Starts this program again without the option -d. Its standard output is
+// discarded, but not the standard error, which shows the errors at the startup.
 bool startDaemon()
 {
     bool success;
@@ -134,17 +137,45 @@ bool startDaemon()
         (ulong)CW_USEDEFAULT, (ulong)CW_USEDEFAULT,
         (ulong)CW_USEDEFAULT, (ulong)CW_USEDEFAULT,
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+
+    SECURITY_ATTRIBUTES sa = {sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+    HANDLE nul = CreateFileW(L"NUL", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);
+    const bool redirect = (nul != INVALID_HANDLE_VALUE);
+    if (redirect) {
+        // Passes only a console, because the caller can wait until a pipe or a file is closed
+        HANDLE err = GetStdHandle(STD_ERROR_HANDLE);
+        for (DWORD id : {STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE}) {
+            HANDLE handle = GetStdHandle(id);
+            if (handle != err || GetFileType(handle) != FILE_TYPE_CHAR) {
+                SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0);
+            }
+        }
+        // Discards the standard output by NUL, the same as /dev/null on UNIX. The flag makes
+        // the three handles below valid, so all of them must be set.
+        startupInfo.dwFlags |= STARTF_USESTDHANDLES;
+        startupInfo.hStdInput = nul;
+        startupInfo.hStdOutput = nul;
+        startupInfo.hStdError = (GetFileType(err) == FILE_TYPE_CHAR) ? err : nul;
+    }
     success = CreateProcess(0, (wchar_t *)args.join(" ").utf16(),
-        0, 0, FALSE, CREATE_UNICODE_ENVIRONMENT, 0,
+        0, 0, redirect, CREATE_UNICODE_ENVIRONMENT, 0,
         (wchar_t *)QDir::currentPath().utf16(),
         &startupInfo, &pinfo);
     if (success) {
         CloseHandle(pinfo.hThread);
         CloseHandle(pinfo.hProcess);
     }
+    if (redirect) {
+        CloseHandle(nul);
+    }
 #else
     args.removeFirst();  // Removes the program name
-    success = QProcess::startDetached(QCoreApplication::applicationFilePath(), args, QDir::currentPath());
+    QProcess process;
+    process.setProgram(QCoreApplication::applicationFilePath());
+    process.setArguments(args);
+    process.setWorkingDirectory(QDir::currentPath());
+    process.setStandardOutputFile(QProcess::nullDevice());  // discards it
+    success = process.startDetached();
 #endif
 
     return success;
@@ -571,6 +602,42 @@ int managerMain(int argc, char *argv[])
             return 1;
         }
         return 0;
+    }
+
+    // Checks if the development server of Vite is running, because the pages are blank
+    // without it. Stops checking once it is connected.
+    QTcpSocket viteSocket;
+    QTimer viteTimer;
+    const QSettings devSettings(app.configPath() + "development.ini", QSettings::IniFormat);
+
+    if (app.databaseEnvironment() == QLatin1String("dev") && devSettings.value("TemplateSystem").toString().trimmed().toLower() == QLatin1String("vite+vue")) {
+        QString urlString = devSettings.value("Vite.DevServerUrl").toString().trimmed();
+        if (urlString.isEmpty()) {
+            urlString = QLatin1String("http://localhost:5173");  // same as viteTags()
+        }
+
+        const QUrl url(urlString);
+        QObject::connect(&viteTimer, &QTimer::timeout, &viteSocket, [&viteSocket, url]() {
+            viteSocket.abort();  // connecting can take minutes, such as on WSL
+            viteSocket.connectToHost(url.host(), url.port((url.scheme() == QLatin1String("https")) ? 443 : 80));
+        });
+        QObject::connect(&viteSocket, &QTcpSocket::connected, &viteTimer, [&viteSocket, &viteTimer, urlString]() {
+            viteTimer.stop();
+            viteSocket.disconnectFromHost();
+            const QByteArray msg = "Connected to the Vite development server: " + urlString.toUtf8();
+            tSystemInfo("{}", msg.constData());
+            std::printf("%s\n", msg.constData());
+            std::fflush(stdout);
+        });
+        QTimer::singleShot(5000, &viteTimer, [&viteTimer, urlString]() {
+            if (viteTimer.isActive()) {
+                const QByteArray msg = "Vite development server is not running: " + urlString.toUtf8() + "  Run `yarn dev` in the directory 'frontend'.";
+                tSystemWarn("{}", msg.constData());
+                std::printf("%s\n", msg.constData());
+                std::fflush(stdout);
+            }
+        });
+        viteTimer.start(1000);
     }
 
     int ret = 0;

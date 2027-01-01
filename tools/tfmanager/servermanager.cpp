@@ -171,7 +171,11 @@ void ServerManager::ajustServers()
             startServer();
         } else {
             if (_managerState != Running) {
-                tSystemInfo("TreeFrog application servers started up. {} MPM:{} environment:{}", qUtf8Printable(_listenPoint), qUtf8Printable(Tf::app()->multiProcessingModuleString()), qUtf8Printable(Tf::app()->databaseEnvironment()));
+                const QString msg = QLatin1String("TreeFrog application servers started up. ") + _listenPoint
+                    + " MPM:" + Tf::app()->multiProcessingModuleString() + " environment:" + Tf::app()->databaseEnvironment();
+                tSystemInfo("{}", qUtf8Printable(msg));
+                std::printf("%s\n", qUtf8Printable(msg));  // discarded in daemon mode
+                std::fflush(stdout);
                 _managerState = Running;
             }
         }
