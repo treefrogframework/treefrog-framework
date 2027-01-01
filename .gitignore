@@ -59,6 +59,7 @@ src/test/memcached/memcached
 src/test/mongodb/mongodb
 src/test/mpmsettings/mpmsettings
 src/test/multipartformdata/multipartformdata
+src/test/oauth2client/oauth2client
 src/test/paginator/paginator
 src/test/queue/queue
 src/test/rand/rand

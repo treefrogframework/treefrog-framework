@@ -13,6 +13,7 @@
 #include <QTextStream>
 #include <QRegularExpression>
 
+// Q_OBJECT makes the class name the context of tr(), as lupdate does in .ts files
 #define VIEW_SOURCE_TEMPLATE                        \
     "#include <QtCore>\n"                           \
     "#include <TreeFrogView>\n"                     \
@@ -20,6 +21,7 @@
     "\n"                                            \
     "class T_VIEW_EXPORT %1 : public TActionView\n" \
     "{\n"                                           \
+    "  Q_OBJECT\n"                                  \
     "public:\n"                                     \
     "  %1() : TActionView() { }\n"                  \
     "  QString toString();\n"                       \
@@ -33,7 +35,8 @@
     "}\n"                                           \
     "\n"                                            \
     "T_DEFINE_VIEW(%1)\n"                           \
-    "\n"
+    "\n"                                            \
+    "#include \"%1.moc\"\n"
 
 
 const QRegularExpression RxPartialTag("<%#partial[ \t]+\"([^\"]+)\"[ \t]*%>");
