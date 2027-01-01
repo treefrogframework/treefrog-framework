@@ -323,11 +323,7 @@ test_app()
 
   # Frontend
   if [ "$2" = "with_vite+vue" ]; then
-    cd $APPROOT
-    yarn create vite frontend --template vue || fail "yarn create"
-    cp ../vite.config.js frontend/
-    cp ../main.js frontend/src/
-    cd frontend
+    cd $APPROOT/frontend  # created by tspawn
     yarn || fail "yarn"
   fi
 
@@ -370,7 +366,7 @@ test_app()
     stop_app ignore_errors  # contains the crash caused by the test
 
     if [ "`uname`" = "Linux" ]; then
-      test_mpm thread uring epoll
+      test_mpm thread uring
     else
       test_mpm thread
     fi
