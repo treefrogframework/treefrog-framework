@@ -98,7 +98,8 @@ void TestConfigThreads::appSettings()
 
 void TestConfigThreads::config()
 {
-    const QVariantMap &first = Tf::conf(configName(0));
+    const QString firstName = configName(0);  // Not a temporary, to avoid -Wdangling-reference of GCC
+    const QVariantMap &first = Tf::conf(firstName);
 
     // Loads each of the files in all the threads at the same time, and keeps reading the others
     std::barrier sync(THREADS);
