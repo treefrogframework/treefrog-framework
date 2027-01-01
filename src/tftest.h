@@ -13,11 +13,9 @@
 #include "tsqldatabasepool.h"
 #include <TActionThread>
 #endif
-#ifdef Q_OS_LINUX
-#include <TMultiplexingServer>
-#endif
 
-
+// Main function of a test. Always runs in the MPM thread, regardless of the setting
+// MultiProcessingModule in application.ini
 #define TF_TEST_MAIN(TestObject) TF_TEST_SQL_MAIN(TestObject, true);
 
 #define TF_TEST_SQL_MAIN(TestObject, EnableTransactions)                                                               \
@@ -41,11 +39,11 @@
         };                                                                                                             \
         TWebApplication app(argc, argv);                                                                               \
         Tf::setupSystemLogger(new TStdErrSystemLogger);                                                                \
+        app.setMultiProcessingModule(TWebApplication::MultiProcessingModule::Thread);                                  \
         app.setDatabaseEnvironment("test");                                                                            \
         TUrlRoute::instance();                                                                                         \
         TSqlDatabasePool::instance();                                                                                  \
         TKvsDatabasePool::instance();                                                                                  \
-        INIT_MULTIPLEXING_SERVER();                                                                                    \
         Thread thread;                                                                                                 \
         thread.start();                                                                                                \
         thread.wait();                                                                                                 \
@@ -61,13 +59,3 @@
         TestObject tc;                                                                                \
         return QTest::qExec(&tc, argc, argv);                                                         \
     }
-
-
-#ifdef Q_OS_LINUX
-#define INIT_MULTIPLEXING_SERVER()                                                                      \
-    if (Tf::app()->multiProcessingModule() == TWebApplication::MultiProcessingModule::Epoll) { \
-        TMultiplexingServer::instantiate(0);                                                            \
-    }
-#else
-#define INIT_MULTIPLEXING_SERVER()
-#endif

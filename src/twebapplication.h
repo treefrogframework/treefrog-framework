@@ -59,7 +59,7 @@ public:
     QString validationErrorMessage(int rule) const;
     QByteArray internetMediaType(const QString &ext, bool appendCharset = false);
     MultiProcessingModule multiProcessingModule() const;
-    void setMultiProcessingModule(MultiProcessingModule mpm) { _mpmTemp = mpm; }
+    void setMultiProcessingModule(MultiProcessingModule mpm);
     int maxNumberOfAppServers() const;
     int maxNumberOfThreadsPerAppServer() const;
     QString routesConfigFilePath() const;
@@ -112,7 +112,7 @@ private:
     QBasicTimer _timer;
     QMap<QString, QVariantMap> _configMap;
     int _cacheSqlDbIndex {-1};
-    MultiProcessingModule _mpmTemp {MultiProcessingModule::Invalid};
+    MultiProcessingModule _multiProcessingModule {MultiProcessingModule::Invalid};
 
     static void resetSignalNumber();
 

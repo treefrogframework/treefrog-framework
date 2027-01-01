@@ -23,6 +23,11 @@
 
 constexpr auto DEFAULT_INTERNET_MEDIA_TYPE = "text/plain";
 constexpr auto DEFAULT_DATABASE_ENVIRONMENT = "product";
+static const QMap<QString, TWebApplication::MultiProcessingModule> availableModules {
+    {"thread", TWebApplication::MultiProcessingModule::Thread},
+    {"epoll",  TWebApplication::MultiProcessingModule::Epoll},
+    {"uring",  TWebApplication::MultiProcessingModule::Uring},
+};
 using enum TWebApplication::MultiProcessingModule;
 
 /*!
@@ -396,19 +401,18 @@ QString TWebApplication::validationErrorMessage(int rule) const
     return _validationSetting.value("ErrorMessage/" + QString::number(rule)).toString();
 }
 
-// Returns the name of the module to be used, i.e. thread, epoll or uring, which is also
-// a part of the keys of its settings, such as MPM.thread.MaxAppServers.
-// Returns 'thread' if the module in the application.ini is unknown or not supported.
-static QString multiProcessingModuleString()
+// Returns the name of the module in the application.ini, i.e. thread, epoll or uring.
+// Returns 'thread' if it is unknown or not supported.
+static QString readMultiProcessingModuleString()
 {
     static const QString module = []() {
-        const QStringList modules {"thread", "uring", "epoll"};
         QString mpm = Tf::appSettings()->value(Tf::MultiProcessingModule).toString().trimmed().toLower();
 
+        QStringList modules = availableModules.keys();
         if (!modules.contains(mpm)) {
             tSystemWarn("Unsupported MPM: {}. Uses thread instead.", mpm);
             Tf::warn("Unsupported MPM: {}. Uses thread instead.", mpm);
-            return modules[0];
+            return QString("thread");
         }
 
         if (mpm == "epoll") {
@@ -418,18 +422,25 @@ static QString multiProcessingModuleString()
 #else
             tSystemWarn("Unsupported MPM: epoll (Linux only). Uses thread instead.");
             Tf::warn("Unsupported MPM: epoll (Linux only). Uses thread instead.");
-            return modules[0];
+            return QString("thread");
 #endif
         } else if (mpm == "uring") {
 #ifndef Q_OS_LINUX
             tSystemWarn("Unsupported MPM: uring (Linux only). Uses thread instead.");
             Tf::warn("Unsupported MPM: uring (Linux only). Uses thread instead.");
-            return modules[0];
+            return QString("thread");
 #endif
         }
         return mpm;
     }();
     return module;
+}
+
+// Returns the name of the module to be used, which is a part of the keys of its settings,
+// such as MPM.thread.MaxAppServers.
+static QString multiProcessingModuleString()
+{
+    return availableModules.key(Tf::app()->multiProcessingModule());
 }
 
 /*!
@@ -442,18 +453,28 @@ static QString multiProcessingModuleString()
 TWebApplication::MultiProcessingModule TWebApplication::multiProcessingModule() const
 {
     static TWebApplication::MultiProcessingModule module = []() {
-        QString mpm = multiProcessingModuleString();
+        QString mpm = readMultiProcessingModuleString();
         tSystemDebug("Multi-Processing Module: {}", qUtf8Printable(mpm));
-
-        const QMap<QString, MultiProcessingModule> mpmmap {
-            {"thread", MultiProcessingModule::Thread},
-            {"epoll", MultiProcessingModule::Epoll},
-            {"uring", MultiProcessingModule::Uring},
-        };
-
-        return mpmmap.value(mpm, MultiProcessingModule::Thread);
+        return availableModules.value(mpm, MultiProcessingModule::Thread);
     }();
-    return module;
+
+    return (_multiProcessingModule == MultiProcessingModule::Invalid) ? module : _multiProcessingModule;
+}
+
+/*!
+  Sets the multi-processing module to \a mpm, which takes precedence over the
+  setting in the application.ini. Call this function before starting threads,
+  because it isn't thread-safe. Internal use only.
+*/
+void TWebApplication::setMultiProcessingModule(MultiProcessingModule mpm)
+{
+    if (_multiProcessingModule == MultiProcessingModule::Invalid) {
+        _multiProcessingModule = multiProcessingModule();  // application.ini
+    }
+
+    if (mpm != MultiProcessingModule::Invalid) {
+        _multiProcessingModule = mpm;
+    }
 }
 
 /*!
@@ -851,9 +872,4 @@ void TWebApplication::setDatabaseEnvironment(const QString &environment)
   Returns the ID of this application server process, which starts from 0. If the
   process isn't an application server, returns -1.
   \sa TJobScheduler
-*/
-
-/*!
-  \fn void TWebApplication::setMultiProcessingModule(MultiProcessingModule mpm)
-  Internal use only.
 */
