@@ -60,6 +60,7 @@ public:
     QByteArray internetMediaType(const QString &ext, bool appendCharset = false);
     MultiProcessingModule multiProcessingModule() const;
     void setMultiProcessingModule(MultiProcessingModule mpm);
+    QString multiProcessingModuleString() const;
     int maxNumberOfAppServers() const;
     int maxNumberOfThreadsPerAppServer() const;
     QString routesConfigFilePath() const;

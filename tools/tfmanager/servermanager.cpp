@@ -80,6 +80,7 @@ bool ServerManager::start(const QHostAddress &address, uint16_t port)
     Q_UNUSED(address);
 #endif
 
+    _listenPoint = QLatin1String("port:") + QString::number(port);
     _managerState = Starting;
     tSystemDebug("TreeFrog application servers starting up.  port:{}", port);
     ajustServers();
@@ -105,6 +106,7 @@ bool ServerManager::start(const QString &fileDomain)
     }
 
     _listeningSocket = sd;
+    _listenPoint = QLatin1String("unix:") + fileDomain;
     _managerState = Starting;
     tSystemDebug("TreeFrog application servers starting up.  Domain file name:{}", qUtf8Printable(fileDomain));
     ajustServers();
@@ -169,7 +171,7 @@ void ServerManager::ajustServers()
             startServer();
         } else {
             if (_managerState != Running) {
-                tSystemInfo("TreeFrog application servers started up.");
+                tSystemInfo("TreeFrog application servers started up. {} MPM:{} environment:{}", qUtf8Printable(_listenPoint), qUtf8Printable(Tf::app()->multiProcessingModuleString()), qUtf8Printable(Tf::app()->databaseEnvironment()));
                 _managerState = Running;
             }
         }

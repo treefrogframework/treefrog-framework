@@ -436,9 +436,14 @@ static QString readMultiProcessingModuleString()
     return module;
 }
 
-// Returns the name of the module to be used, which is a part of the keys of its settings,
-// such as MPM.thread.MaxAppServers.
-static QString multiProcessingModuleString()
+/*!
+  Returns the name of the multi-processing module in use, i.e.\ thread, epoll or
+  uring, which is a part of the keys of its settings, such as
+  \a MPM.thread.MaxAppServers. It can differ from the setting in the
+  application.ini.
+  \sa multiProcessingModule()
+*/
+QString TWebApplication::multiProcessingModuleString() const
 {
     return availableModules.key(Tf::app()->multiProcessingModule());
 }
@@ -485,7 +490,7 @@ void TWebApplication::setMultiProcessingModule(MultiProcessingModule mpm)
 */
 int TWebApplication::maxNumberOfAppServers() const
 {
-    static const int maxServers = ([]() -> int {
+    static const int maxServers = ([&]() -> int {
         int num = Tf::appSettings()->readValue(QLatin1String("MPM.") + multiProcessingModuleString() + ".MaxAppServers").toInt();
 
         if (num <= 0) {
@@ -506,7 +511,7 @@ int TWebApplication::maxNumberOfAppServers() const
 */
 int TWebApplication::maxNumberOfThreadsPerAppServer() const
 {
-    static int maxNumber = []() {
+    static int maxNumber = [&]() {
         int maxNum = 0;
 
         switch (Tf::app()->multiProcessingModule()) {

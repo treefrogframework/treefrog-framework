@@ -27,7 +27,7 @@ TreeFrog では、MPA スタイルの Vite+Vue 向けスキャフォールド（
 
 まず[チュートリアル](/ja/user-guide/tutorial/index.html){:target="_blank"}のページを読み、大まかな流れを理解しておいてください。次では、チュートリアルと同様に blogapp という名で Vite+Vue 向けのスケルトンを作ります。Node.js と Yarn が必要なので、予めインストールしておいてください。Yarn がない場合、次の`tspawn new`コマンドは何も作成せずに終了します。
 
-まず、アプリケーション生成時に`--template`オプションを指定します。フロントエンドのソースコードは、`tspawn` が`yarn create vite`コマンドを実行して _frontend_ ディレクトリに作成します。ネットワーク接続が必要です。
+まず、アプリケーション生成時に`--template`オプションを指定します。フロントエンドのソースコードは、`tspawn` が`yarn create vite`コマンドを実行して _frontend_ ディレクトリに作成します。続けて`yarn`コマンドを実行し、必要なモジュールをインストールします。ネットワーク接続が必要です。
 
 ```
  $ tspawn new blogapp --template vite+vue
@@ -39,20 +39,17 @@ TreeFrog では、MPA スタイルの Vite+Vue 向けスキャフォールド（
   created   blogapp/frontend
   created   blogapp/frontend/src/main.js
   created   blogapp/frontend/vite.config.js
-
- $ cd blogapp/frontend
- $ yarn
-    :
-    :  （必要なモジュールがインストールされる）
-    :
+  created   blogapp/frontend/node_modules
 ```
+
+モジュールのインストールに失敗すると警告が表示されます。その場合や、Git などから取得したソースコードで _frontend/node_modules_ がない場合は、_frontend_ ディレクトリで`yarn`を一度実行してください。
 
 _src/main.js_ と _vite.config.js_ は TreeFrog 用のファイルです。_frontend_ ディレクトリのその他のファイルには _App.vue_ や _HelloWorld.vue_ など不要なコードがあるので、適宜変更または削除して構いません。
 
 次にスキャフォールドを作ります。その前に、チュートリアルを参考にしてデータベースの設定（config/database.ini）やテーブルの作成は済ませておいてください。
 
 ```
- $ cd ..
+ $ cd blogapp
  $ tspawn scaffold blog
   DriverType:   QSQLITE
   DatabaseName: db/blogdb
@@ -78,7 +75,22 @@ _src/main.js_ と _vite.config.js_ は TreeFrog 用のファイルです。_fron
   created   frontend/src/components/BlogShow.vue
   created   frontend/src/components/BlogCreate.vue
   created   frontend/src/components/BlogSave.vue
+   :
+ Vite: (in the directory 'frontend')
+  Run `yarn dev` and keep it running while using `treefrog -e dev -r`.
+  Run `yarn build` for the release version, before starting the server.
 ```
+
+最後に表示されるように、画面を表示するには Vite のコマンドが必要です。どちらも _frontend_ ディレクトリで実行します。詳しくは後述します。
+
+<div class="table-div" markdown="1">
+
+| 起動方法 | 必要なコマンド |
+| -------- | -------------- |
+| 開発モード（`treefrog -e dev -r`） | `yarn dev` を実行し、開発中は動かしたままにする |
+| リリース版 | サーバを起動する前に `yarn build` を実行する |
+
+</div><br>
 
 ERBファイルとともに、Vueファイルも作成されました。_Blog.ts_ は、Vueファイルに渡すデータの TypeScript の型を、テーブルの列から定義したものです。列を変更したときは、`tspawn scaffold` を再度実行するか、このファイルを編集してください。ビルドするために TypeScript をインストールする必要はありません。
 
@@ -150,13 +162,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
 チュートリアルにある手順で C++ コードをビルドしてください。ビルド完了後、開発モードでバックエンドサーバを起動します。
 
-次の例の`-r`は自動読み込みオプションであり、C++を修正してビルドが完了すると、バックエンドアプリケーションが自動で読み込まれます。バックエンドサーバを再起動する必要がありません。また、`-e dev`オプションを指定することによって database.ini の dev エントリーの設定が使用されています。
+次の例の`-r`は自動読み込みオプションであり、C++を修正してビルドが完了すると、バックエンドアプリケーションが自動で読み込まれます。バックエンドサーバを再起動する必要がありません。Windows では`-r`を使えないので、付けずに起動してください。また、`-e dev`オプションを指定することによって database.ini の dev エントリーの設定が使用されています。
 ```
  $ treefrog -e dev -r
   (止める場合は Ctrl + c )
 ```
 
-別のターミナルで、Vite開発サーバを起動します。そうすることで、フロントエンドの修正を自動で即座に反映させることができます（HMR：Hot Module Replacement）。ブラウザで再読み込みする必要もなく、とても便利です。但し、Vite 開発サーバは開発時のみに使用するものであり、正式リリース版では必要ありません。
+別のターミナルで、Vite開発サーバを起動します。画面は Vite から読み込む JavaScript が表示するので、**開発モードでは必ず起動し、`treefrog -e dev -r` を使う間は動かしたままにしてください**。起動していないと、ページは真っ白になります。
+
+Vite開発サーバを使うと、フロントエンドの修正を自動で即座に反映させることができます（HMR：Hot Module Replacement）。ブラウザで再読み込みする必要もなく、とても便利です。但し、Vite 開発サーバは開発時のみに使用するものであり、正式リリース版では必要ありません。
 ```
  $ cd frontend
  $ yarn dev
@@ -178,7 +192,7 @@ Vite 開発サーバはポート 5173 を使用します。変更する場合は
 
 リリース版では Vueファイルは全て JavaScript ファイルに変換し、 _public_ ディレクトリに置く必要があります。生成された _vite.config.js_ の _build_ エントリは、そのように設定されています。バックエンドサーバが JavaScript のファイル名を識別するために必要な manifest ファイルも生成されます。
 
-フロントエンドのコードをビルドして、JavaScript に変換します。
+サーバを起動する前に、フロントエンドのコードをビルドして、JavaScript に変換します。フロントエンドを修正したときは、再度ビルドしてからサーバを再起動してください。
 
 ```
  $ cd frontend

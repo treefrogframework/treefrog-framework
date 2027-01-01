@@ -362,6 +362,7 @@ bool isYarnAvailable()
 bool createFrontend(const QString &appName)
 {
     constexpr int TIMEOUT_MSEC = 120 * 1000;
+    constexpr int INSTALL_TIMEOUT_MSEC = 300 * 1000;
 
     std::printf("\nCreating the frontend by `yarn create vite` ...\n");
     std::fflush(stdout);
@@ -401,7 +402,26 @@ bool createFrontend(const QString &appName)
         }
     }
 
-    std::printf("\nRun `yarn` in the directory '%s' to install the packages.\n", qUtf8Printable(QDir::cleanPath(dir)));
+    // Installs the packages. The application is complete without them, so a
+    // failure is only a warning.
+    std::printf("\nInstalling the packages by `yarn` ...\n");
+    std::fflush(stdout);
+
+    proc.setWorkingDirectory(dir);
+    proc.start(QStandardPaths::findExecutable("yarn"), {"install"});
+    const bool installed = proc.waitForFinished(INSTALL_TIMEOUT_MSEC);
+    if (!installed) {
+        proc.kill();
+        proc.waitForFinished();
+    }
+    if (!installed || proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0) {
+        std::printf("%s\n", proc.readAll().constData());
+        std::fflush(stdout);
+        qWarning("Failed to install the packages%s", installed ? "." : ": timed out.");
+        qWarning("Check the network connection and run `yarn` in the directory '%s'.", qUtf8Printable(QDir::cleanPath(dir)));
+        return true;
+    }
+    std::printf("  created   %s\n", qUtf8Printable(QDir::cleanPath(dir + "node_modules")));
     return true;
 }
 
@@ -616,6 +636,21 @@ void printSuccessMessage(const QString &model)
         msg += " Run `cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug` to generate Makefile for debug mode.\n";
         msg += " Run `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release` to generate Makefile for release mode.\n";
         msg += " Run `cmake --build build --target cmake` to regenerate Makefile.";
+    }
+
+    if (templateSystem == TemplateSystem::Vite_Vue) {
+        // The pages are blank unless Vite serves or has built the JavaScript
+        msg += msg.isEmpty() ? "" : "\n\n";
+        msg += "Vite: (in the directory 'frontend')\n";
+        if (!QFile::exists("frontend/node_modules")) {
+            msg += " Run `yarn` once to install the packages.\n";
+        }
+#ifdef Q_OS_WIN
+        msg += " Run `yarn dev` and keep it running while using `treefrog -e dev`.\n";
+#else
+        msg += " Run `yarn dev` and keep it running while using `treefrog -e dev -r`.\n";
+#endif
+        msg += " Run `yarn build` for the release version, before starting the server.";
     }
 
     putchar('\n');

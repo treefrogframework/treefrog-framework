@@ -27,7 +27,7 @@ The MPA style, in which each page has an independent structure, is relatively si
 
 First, read through the [tutorial](/en/user-guide/tutorial/index.html){:target="_blank"} to get a general understanding of the workflow. In the following steps, we will create a Vite+Vue skeleton named blogapp, just like in the tutorial. Node.js and Yarn are required, so please make sure they are installed in advance. If Yarn isn't installed, the `tspawn new` command in the next step stops without creating anything.
 
-When generating the application, specify the `--template` option. The frontend source code is created in the _frontend_ directory by the `yarn create vite` command, which `tspawn` executes. A network connection is required.
+When generating the application, specify the `--template` option. The frontend source code is created in the _frontend_ directory by the `yarn create vite` command, which `tspawn` executes. It then installs the required modules by the `yarn` command. A network connection is required.
 
 ```
  $ tspawn new blogapp --template vite+vue
@@ -39,20 +39,17 @@ When generating the application, specify the `--template` option. The frontend s
   created   blogapp/frontend
   created   blogapp/frontend/src/main.js
   created   blogapp/frontend/vite.config.js
-
- $ cd blogapp/frontend
- $ yarn
-    :
-    :  （Required modules will be installed）
-    :
+  created   blogapp/frontend/node_modules
 ```
+
+If the modules can't be installed, a warning is shown. In that case, or if _frontend/node_modules_ doesn't exist in source code obtained from a repository such as Git, run `yarn` once in the _frontend_ directory.
 
 The files _src/main.js_ and _vite.config.js_ are those for TreeFrog. The other files in the _frontend_ directory may contain unnecessary code, such as _App.vue_ and _HelloWorld.vue_, so feel free to modify or remove them as needed.
 
 Before proceeding to scaffold generation, please ensure that the database has been properly configured (as specified in _config/database.ini_ ) and that all necessary tables have been created in accordance with the tutorial instructions.
 
 ```
- $ cd ..
+ $ cd blogapp
  $ tspawn scaffold blog
   DriverType:   QSQLITE
   DatabaseName: db/blogdb
@@ -78,7 +75,22 @@ Before proceeding to scaffold generation, please ensure that the database has be
   created   frontend/src/components/BlogShow.vue
   created   frontend/src/components/BlogCreate.vue
   created   frontend/src/components/BlogSave.vue
+   :
+ Vite: (in the directory 'frontend')
+  Run `yarn dev` and keep it running while using `treefrog -e dev -r`.
+  Run `yarn build` for the release version, before starting the server.
 ```
+
+As the last message says, the commands of Vite are required to display the pages. Run them in the _frontend_ directory. The details are described later.
+
+<div class="table-div" markdown="1">
+
+| How to start | Required command |
+| ------------ | ---------------- |
+| Development mode (`treefrog -e dev -r`) | Run `yarn dev` and keep it running during development |
+| Production version | Run `yarn build` before starting the server |
+
+</div><br>
 
 Along with the ERB files, Vue files have also been generated. _Blog.ts_ defines the TypeScript type of the data passed to them, which is made from the columns of the table. If you change the columns, run `tspawn scaffold` again or edit the file. You don't need to install TypeScript for the build.
 
@@ -151,13 +163,15 @@ As shown above, data passed from the backend to the frontend is embedded directl
 
 Build the C++ code by following the steps provided in the tutorial. Once the build is complete, launch the backend server in development mode.
 
-In the following example, the `-r` option enables automatic reloading - when the C++ code is modified and rebuilt, the backend application is reloaded automatically without requiring a server restart. Additionally, specifying the `-e dev` option applies the settings defined under the dev section in _database.ini_.
+In the following example, the `-r` option enables automatic reloading - when the C++ code is modified and rebuilt, the backend application is reloaded automatically without requiring a server restart. The `-r` option isn't available on Windows, so omit it there. Additionally, specifying the `-e dev` option applies the settings defined under the dev section in _database.ini_.
 ```
  $ treefrog -e dev -r
   (To stop the server, press Ctrl + C)
 ```
 
-In a separate terminal, start the Vite development server. This allows frontend changes to be reflected immediately and automatically through Hot Module Replacement (HMR), eliminating the need to manually reload the browser - an extremely convenient feature. However, note that the Vite development server is intended for use during development only and is not required in the production version.
+In a separate terminal, start the Vite development server. **It is required in development mode, so keep it running while using `treefrog -e dev -r`**, because the JavaScript loaded from it displays the pages. Without it, the pages are blank.
+
+The Vite development server also allows frontend changes to be reflected immediately and automatically through Hot Module Replacement (HMR), eliminating the need to manually reload the browser - an extremely convenient feature. However, note that the Vite development server is intended for use during development only and is not required in the production version.
 
 ```
  $ cd frontend
@@ -178,7 +192,7 @@ As a result, once the backend is successfully built using the make command, the 
 
 In the production version, all Vue files must be converted into JavaScript files and placed in the _public_ directory. The `build` entry in the generated _vite.config.js_ is set up for it. It generates a manifest file, which is required because the backend server needs to identify the JavaScript filenames.
 
-Build the frontend code and convert it into JavaScript.
+Before starting the server, build the frontend code and convert it into JavaScript. After changing the frontend, build it again and restart the server.
 
 ```
  $ cd frontend

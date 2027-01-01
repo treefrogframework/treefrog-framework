@@ -150,13 +150,15 @@ texport(props);
 <%== vueComponent("BlogIndex", props) %>  <%# in the body element %>
 ```
 
-`tspawn new <app> --template vite+vue` creates `frontend/` by `yarn create vite`,
-so it needs Node.js, Yarn and the network. Then run `yarn` in `frontend/` once.
+`tspawn new <app> --template vite+vue` creates `frontend/` by `yarn create vite`
+and installs the packages by `yarn`, so it needs Node.js, Yarn and the network.
+Run `yarn` in `frontend/` if it has no `node_modules/`, such as after `git clone`.
 `src/main.js`, which mounts the components, and `vite.config.js` are those for
 TreeFrog. For an application created without them, see
 https://www.treefrogframework.org/en/user-guide/view/vite+vue.html
 
-- Development: run `yarn dev` in `frontend/` (port 5173) with `treefrog -e dev`.
+- Development: run `yarn dev` in `frontend/` (port 5173) with `treefrog -e dev -r`
+  (no `-r` on Windows). Without `yarn dev`, the pages are blank.
   A change of `.vue` needs no build; a change of C++ or `.erb` needs `make`.
 - Otherwise: `yarn build` in `frontend/`, then restart the server. It writes to
   `public/assets/` and `public/.vite/`, so don't edit them.

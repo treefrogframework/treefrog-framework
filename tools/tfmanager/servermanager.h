@@ -42,6 +42,7 @@ protected slots:
 
 private:
     int _listeningSocket {0};
+    QString _listenPoint;  // port number or UNIX domain file, for the log
     int _maxServers {0};
     int _minServers {0};
     int _spareServers {0};
