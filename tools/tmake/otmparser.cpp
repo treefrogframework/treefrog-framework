@@ -11,12 +11,12 @@
 #include <QRegularExpression>
 #include <QTextStream>
 
-#define INCLUDE_LABEL QLatin1String("#include")
-#define INIT_LABEL QLatin1String("#init")
-#define NORMAL_ECHO QString("==")
-#define ESCAPE_ECHO QString("=")
-#define EXVAR_ECHO QString("==$")
-#define EXVAR_ESCAPE_ECHO QString("=$")
+constexpr auto INCLUDE_LABEL = QLatin1String("#include");
+constexpr auto INIT_LABEL = QLatin1String("#init");
+constexpr auto NORMAL_ECHO = QLatin1String("==");
+constexpr auto ESCAPE_ECHO = QLatin1String("=");
+constexpr auto EXVAR_ECHO = QLatin1String("==$");
+constexpr auto EXVAR_ESCAPE_ECHO = QLatin1String("=$");
 
 
 const QMap<int, QString> opHash = {
@@ -109,21 +109,21 @@ QString OtmParser::getSrcCode(const QString &label, OperatorType op, EchoOption 
             code = s.mid(opstr.length());
 
             if (op != TagMerging) {
-                Q_ASSERT(EXVAR_ECHO.length() >= EXVAR_ESCAPE_ECHO.length());
-                Q_ASSERT(NORMAL_ECHO.length() >= ESCAPE_ECHO.length());
+                Q_ASSERT(EXVAR_ECHO.size() >= EXVAR_ESCAPE_ECHO.size());
+                Q_ASSERT(NORMAL_ECHO.size() >= ESCAPE_ECHO.size());
 
                 if (code.startsWith(EXVAR_ECHO)) {
                     opt = ExportVarEcho;
-                    code.remove(0, EXVAR_ECHO.length());
+                    code.remove(0, EXVAR_ECHO.size());
                 } else if (code.startsWith(EXVAR_ESCAPE_ECHO)) {
                     opt = ExportVarEscapeEcho;
-                    code.remove(0, EXVAR_ESCAPE_ECHO.length());
+                    code.remove(0, EXVAR_ESCAPE_ECHO.size());
                 } else if (code.startsWith(NORMAL_ECHO)) {
                     opt = NormalEcho;
-                    code.remove(0, NORMAL_ECHO.length());
+                    code.remove(0, NORMAL_ECHO.size());
                 } else if (code.startsWith(ESCAPE_ECHO)) {
                     opt = EscapeEcho;
-                    code.remove(0, ESCAPE_ECHO.length());
+                    code.remove(0, ESCAPE_ECHO.size());
                 }
             } else {
                 if (code.startsWith('$')) {  // |==$ operator

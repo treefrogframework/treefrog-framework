@@ -15,12 +15,12 @@
 #include <QTextStream>
 #include <THtmlParser>
 
-#define TF_ATTRIBUTE_NAME QLatin1String("data-tf")
-#define LEFT_DELIM QString("<% ")
-#define RIGHT_DELIM QString(" %>")
-#define RIGHT_DELIM_NO_TRIM QString(" +%>")
-#define DUMMY_LABEL QLatin1String("@dummy")
-#define DUMMYTAG_LABEL QLatin1String("@dummytag")
+constexpr auto TF_ATTRIBUTE_NAME = QLatin1String("data-tf");
+constexpr auto LEFT_DELIM = QLatin1String("<% ");
+constexpr auto RIGHT_DELIM = QLatin1String(" %>");
+constexpr auto RIGHT_DELIM_NO_TRIM = QLatin1String(" +%>");
+constexpr auto DUMMY_LABEL = QLatin1String("@dummy");
+constexpr auto DUMMYTAG_LABEL = QLatin1String("@dummytag");
 
 QString devIni;
 static QString replaceMarker;

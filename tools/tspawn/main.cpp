@@ -35,11 +35,10 @@
 #endif
 #include <ctime>
 
-#define L(str) QLatin1String(str)
-#define D_CTRLS QLatin1String("controllers/")
-#define D_MODELS QLatin1String("models/")
-#define D_VIEWS QLatin1String("views/")
-#define D_HELPERS QLatin1String("helpers/")
+constexpr auto D_CTRLS = QLatin1String("controllers/");
+constexpr auto D_MODELS = QLatin1String("models/");
+constexpr auto D_VIEWS = QLatin1String("views/");
+constexpr auto D_HELPERS = QLatin1String("helpers/");
 
 enum class SubCommand {
     Invalid,
@@ -122,78 +121,78 @@ const QMap<QString, TemplateSystem> templateSystemMap = {
 };
 
 const QStringList subDirs = {
-    L("controllers"),
-    L("models"),
-    L("models/objects"),
-    L("models/sqlobjects"),
-    L("models/mongoobjects"),
-    L("views"),
-    L("views/layouts"),
-    L("views/mailer"),
-    L("views/partial"),
-    L("views/_src"),
-    L("helpers"),
-    L("config"),
-    L("public"),
-    L("public/images"),
-    L("public/js"),
-    L("public/css"),
-    L("db"),
-    L("lib"),
-    L("log"),
-    L("plugin"),
-    L("script"),
-    L("sql"),
-    L("test"),
-    L("tmp"),
-    L("cmake"),
+    "controllers",
+    "models",
+    "models/objects",
+    "models/sqlobjects",
+    "models/mongoobjects",
+    "views",
+    "views/layouts",
+    "views/mailer",
+    "views/partial",
+    "views/_src",
+    "helpers",
+    "config",
+    "public",
+    "public/images",
+    "public/js",
+    "public/css",
+    "db",
+    "lib",
+    "log",
+    "plugin",
+    "script",
+    "sql",
+    "test",
+    "tmp",
+    "cmake",
 };
 
 const QStringList filePaths = {
-    L("appbase.pri"),
-    L("controllers/controllers.pro"),
-    L("controllers/applicationcontroller.h"),
-    L("controllers/applicationcontroller.cpp"),
-    L("models/models.pro"),
+    "appbase.pri",
+    "controllers/controllers.pro",
+    "controllers/applicationcontroller.h",
+    "controllers/applicationcontroller.cpp",
+    "models/models.pro",
 #ifdef Q_OS_WIN
-    L("models/objects/_dummymodel.h"),
-    L("models/objects/_dummymodel.cpp"),
+    "models/objects/_dummymodel.h",
+    "models/objects/_dummymodel.cpp",
 #endif
-    L("views/views.pro"),
-    L("views/_src/_src.pro"),
-    L("views/layouts/.trim_mode"),
-    L("views/mailer/.trim_mode"),
-    L("views/partial/.trim_mode"),
-    L("helpers/helpers.pro"),
-    L("helpers/applicationhelper.h"),
-    L("helpers/applicationhelper.cpp"),
-    L("config/application.ini"),
-    L("config/database.ini"),
-    L("config/development.ini"),
-    L("config/internet_media_types.ini"),
-    L("config/logger.ini"),
-    L("config/mongodb.ini"),
-    L("config/redis.ini"),
-    L("config/memcached.ini"),
-    L("config/routes.cfg"),
-    L("config/validation.ini"),
-    L("config/cache.ini"),
-    L("public/403.html"),
-    L("public/404.html"),
-    L("public/413.html"),
-    L("public/500.html"),
-    L("script/JSXTransformer.js"),
-    L("script/react.js"),  // React
-    L("script/react-with-addons.js"),  // React
-    L("script/react-dom-server.js"),  // React
+    "views/views.pro",
+    "views/_src/_src.pro",
+    "views/layouts/.trim_mode",
+    "views/mailer/.trim_mode",
+    "views/partial/.trim_mode",
+    "helpers/helpers.pro",
+    "helpers/applicationhelper.h",
+    "helpers/applicationhelper.cpp",
+    "config/application.ini",
+    "config/database.ini",
+    "config/development.ini",
+    "config/internet_media_types.ini",
+    "config/logger.ini",
+    "config/mongodb.ini",
+    "config/redis.ini",
+    "config/memcached.ini",
+    "config/routes.cfg",
+    "config/validation.ini",
+    "config/cache.ini",
+    "public/403.html",
+    "public/404.html",
+    "public/413.html",
+    "public/500.html",
+    "script/JSXTransformer.js",
+    "script/react.js",  // React
+    "script/react-with-addons.js",  // React
+    "script/react-dom-server.js",  // React
     // CMake
-    L("CMakeLists.txt"),
-    L("cmake/CacheClean.cmake"),
-    L("cmake/TargetCmake.cmake"),
-    L("controllers/CMakeLists.txt"),
-    L("models/CMakeLists.txt"),
-    L("views/CMakeLists.txt"),
-    L("helpers/CMakeLists.txt"),
+    "CMakeLists.txt",
+    "cmake/CacheClean.cmake",
+    "cmake/TargetCmake.cmake",
+    "controllers/CMakeLists.txt",
+    "models/CMakeLists.txt",
+    "views/CMakeLists.txt",
+    "helpers/CMakeLists.txt",
 };
 
 namespace {
@@ -606,7 +605,7 @@ void printSuccessMessage(const QString &model)
 {
     QString msg;
 
-    if (!QFile("Makefile").exists() && !QFile(L("build/Makefile")).exists()) {
+    if (!QFile("Makefile").exists() && !QFile("build/Makefile").exists()) {
         msg = "qmake:\n Run `qmake -r%0 CONFIG+=debug` to generate Makefile for debug mode.\n Run `qmake -r%0 CONFIG+=release` to generate Makefile for release mode.\n";
 #ifdef Q_OS_DARWIN
         msg = msg.arg(" -spec macx-clang");
@@ -904,8 +903,8 @@ int main(int argc, char *argv[])
         }
 
         case SubCommand::WebSocketEndpoint: {
-            const QString appendpointfiles[] = {L("controllers/applicationendpoint.h"),
-                L("controllers/applicationendpoint.cpp")};
+            const QString appendpointfiles[] = {"controllers/applicationendpoint.h",
+                "controllers/applicationendpoint.cpp"};
 
             ProjectFileGenerator progen(D_CTRLS + "controllers.pro");
 
