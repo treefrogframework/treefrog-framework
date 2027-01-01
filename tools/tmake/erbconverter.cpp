@@ -14,29 +14,29 @@
 #include <QRegularExpression>
 
 // Q_OBJECT makes the class name the context of tr(), as lupdate does in .ts files
-#define VIEW_SOURCE_TEMPLATE                        \
-    "#include <QtCore>\n"                           \
-    "#include <TreeFrogView>\n"                     \
-    "%4"                                            \
-    "\n"                                            \
-    "class T_VIEW_EXPORT %1 : public TActionView\n" \
-    "{\n"                                           \
-    "  Q_OBJECT\n"                                  \
-    "public:\n"                                     \
-    "  %1() : TActionView() { }\n"                  \
-    "  QString toString();\n"                       \
-    "};\n"                                          \
-    "\n"                                            \
-    "QString %1::toString()\n"                      \
-    "{\n"                                           \
-    "  responsebody.reserve(%3);\n"                 \
-    "%2\n"                                          \
-    "  return responsebody;\n"                      \
-    "}\n"                                           \
-    "\n"                                            \
-    "T_DEFINE_VIEW(%1)\n"                           \
-    "\n"                                            \
-    "#include \"%1.moc\"\n"
+constexpr auto VIEW_SOURCE_TEMPLATE = R"(
+#include <QtCore>
+#include <TreeFrogView>
+%4
+class T_VIEW_EXPORT %1 : public TActionView
+{
+  Q_OBJECT
+public:
+  %1() : TActionView() { }
+  QString toString();
+};
+
+QString %1::toString()
+{
+  responsebody.reserve(%3);
+%2
+  return responsebody;
+}
+
+T_DEFINE_VIEW(%1)
+
+#include "%1.moc"
+)";
 
 
 const QRegularExpression RxPartialTag("<%#partial[ \t]+\"([^\"]+)\"[ \t]*%>");

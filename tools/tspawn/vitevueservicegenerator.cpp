@@ -15,119 +15,121 @@
 #include <QtCore>
 
 
-constexpr auto SERVICE_HEADER_FILE_TEMPLATE =
-    "#pragma once\n"
-    "#include <TGlobal>\n"
-    "\n"
-    "class THttpRequest;\n"
-    "class TSession;\n"
-    "\n\n"
-    "class T_MODEL_EXPORT %clsname%Service {\n"
-    "public:\n"
-    "    void index();\n"
-    "    void show(%arg%);\n"
-    "    %type% create(THttpRequest &request);\n"
-    "    void edit(TSession &session, %arg%);\n"
-    "    int save(THttpRequest &request, TSession &session, %arg%);\n"
-    "    bool remove(%arg%);\n"
-    "};\n"
-    "\n";
+constexpr auto SERVICE_HEADER_FILE_TEMPLATE = R"(
+#pragma once
+#include <TGlobal>
 
-constexpr auto SERVICE_SOURCE_FILE_TEMPLATE =
-    "#include \"%name%service.h\"\n"
-    "#include \"objects/%name%.h\"\n"
-    "#include <TreeFrogModel>\n"
-    "\n\n"
-    "void %clsname%Service::index()\n"
-    "{\n"
-    "    QJsonObject props {\n"
-    "        {\"items\", %clsname%::getAllJson()}\n"
-    "    };\n"
-    "    texport(props);\n"
-    "}\n"
-    "\n"
-    "void %clsname%Service::show(%arg%)\n"
-    "{\n"
-    "    auto model = %clsname%::get(%id%);\n"
-    "    QJsonObject props {\n"
-    "        {\"item\", model.toJsonObject()},\n"
-    "        {\"error\", QString()},\n"
-    "        {\"notice\", Tf::currentController()->flashVariant(\"notice\").toString()},\n"
-    "    };\n"
-    "\n"
-    "    if (model.isNull()) {\n"
-    "        props[\"error\"] = \"Data not found.\";\n"
-    "    }\n"
-    "    texport(props);\n"
-    "}\n"
-    "\n"
-    "%type% %clsname%Service::create(THttpRequest &request)\n"
-    "{\n"
-    "    auto item = request.formItems(\"%varname%\");\n"
-    "    auto model = %clsname%::create(item);\n"
-    "\n"
-    "    if (model.isNull()) {\n"
-    "        QJsonObject props {\n"
-    "            {\"item\", QJsonObject::fromVariantMap(item)},\n"
-    "            {\"error\", \"Failed to create.\"},\n"
-    "        };\n"
-    "        texport(props);\n"
-    "        return %erres%;  // render\n"
-    "    }\n"
-    "\n"
-    "    QString notice = \"Created successfully.\";\n"
-    "    tflash(notice);\n"
-    "    return model.%id%();  // redirect to show\n"
-    "}\n"
-    "\n"
-    "void %clsname%Service::edit(TSession& session, %arg%)\n"
-    "{\n"
-    "    QJsonObject props {\n"
-    "        {\"item\", QJsonObject()},\n"
-    "        {\"error\", Tf::currentController()->flashVariant(\"error\").toString()},\n"
-    "    };\n"
-    "\n"
-    "    auto model = %clsname%::get(%id%);\n"
-    "    if (!model.isNull()) {\n"
-    "        props[\"item\"] = model.toJsonObject();\n"
-    "%code1%"
-    "    }\n"
-    "    texport(props);  // render\n"
-    "}\n"
-    "\n"
-    "int %clsname%Service::save(THttpRequest &request, TSession &session, %arg%)\n"
-    "{\n"
-    "%code2%"
-    "    auto model = %clsname%::get(%id%%rev%);\n"
-    "\n"
-    "    if (model.isNull()) {\n"
-    "        QString error = \"Original data not found. It may have been updated/removed by another transaction.\";\n"
-    "        tflash(error);\n"
-    "        return 0;  // redirect to save\n"
-    "    }\n"
-    "\n"
-    "    auto item = request.formItems(\"%varname%\");\n"
-    "    model.setProperties(item);\n"
-    "    if (!model.save()) {\n"
-    "        QJsonObject props {\n"
-    "            {\"item\", QJsonObject::fromVariantMap(item)},\n"
-    "            {\"error\", QString(\"Failed to update.\")},\n"
-    "        };\n"
-    "        texport(props);\n"
-    "        return -1;  // render\n"
-    "    }\n"
-    "\n"
-    "    QString notice = \"Updated successfully.\";\n"
-    "    tflash(notice);\n"
-    "    return 1;  // redirect to show\n"
-    "}\n"
-    "\n"
-    "bool %clsname%Service::remove(%arg%)\n"
-    "{\n"
-    "    auto %varname% = %clsname%::get(%id%);\n"
-    "    return %varname%.remove();\n"
-    "}\n"
-    "\n";
+class THttpRequest;
+class TSession;
+
+
+class T_MODEL_EXPORT %clsname%Service {
+public:
+    void index();
+    void show(%arg%);
+    %type% create(THttpRequest &request);
+    void edit(TSession &session, %arg%);
+    int save(THttpRequest &request, TSession &session, %arg%);
+    bool remove(%arg%);
+};
+
+)";
+
+constexpr auto SERVICE_SOURCE_FILE_TEMPLATE = R"(
+#include "%name%service.h"
+#include "objects/%name%.h"
+#include <TreeFrogModel>
+
+
+void %clsname%Service::index()
+{
+    QJsonObject props {
+        {"items", %clsname%::getAllJson()}
+    };
+    texport(props);
+}
+
+void %clsname%Service::show(%arg%)
+{
+    auto model = %clsname%::get(%id%);
+    QJsonObject props {
+        {"item", model.toJsonObject()},
+        {"error", QString()},
+        {"notice", Tf::currentController()->flashVariant("notice").toString()},
+    };
+
+    if (model.isNull()) {
+        props["error"] = "Data not found.";
+    }
+    texport(props);
+}
+
+%type% %clsname%Service::create(THttpRequest &request)
+{
+    auto item = request.formItems("%varname%");
+    auto model = %clsname%::create(item);
+
+    if (model.isNull()) {
+        QJsonObject props {
+            {"item", QJsonObject::fromVariantMap(item)},
+            {"error", "Failed to create."},
+        };
+        texport(props);
+        return %erres%;  // render
+    }
+
+    QString notice = "Created successfully.";
+    tflash(notice);
+    return model.%id%();  // redirect to show
+}
+
+void %clsname%Service::edit(TSession& session, %arg%)
+{
+    QJsonObject props {
+        {"item", QJsonObject()},
+        {"error", Tf::currentController()->flashVariant("error").toString()},
+    };
+
+    auto model = %clsname%::get(%id%);
+    if (!model.isNull()) {
+        props["item"] = model.toJsonObject();
+%code1%    }
+    texport(props);  // render
+}
+
+int %clsname%Service::save(THttpRequest &request, TSession &session, %arg%)
+{
+%code2%    auto model = %clsname%::get(%id%%rev%);
+
+    if (model.isNull()) {
+        QString error = "Original data not found. It may have been updated/removed by another transaction.";
+        tflash(error);
+        return 0;  // redirect to save
+    }
+
+    auto item = request.formItems("%varname%");
+    model.setProperties(item);
+    if (!model.save()) {
+        QJsonObject props {
+            {"item", QJsonObject::fromVariantMap(item)},
+            {"error", QString("Failed to update.")},
+        };
+        texport(props);
+        return -1;  // render
+    }
+
+    QString notice = "Updated successfully.";
+    tflash(notice);
+    return 1;  // redirect to show
+}
+
+bool %clsname%Service::remove(%arg%)
+{
+    auto %varname% = %clsname%::get(%id%);
+    return %varname%.remove();
+}
+
+)";
 
 
 ViteVueServiceGenerator::ViteVueServiceGenerator(const QString &service, const QList<QPair<QString, QMetaType::Type>> &fields, int pkIdx, int lockRevIdx) :

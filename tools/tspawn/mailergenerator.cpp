@@ -11,20 +11,25 @@
 #include "projectfilegenerator.h"
 #include <QtCore>
 
-constexpr auto MAILER_HEADER_FILE_TEMPLATE = "#pragma once\n"
-                                             "#include <TActionMailer>\n"
-                                             "\n\n"
-                                             "class %1Mailer : public TActionMailer {\n"
-                                             "public:\n"
-                                             "    %1Mailer() { }\n"
-                                             "%2"
-                                             "};\n"
-                                             "\n";
+constexpr auto MAILER_HEADER_FILE_TEMPLATE = R"(
+#pragma once
+#include <TActionMailer>
 
 
-constexpr auto MAILER_SOURCE_FILE_TEMPLATE = "#include \"%1mailer.h\"\n"
-                                             "\n\n"
-                                             "%2\n";
+class %1Mailer : public TActionMailer {
+public:
+    %1Mailer() { }
+%2};
+
+)";
+
+
+constexpr auto MAILER_SOURCE_FILE_TEMPLATE = R"(
+#include "%1mailer.h"
+
+
+%2
+)";
 
 
 MailerGenerator::MailerGenerator(const QString &name, const QStringList &actions) :

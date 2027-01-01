@@ -11,163 +11,163 @@
 #include <QPair>
 
 
-constexpr auto PAGE_TEMPLATE =
-    "<% tfetch(QJsonObject, props); %>\n"
-    "<!DOCTYPE html>\n"
-    "<html>\n"
-    "<head>\n"
-    "  <meta charset=\"UTF-8\">\n"
-    "  <title>%ClassName%: %action%</title>\n"
-    "  <%== viteTags(\"src/main.js\") %>\n"
-    "  <meta name=\"authenticity_token\" content=\"<%= authenticityToken() %>\">\n"
-    "</head>\n"
-    "<body>\n"
-    "<%== vueComponent(\"%ClassName%%Action%\", props) %>\n"
-    "</body>\n"
-    "</html>\n";
+constexpr auto PAGE_TEMPLATE = R"(
+<% tfetch(QJsonObject, props); %>
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>%ClassName%: %action%</title>
+  <%== viteTags("src/main.js") %>
+  <meta name="authenticity_token" content="<%= authenticityToken() %>">
+</head>
+<body>
+<%== vueComponent("%ClassName%%Action%", props) %>
+</body>
+</html>
+)";
 
-constexpr auto TYPE_TEMPLATE =
-    "// The JSON object of the model %ClassName%\n"
-    "export type %ClassName% = {\n"
-    "%properties%"
-    "}\n";
+constexpr auto TYPE_TEMPLATE = R"(
+// The JSON object of the model %ClassName%
+export type %ClassName% = {
+%properties%}
+)";
 
-constexpr auto INDEX_VUE_TEMPLATE =
-    "<script setup lang=\"ts\">\n"
-    "import type { %ClassName% } from '../types/%ClassName%'\n"
-    "\n"
-    "defineProps<{\n"
-    "    items: %ClassName%[]\n"
-    "}>()\n"
-    "\n"
-    "const token: string = document.querySelector('meta[name=\"authenticity_token\"]')?.getAttribute(\"content\") ?? \"\"\n"
-    "\n"
-    "const postRemove = (url: string) => {\n"
-    "    if (confirm(\"Are you sure?\")) {\n"
-    "        const f = document.createElement(\"form\")\n"
-    "        f.method = \"post\"\n"
-    "        f.action = url\n"
-    "        const i = document.createElement(\"input\")\n"
-    "        i.type = \"hidden\"\n"
-    "        i.name = \"authenticity_token\"\n"
-    "        i.value = token\n"
-    "        f.appendChild(i)\n"
-    "        document.body.appendChild(f)\n"
-    "        f.submit()\n"
-    "    }\n"
-    "}\n"
-    "</script>\n"
-    "\n"
-    "<template>\n"
-    "  <h1>Listing %caption%</h1>\n"
-    "  <p><a href=\"/%varName%/create\">Create a new %caption%</a></p>\n"
-    "  <table cellpadding=\"5\">\n"
-    "    <thead>\n"
-    "    <tr>\n"
-    "%th%"
-    "    </tr>\n"
-    "    </thead>\n"
-    "    <tbody>\n"
-    "      <tr v-for=\"item in items\">\n"
-    "%td%"
-    "        <td>\n"
-    "          <a :href=\"`/%varName%/show/${item.%pkVarName%}`\">Show</a> <a :href=\"`/%varName%/save/${item.%pkVarName%}`\">Edit</a> <a href=\"#\" @click.prevent=\"postRemove(`/%varName%/remove/${item.%pkVarName%}`)\">Remove</a>\n"
-    "        </td>\n"
-    "      </tr>\n"
-    "    </tbody>\n"
-    "  </table>\n"
-    "</template>\n"
-    "\n"
-    "<style scoped>\n"
-    "table {\n"
-    "  border-collapse: collapse;\n"
-    "}\n"
-    "  \n"
-    "table, th, td {\n"
-    "  border: 1px solid gray;\n"
-    "}\n"
-    "</style>\n";
+constexpr auto INDEX_VUE_TEMPLATE = R"~(
+<script setup lang="ts">
+import type { %ClassName% } from '../types/%ClassName%'
 
-constexpr auto SHOW_VUE_TEMPLATE =
-    "<script setup lang=\"ts\">\n"
-    "import type { %ClassName% } from '../types/%ClassName%'\n"
-    "\n"
-    "defineProps<{\n"
-    "    item: %ClassName%\n"
-    "    notice: string,\n"
-    "    error: string,\n"
-    "}>()\n"
-    "</script>\n"
-    "\n"
-    "<template>\n"
-    "  <h1>Showing %caption%</h1>\n"
-    "  <p style=\"color: green\">{{ notice }}</p>\n"
-    "  <p style=\"color: red\">{{ error }}</p>\n"
-    "%showitems%"
-    "  <br>\n"
-    "  <a :href=\"`/%varName%/save/${item.%pkVarName%}`\">Edit</a> |\n"
-    "  <a href=\"/%varName%/index\">Back</a>\n"
-    "</template>\n"
-    "\n"
-    "<style scoped>\n"
-    "</style>\n";
+defineProps<{
+    items: %ClassName%[]
+}>()
 
-constexpr auto CREATE_VUE_TEMPLATE =
-    "<script setup lang=\"ts\">\n"
-    "import type { %ClassName% } from '../types/%ClassName%'\n"
-    "\n"
-    "defineProps<{\n"
-    "    item?: Partial<%ClassName%>\n"
-    "    error?: string\n"
-    "}>()\n"
-    "\n"
-    "const token = document.querySelector('meta[name=\"authenticity_token\"]')?.getAttribute('content') ?? \"\"\n"
-    "</script>\n"
-    "\n"
-    "<template>\n"
-    "  <h1>New %caption%</h1>\n"
-    "  <p style=\"color: red\">{{ error }}</p>\n"
-    "  <form action=\"/%varName%/create\" enctype=\"multipart/form-data\" method=\"post\">\n"
-    "    <input type=\"hidden\" name=\"authenticity_token\" :value=\"token\" />\n"
-    "%entryitems%"
-    "    <p>\n"
-    "      <input type=\"submit\" value=\"Create\" />\n"
-    "    </p>\n"
-    "  </form>\n"
-    "  <a href=\"/%varName%/index\">Back</a>\n"
-    "</template>\n"
-    "\n"
-    "<style scoped>\n"
-    "</style>\n";
+const token: string = document.querySelector('meta[name="authenticity_token"]')?.getAttribute("content") ?? ""
 
-constexpr auto SAVE_VUE_TEMPLATE =
-    "<script setup lang=\"ts\">\n"
-    "import type { %ClassName% } from '../types/%ClassName%'\n"
-    "\n"
-    "defineProps<{\n"
-    "    item: Partial<%ClassName%>\n"
-    "    error: string\n"
-    "}>()\n"
-    "\n"
-    "const token: string = document.querySelector('meta[name=\"authenticity_token\"]')?.getAttribute(\"content\") ?? \"\"\n"
-    "</script>\n"
-    "\n"
-    "<template>\n"
-    "  <h1>Editing %caption%</h1>\n"
-    "  <p style=\"color: red\">{{ error }}</p>\n"
-    "  <form :action=\"`/%varName%/save/${item.%pkVarName%}`\" method=\"post\">\n"
-    "    <input type=\"hidden\" name=\"authenticity_token\" :value=\"token\" />\n"
-    "%edititems%"
-    "    <p>\n"
-    "      <input type=\"submit\" value=\"Save\" />\n"
-    "    </p>\n"
-    "  </form>\n"
-    "  <a :href=\"`/%varName%/show/${item.%pkVarName%}`\">Show</a> |\n"
-    "  <a href=\"/%varName%/index\">Back</a>\n"
-    "</template>\n"
-    "\n"
-    "<style scoped>\n"
-    "</style>\n";
+const postRemove = (url: string) => {
+    if (confirm("Are you sure?")) {
+        const f = document.createElement("form")
+        f.method = "post"
+        f.action = url
+        const i = document.createElement("input")
+        i.type = "hidden"
+        i.name = "authenticity_token"
+        i.value = token
+        f.appendChild(i)
+        document.body.appendChild(f)
+        f.submit()
+    }
+}
+</script>
+
+<template>
+  <h1>Listing %caption%</h1>
+  <p><a href="/%varName%/create">Create a new %caption%</a></p>
+  <table cellpadding="5">
+    <thead>
+    <tr>
+%th%    </tr>
+    </thead>
+    <tbody>
+      <tr v-for="item in items">
+%td%        <td>
+          <a :href="`/%varName%/show/${item.%pkVarName%}`">Show</a> <a :href="`/%varName%/save/${item.%pkVarName%}`">Edit</a> <a href="#" @click.prevent="postRemove(`/%varName%/remove/${item.%pkVarName%}`)">Remove</a>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</template>
+
+<style scoped>
+table {
+  border-collapse: collapse;
+}
+
+table, th, td {
+  border: 1px solid gray;
+}
+</style>
+)~";
+
+constexpr auto SHOW_VUE_TEMPLATE = R"(
+<script setup lang="ts">
+import type { %ClassName% } from '../types/%ClassName%'
+
+defineProps<{
+    item: %ClassName%
+    notice: string,
+    error: string,
+}>()
+</script>
+
+<template>
+  <h1>Showing %caption%</h1>
+  <p style="color: green">{{ notice }}</p>
+  <p style="color: red">{{ error }}</p>
+%showitems%  <br>
+  <a :href="`/%varName%/save/${item.%pkVarName%}`">Edit</a> |
+  <a href="/%varName%/index">Back</a>
+</template>
+
+<style scoped>
+</style>
+)";
+
+constexpr auto CREATE_VUE_TEMPLATE = R"(
+<script setup lang="ts">
+import type { %ClassName% } from '../types/%ClassName%'
+
+defineProps<{
+    item?: Partial<%ClassName%>
+    error?: string
+}>()
+
+const token = document.querySelector('meta[name="authenticity_token"]')?.getAttribute('content') ?? ""
+</script>
+
+<template>
+  <h1>New %caption%</h1>
+  <p style="color: red">{{ error }}</p>
+  <form action="/%varName%/create" enctype="multipart/form-data" method="post">
+    <input type="hidden" name="authenticity_token" :value="token" />
+%entryitems%    <p>
+      <input type="submit" value="Create" />
+    </p>
+  </form>
+  <a href="/%varName%/index">Back</a>
+</template>
+
+<style scoped>
+</style>
+)";
+
+constexpr auto SAVE_VUE_TEMPLATE = R"(
+<script setup lang="ts">
+import type { %ClassName% } from '../types/%ClassName%'
+
+defineProps<{
+    item: Partial<%ClassName%>
+    error: string
+}>()
+
+const token: string = document.querySelector('meta[name="authenticity_token"]')?.getAttribute("content") ?? ""
+</script>
+
+<template>
+  <h1>Editing %caption%</h1>
+  <p style="color: red">{{ error }}</p>
+  <form :action="`/%varName%/save/${item.%pkVarName%}`" method="post">
+    <input type="hidden" name="authenticity_token" :value="token" />
+%edititems%    <p>
+      <input type="submit" value="Save" />
+    </p>
+  </form>
+  <a :href="`/%varName%/show/${item.%pkVarName%}`">Show</a> |
+  <a href="/%varName%/index">Back</a>
+</template>
+
+<style scoped>
+</style>
+)";
 
 
 const QStringList excludedColumn = {

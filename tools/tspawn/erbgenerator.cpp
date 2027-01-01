@@ -11,112 +11,115 @@
 #include <QList>
 #include <QPair>
 
-constexpr auto INDEX_TEMPLATE = "<!DOCTYPE html>\n"
-                                "<%#include \"objects/%varname%.h\" %>\n"
-                                "<html>\n"
-                                "<head>\n"
-                                "  <meta charset=\"UTF-8\">\n"
-                                "  <title><%= controller()->name() + \": \" + controller()->activeAction() %></title>\n"
-                                "</head>\n"
-                                "<body>\n"
-                                "\n"
-                                "<h1>Listing %caption%</h1>\n"
-                                "\n"
-                                "<%== linkTo(\"Create a new %caption%\", urla(\"create\")) %><br>\n"
-                                "<br>\n"
-                                "<table border=\"1\" cellpadding=\"5\" style=\"border: 1px #d0d0d0 solid; border-collapse: collapse;\">\n"
-                                "  <tr>\n"
-                                "%th%"
-                                "  </tr>\n"
-                                "<% tfetch(QList<%viewName%>, %varName%List); %>\n"
-                                "<% for (const auto &i : %varName%List) { %>\n"
-                                "  <tr>\n"
-                                "%td%"
-                                "    <td>\n"
-                                "      <%== linkTo(\"Show\", urla(\"show\", i.%pkVarName%())) %>\n"
-                                "      <%== linkTo(\"Edit\", urla(\"save\", i.%pkVarName%())) %>\n"
-                                "      <%== linkTo(\"Remove\", urla(\"remove\", i.%pkVarName%()), Tf::Post, \"confirm('Are you sure?')\") %>\n"
-                                "    </td>\n"
-                                "  </tr>\n"
-                                "<% } %>\n"
-                                "</table>\n"
-                                "\n"
-                                "</body>\n"
-                                "</html>\n";
+constexpr auto INDEX_TEMPLATE = R"~(
+<!DOCTYPE html>
+<%#include "objects/%varname%.h" %>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title><%= controller()->name() + ": " + controller()->activeAction() %></title>
+</head>
+<body>
 
-constexpr auto SHOW_TEMPLATE = "<!DOCTYPE html>\n"
-                               "<%#include \"objects/%varname%.h\" %>\n"
-                               "<% tfetch(%viewName%, %varName%); %>\n"
-                               "<html>\n"
-                               "<head>\n"
-                               "  <meta charset=\"UTF-8\">\n"
-                               "  <title><%= controller()->name() + \": \" + controller()->activeAction() %></title>\n"
-                               "</head>\n"
-                               "<body>\n"
-                               "<p style=\"color: red\"><%=$ error %></p>\n"
-                               "<p style=\"color: green\"><%=$ notice %></p>\n"
-                               "\n"
-                               "<h1>Showing %caption%</h1>\n"
-                               "%showitems%"
-                               "\n"
-                               "<%== linkTo(\"Edit\", urla(\"save\", %varName%.%pkVarName%())) %> |\n"
-                               "<%== linkTo(\"Back\", urla(\"index\")) %>\n"
-                               "\n"
-                               "</body>\n"
-                               "</html>\n";
+<h1>Listing %caption%</h1>
+
+<%== linkTo("Create a new %caption%", urla("create")) %><br>
+<br>
+<table border="1" cellpadding="5" style="border: 1px #d0d0d0 solid; border-collapse: collapse;">
+  <tr>
+%th%  </tr>
+<% tfetch(QList<%viewName%>, %varName%List); %>
+<% for (const auto &i : %varName%List) { %>
+  <tr>
+%td%    <td>
+      <%== linkTo("Show", urla("show", i.%pkVarName%())) %>
+      <%== linkTo("Edit", urla("save", i.%pkVarName%())) %>
+      <%== linkTo("Remove", urla("remove", i.%pkVarName%()), Tf::Post, "confirm('Are you sure?')") %>
+    </td>
+  </tr>
+<% } %>
+</table>
+
+</body>
+</html>
+)~";
+
+constexpr auto SHOW_TEMPLATE = R"(
+<!DOCTYPE html>
+<%#include "objects/%varname%.h" %>
+<% tfetch(%viewName%, %varName%); %>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title><%= controller()->name() + ": " + controller()->activeAction() %></title>
+</head>
+<body>
+<p style="color: red"><%=$ error %></p>
+<p style="color: green"><%=$ notice %></p>
+
+<h1>Showing %caption%</h1>
+%showitems%
+<%== linkTo("Edit", urla("save", %varName%.%pkVarName%())) %> |
+<%== linkTo("Back", urla("index")) %>
+
+</body>
+</html>
+)";
 
 
-constexpr auto CREATE_TEMPLATE = "<!DOCTYPE html>\n"
-                                 "<%#include \"objects/%varname%.h\" %>\n"
-                                 "<% tfetch(QVariantMap, %varName%); %>\n"
-                                 "<html>\n"
-                                 "<head>\n"
-                                 "  <meta charset=\"UTF-8\">\n"
-                                 "  <title><%= controller()->name() + \": \" + controller()->activeAction() %></title>\n"
-                                 "</head>\n"
-                                 "<body>\n"
-                                 "<p style=\"color: red\"><%=$ error %></p>\n"
-                                 "<p style=\"color: green\"><%=$ notice %></p>\n"
-                                 "\n"
-                                 "<h1>New %caption%</h1>\n"
-                                 "\n"
-                                 "<%== formTag(urla(\"create\"), Tf::Post) %>\n"
-                                 "%entryitems%"
-                                 "  <p>\n"
-                                 "    <input type=\"submit\" value=\"Create\" />\n"
-                                 "  </p>\n"
-                                 "</form>\n"
-                                 "\n"
-                                 "<%== linkTo(\"Back\", urla(\"index\")) %>\n"
-                                 "\n"
-                                 "</body>\n"
-                                 "</html>\n";
+constexpr auto CREATE_TEMPLATE = R"(
+<!DOCTYPE html>
+<%#include "objects/%varname%.h" %>
+<% tfetch(QVariantMap, %varName%); %>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title><%= controller()->name() + ": " + controller()->activeAction() %></title>
+</head>
+<body>
+<p style="color: red"><%=$ error %></p>
+<p style="color: green"><%=$ notice %></p>
 
-constexpr auto SAVE_TEMPLATE = "<!DOCTYPE html>\n"
-                               "<%#include \"objects/%varname%.h\" %>\n"
-                               "<% tfetch(QVariantMap, %varName%); %>\n"
-                               "<html>\n"
-                               "<head>\n"
-                               "  <meta charset=\"UTF-8\">\n"
-                               "  <title><%= controller()->name() + \": \" + controller()->activeAction() %></title>\n"
-                               "</head>\n"
-                               "<body>\n"
-                               "<p style=\"color: red\"><%=$ error %></p>\n"
-                               "<p style=\"color: green\"><%=$ notice %></p>\n"
-                               "\n"
-                               "<h1>Editing %caption%</h1>\n"
-                               "\n"
-                               "<%== formTag(urla(\"save\", %varName%[\"%pkVarName%\"]), Tf::Post) %>\n"
-                               "%edititems%"
-                               "  <p>\n"
-                               "    <input type=\"submit\" value=\"Save\" />\n"
-                               "  </p>\n"
-                               "</form>\n"
-                               "\n"
-                               "<%== linkTo(\"Show\", urla(\"show\", %varName%[\"%pkVarName%\"])) %> |\n"
-                               "<%== linkTo(\"Back\", urla(\"index\")) %>\n"
-                               "</body>\n"
-                               "</html>\n";
+<h1>New %caption%</h1>
+
+<%== formTag(urla("create"), Tf::Post) %>
+%entryitems%  <p>
+    <input type="submit" value="Create" />
+  </p>
+</form>
+
+<%== linkTo("Back", urla("index")) %>
+
+</body>
+</html>
+)";
+
+constexpr auto SAVE_TEMPLATE = R"(
+<!DOCTYPE html>
+<%#include "objects/%varname%.h" %>
+<% tfetch(QVariantMap, %varName%); %>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title><%= controller()->name() + ": " + controller()->activeAction() %></title>
+</head>
+<body>
+<p style="color: red"><%=$ error %></p>
+<p style="color: green"><%=$ notice %></p>
+
+<h1>Editing %caption%</h1>
+
+<%== formTag(urla("save", %varName%["%pkVarName%"]), Tf::Post) %>
+%edititems%  <p>
+    <input type="submit" value="Save" />
+  </p>
+</form>
+
+<%== linkTo("Show", urla("show", %varName%["%pkVarName%"])) %> |
+<%== linkTo("Back", urla("index")) %>
+</body>
+</html>
+)";
 
 
 static const QStringList excludedColumn = {

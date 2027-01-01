@@ -67,12 +67,14 @@ static QString readFile(const QString &fileName)
 }
 
 
-bool FileWriter::write(const QString &data, bool overwrite) const
+bool FileWriter::write(const QString &text, bool overwrite) const
 {
     if (_filepath.isEmpty()) {
         return false;
     }
 
+    // Removes the newline just after R"( of the templates
+    const QString data = text.startsWith(QLatin1Char('\n')) ? text.mid(1) : text;
     bool res = false;
     QByteArray act;
     QFileInfo fi(_filepath);

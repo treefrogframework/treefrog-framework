@@ -10,20 +10,26 @@
 #include "global.h"
 #include "projectfilegenerator.h"
 
-constexpr auto HELPER_HEADER_TEMPLATE = "#pragma once\n"
-                                        "#include <TGlobal>\n"
-                                        "#include \"applicationhelper.h\"\n"
-                                        "\n\n"
-                                        "class T_HELPER_EXPORT %1 : public ApplicationHelper {\n"
-                                        "public:\n"
-                                        "    %1();\n"
-                                        "};\n"
-                                        "\n";
+constexpr auto HELPER_HEADER_TEMPLATE = R"(
+#pragma once
+#include <TGlobal>
+#include "applicationhelper.h"
 
-constexpr auto HELPER_IMPL_TEMPLATE = "#include \"%1.h\"\n"
-                                      "\n\n"
-                                      "%2::%2() : ApplicationHelper()\n"
-                                      "{ }\n";
+
+class T_HELPER_EXPORT %1 : public ApplicationHelper {
+public:
+    %1();
+};
+
+)";
+
+constexpr auto HELPER_IMPL_TEMPLATE = R"(
+#include "%1.h"
+
+
+%2::%2() : ApplicationHelper()
+{ }
+)";
 
 
 HelperGenerator::HelperGenerator(const QString &n)

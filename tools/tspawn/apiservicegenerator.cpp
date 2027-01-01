@@ -15,7 +15,8 @@
 #include <QtCore>
 
 
-constexpr auto SERVICE_HEADER_FILE_TEMPLATE = R"(#pragma once
+constexpr auto SERVICE_HEADER_FILE_TEMPLATE = R"(
+#pragma once
 #include <QJsonObject>
 #include <TGlobal>
 #include <utility>
@@ -38,7 +39,8 @@ public:
 )";
 
 
-constexpr auto SERVICE_SOURCE_FILE_TEMPLATE = R"(#include "api%name%service.h"
+constexpr auto SERVICE_SOURCE_FILE_TEMPLATE = R"(
+#include "api%name%service.h"
 #include "objects/%name%.h"
 #include "sqlobjects/%name%object.h"
 #include <TreeFrogModel>

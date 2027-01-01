@@ -18,323 +18,312 @@ constexpr auto USER_VIRTUAL_METHOD = "identityKey";
 constexpr auto LOCK_REVISION_FIELD = "lockRevision";
 
 
-constexpr auto MODEL_HEADER_FILE_TEMPLATE = "#pragma once\n"
-                                            "#include <QStringList>\n"
-                                            "#include <QDateTime>\n"
-                                            "#include <QVariant>\n"
-                                            "#include <QSharedDataPointer>\n"
-                                            "#include <TGlobal>\n"
-                                            "#include <TAbstractModel>\n"
-                                            "\n"
-                                            "class TModelObject;\n"
-                                            "class %model%Object;\n"
-                                            "%7%"
-                                            "\n\n"
-                                            "class T_MODEL_EXPORT %model% : public TAbstractModel {\n"
-                                            "public:\n"
-                                            "    %model%();\n"
-                                            "    %model%(const %model% &other);\n"
-                                            "    %model%(const %model%Object &object);\n"
-                                            "    ~%model%();\n"
-                                            "\n"
-                                            "%setgetDecl%"
-                                            "    %model% &operator=(const %model% &other);\n"
-                                            "\n"
-                                            "    bool create() override { return TAbstractModel::create(); }\n"
-                                            "    bool update() override { return TAbstractModel::update(); }\n"
-                                            "%upsertDecl%"
-                                            "    bool save()   override { return TAbstractModel::save(); }\n"
-                                            "    bool remove() override { return TAbstractModel::remove(); }\n"
-                                            "\n"
-                                            "    static %model% create(%4%);\n"
-                                            "    static %model% create(const QVariantMap &values);\n"
-                                            "    static %model% get(%5%);\n"
-                                            "%6%"
-                                            "    static int count();\n"
-                                            "    static QList<%model%> getAll();\n"
-                                            "%8%"
-                                            "\n"
-                                            "private:\n"
-                                            "    QSharedDataPointer<%model%Object> d;\n"
-                                            "\n"
-                                            "    TModelObject *modelData() override;\n"
-                                            "    const TModelObject *modelData() const override;\n"
-                                            "    friend T_MODEL_EXPORT QDataStream &operator<<(QDataStream &ds, const %model% &model);\n"
-                                            "    friend T_MODEL_EXPORT QDataStream &operator>>(QDataStream &ds, %model% &model);\n"
-                                            "};\n"
-                                            "\n"
-                                            "Q_DECLARE_METATYPE(%model%)\n"
-                                            "Q_DECLARE_METATYPE(QList<%model%>)\n"
-                                            "\n";
+constexpr auto MODEL_HEADER_FILE_TEMPLATE = R"(
+#pragma once
+#include <QStringList>
+#include <QDateTime>
+#include <QVariant>
+#include <QSharedDataPointer>
+#include <TGlobal>
+#include <TAbstractModel>
 
-constexpr auto MODEL_IMPL_TEMPLATE = "#include <TreeFrogModel>\n"
-                                     "#include \"%inc%.h\"\n"
-                                     "#include \"%objdir%%inc%object.h\"\n"
-                                     "\n\n"
-                                     "%model%::%model%() :\n"
-                                     "    TAbstractModel(),\n"
-                                     "    d(new %model%Object())\n"
-                                     "{\n"
-                                     "    // set the initial parameters\n"
-                                     "}\n"
-                                     "\n"
-                                     "%model%::%model%(const %model% &other) :\n"
-                                     "    TAbstractModel(),\n"
-                                     "    d(other.d)\n"
-                                     "{ }\n"
-                                     "\n"
-                                     "%model%::%model%(const %model%Object &object) :\n"
-                                     "    TAbstractModel(),\n"
-                                     "    d(new %model%Object(object))\n"
-                                     "{ }\n"
-                                     "\n"
-                                     "%model%::~%model%()\n"
-                                     "{\n"
-                                     "    // If the reference count becomes 0,\n"
-                                     "    // the shared data object '%model%Object' is deleted.\n"
-                                     "}\n"
-                                     "\n"
-                                     "%4%"
-                                     "%model% &%model%::operator=(const %model% &other)\n"
-                                     "{\n"
-                                     "    d = other.d;  // increments the reference count of the data\n"
-                                     "    return *this;\n"
-                                     "}\n"
-                                     "\n"
-                                     "%upsertImpl%"
-                                     "%model% %model%::create(%5%)\n"
-                                     "{\n"
-                                     "%6%"
-                                     "}\n"
-                                     "\n"
-                                     "%model% %model%::create(const QVariantMap &values)\n"
-                                     "{\n"
-                                     "    %model% model;\n"
-                                     "    model.setProperties(values);\n"
-                                     "    if (!model.d->create()) {\n"
-                                     "        model.d->clear();\n"
-                                     "    }\n"
-                                     "    return model;\n"
-                                     "}\n"
-                                     "\n"
-                                     "%model% %model%::get(%7%)\n"
-                                     "{\n"
-                                     "%8%"
-                                     "}\n"
-                                     "\n"
-                                     "%10%"
-                                     "int %model%::count()\n"
-                                     "{\n"
-                                     "    %13%<%model%Object> mapper;\n"
-                                     "    return mapper.findCount();\n"
-                                     "}\n"
-                                     "\n"
-                                     "QList<%model%> %model%::getAll()\n"
-                                     "{\n"
-                                     "    return tfGetModelListBy%11%Criteria<%model%, %model%Object>(TCriteria());\n"
-                                     "}\n"
-                                     "\n"
-                                     "%12%"
-                                     "TModelObject *%model%::modelData()\n"
-                                     "{\n"
-                                     "    return d.data();\n"
-                                     "}\n"
-                                     "\n"
-                                     "const TModelObject *%model%::modelData() const\n"
-                                     "{\n"
-                                     "    return d.data();\n"
-                                     "}\n"
-                                     "\n"
-                                     "QDataStream &operator<<(QDataStream &ds, const %model% &model)\n"
-                                     "{\n"
-                                     "    auto varmap = model.toVariantMap();\n"
-                                     "    ds << varmap;\n"
-                                     "    return ds;\n"
-                                     "}\n"
-                                     "\n"
-                                     "QDataStream &operator>>(QDataStream &ds, %model% &model)\n"
-                                     "{\n"
-                                     "    QVariantMap varmap;\n"
-                                     "    ds >> varmap;\n"
-                                     "    model.setProperties(varmap);\n"
-                                     "    return ds;\n"
-                                     "}\n"
-                                     "";
+class TModelObject;
+class %model%Object;
+%7%
 
-constexpr auto USER_MODEL_HEADER_FILE_TEMPLATE = "#pragma once\n"
-                                                 "#include <QStringList>\n"
-                                                 "#include <QDateTime>\n"
-                                                 "#include <QVariant>\n"
-                                                 "#include <QSharedDataPointer>\n"
-                                                 "#include <TGlobal>\n"
-                                                 "#include <TAbstractUser>\n"
-                                                 "#include <TAbstractModel>\n"
-                                                 "\n"
-                                                 "class TModelObject;\n"
-                                                 "class %model%Object;\n"
-                                                 "%7%"
-                                                 "\n\n"
-                                                 "class T_MODEL_EXPORT %model% : public TAbstractUser, public TAbstractModel {\n"
-                                                 "public:\n"
-                                                 "    %model%();\n"
-                                                 "    %model%(const %model% &other);\n"
-                                                 "    %model%(const %model%Object &object);\n"
-                                                 "    ~%model%();\n"
-                                                 "\n"
-                                                 "%setgetDecl%"
-                                                 "%11%"
-                                                 "    %model% &operator=(const %model% &other);\n"
-                                                 "\n"
-                                                 "    bool create() { return TAbstractModel::create(); }\n"
-                                                 "    bool update() { return TAbstractModel::update(); }\n"
-                                                 "%upsertDecl%"
-                                                 "    bool save()   { return TAbstractModel::save(); }\n"
-                                                 "    bool remove() { return TAbstractModel::remove(); }\n"
-                                                 "\n"
-                                                 "    static %model% authenticate(const QString &%9%, const QString &%10%);\n"
-                                                 "    static %model% create(%4%);\n"
-                                                 "    static %model% create(const QVariantMap &values);\n"
-                                                 "    static %model% get(%5%);\n"
-                                                 "%6%"
-                                                 "    static int count();\n"
-                                                 "    static QList<%model%> getAll();\n"
-                                                 "%8%"
-                                                 "\n"
-                                                 "private:\n"
-                                                 "    QSharedDataPointer<%model%Object> d;\n"
-                                                 "\n"
-                                                 "    TModelObject *modelData();\n"
-                                                 "    const TModelObject *modelData() const;\n"
-                                                 "    friend QDataStream &operator<<(QDataStream &ds, const %model% &model);\n"
-                                                 "    friend QDataStream &operator>>(QDataStream &ds, %model% &model);\n"
-                                                 "};\n"
-                                                 "\n"
-                                                 "Q_DECLARE_METATYPE(%model%)\n"
-                                                 "Q_DECLARE_METATYPE(QList<%model%>)\n"
-                                                 "\n";
+class T_MODEL_EXPORT %model% : public TAbstractModel {
+public:
+    %model%();
+    %model%(const %model% &other);
+    %model%(const %model%Object &object);
+    ~%model%();
 
-constexpr auto USER_MODEL_IMPL_TEMPLATE = "#include <TreeFrogModel>\n"
-                                          "#include \"%inc%.h\"\n"
-                                          "#include \"%objdir%%inc%object.h\"\n"
-                                          "\n\n"
-                                          "%model%::%model%() :\n"
-                                          "    TAbstractUser(),\n"
-                                          "    TAbstractModel(),\n"
-                                          "    d(new %model%Object())\n"
-                                          "{\n"
-                                          "    // set the initial parameters\n"
-                                          "}\n"
-                                          "\n"
-                                          "%model%::%model%(const %model% &other) :\n"
-                                          "    TAbstractUser(),\n"
-                                          "    TAbstractModel(),\n"
-                                          "    d(other.d)\n"
-                                          "{ }\n"
-                                          "\n"
-                                          "%model%::%model%(const %model%Object &object) :\n"
-                                          "    TAbstractUser(),\n"
-                                          "    TAbstractModel(),\n"
-                                          "    d(new %model%Object(object))\n"
-                                          "{ }\n"
-                                          "\n"
-                                          "\n"
-                                          "%model%::~%model%()\n"
-                                          "{\n"
-                                          "    // If the reference count becomes 0,\n"
-                                          "    // the shared data object '%model%Object' is deleted.\n"
-                                          "}\n"
-                                          "\n"
-                                          "%4%"
-                                          "%model% &%model%::operator=(const %model% &other)\n"
-                                          "{\n"
-                                          "    d = other.d;  // increments the reference count of the data\n"
-                                          "    return *this;\n"
-                                          "}\n"
-                                          "\n"
-                                          "%upsertImpl%"
-                                          "%model% %model%::authenticate(const QString &%14%, const QString &%15%)\n"
-                                          "{\n"
-                                          "    if (%14%.isEmpty() || %15%.isEmpty())\n"
-                                          "        return %model%();\n"
-                                          "\n"
-                                          "    %13%<%model%Object> mapper;\n"
-                                          "    %model%Object obj = mapper.findFirst(TCriteria(%model%Object::%16%, %14%));\n"
-                                          "    if (obj.isNull() || obj.%17% != %15%) {\n"
-                                          "        obj.clear();\n"
-                                          "    }\n"
-                                          "    return %model%(obj);\n"
-                                          "}\n"
-                                          "\n"
-                                          "%model% %model%::create(%5%)\n"
-                                          "{\n"
-                                          "%6%"
-                                          "}\n"
-                                          "\n"
-                                          "%model% %model%::create(const QVariantMap &values)\n"
-                                          "{\n"
-                                          "    %model% model;\n"
-                                          "    model.setProperties(values);\n"
-                                          "    if (!model.d->create()) {\n"
-                                          "        model.d->clear();\n"
-                                          "    }\n"
-                                          "    return model;\n"
-                                          "}\n"
-                                          "\n"
-                                          "%model% %model%::get(%7%)\n"
-                                          "{\n"
-                                          "%8%"
-                                          "}\n"
-                                          "\n"
-                                          "%10%"
-                                          "int %model%::count()\n"
-                                          "{\n"
-                                          "    %13%<%model%Object> mapper;\n"
-                                          "    return mapper.findCount();\n"
-                                          "}\n"
-                                          "\n"
-                                          "QList<%model%> %model%::getAll()\n"
-                                          "{\n"
-                                          "    return tfGetModelListBy%11%Criteria<%model%, %model%Object>();\n"
-                                          "}\n"
-                                          "\n"
-                                          "%12%"
-                                          "TModelObject *%model%::modelData()\n"
-                                          "{\n"
-                                          "    return d.data();\n"
-                                          "}\n"
-                                          "\n"
-                                          "const TModelObject *%model%::modelData() const\n"
-                                          "{\n"
-                                          "    return d.data();\n"
-                                          "}\n"
-                                          "\n"
-                                          "QDataStream &operator<<(QDataStream &ds, const %model% &model)\n"
-                                          "{\n"
-                                          "    auto varmap = model.toVariantMap();\n"
-                                          "    ds << varmap;\n"
-                                          "    return ds;\n"
-                                          "}\n"
-                                          "\n"
-                                          "QDataStream &operator>>(QDataStream &ds, %model% &model)\n"
-                                          "{\n"
-                                          "    QVariantMap varmap;\n"
-                                          "    ds >> varmap;\n"
-                                          "    model.setProperties(varmap);\n"
-                                          "    return ds;\n"
-                                          "}\n"
-                                          "";
+%setgetDecl%    %model% &operator=(const %model% &other);
 
-constexpr auto MODEL_IMPL_GETALLJSON = "QJsonArray %model%::getAllJson(const QStringList &properties)\n"
-                                       "{\n"
-                                       "    return tfConvertToJsonArray(getAll(), properties);\n"
-                                       "}\n"
-                                       "\n";
+    bool create() override { return TAbstractModel::create(); }
+    bool update() override { return TAbstractModel::update(); }
+%upsertDecl%    bool save()   override { return TAbstractModel::save(); }
+    bool remove() override { return TAbstractModel::remove(); }
 
-constexpr auto MODEL_IMPL_GETALLJSON_MONGO = "QJsonArray %model%::getAllJson(const QStringList &properties)\n"
-                                             "{\n"
-                                             "    return tfConvertToJsonArray(getAll(), properties);\n"
-                                             "}\n"
-                                             "\n";
+    static %model% create(%4%);
+    static %model% create(const QVariantMap &values);
+    static %model% get(%5%);
+%6%    static int count();
+    static QList<%model%> getAll();
+%8%
+private:
+    QSharedDataPointer<%model%Object> d;
+
+    TModelObject *modelData() override;
+    const TModelObject *modelData() const override;
+    friend T_MODEL_EXPORT QDataStream &operator<<(QDataStream &ds, const %model% &model);
+    friend T_MODEL_EXPORT QDataStream &operator>>(QDataStream &ds, %model% &model);
+};
+
+Q_DECLARE_METATYPE(%model%)
+Q_DECLARE_METATYPE(QList<%model%>)
+
+)";
+
+constexpr auto MODEL_IMPL_TEMPLATE = R"(
+#include <TreeFrogModel>
+#include "%inc%.h"
+#include "%objdir%%inc%object.h"
+
+
+%model%::%model%() :
+    TAbstractModel(),
+    d(new %model%Object())
+{
+    // set the initial parameters
+}
+
+%model%::%model%(const %model% &other) :
+    TAbstractModel(),
+    d(other.d)
+{ }
+
+%model%::%model%(const %model%Object &object) :
+    TAbstractModel(),
+    d(new %model%Object(object))
+{ }
+
+%model%::~%model%()
+{
+    // If the reference count becomes 0,
+    // the shared data object '%model%Object' is deleted.
+}
+
+%4%%model% &%model%::operator=(const %model% &other)
+{
+    d = other.d;  // increments the reference count of the data
+    return *this;
+}
+
+%upsertImpl%%model% %model%::create(%5%)
+{
+%6%}
+
+%model% %model%::create(const QVariantMap &values)
+{
+    %model% model;
+    model.setProperties(values);
+    if (!model.d->create()) {
+        model.d->clear();
+    }
+    return model;
+}
+
+%model% %model%::get(%7%)
+{
+%8%}
+
+%10%int %model%::count()
+{
+    %13%<%model%Object> mapper;
+    return mapper.findCount();
+}
+
+QList<%model%> %model%::getAll()
+{
+    return tfGetModelListBy%11%Criteria<%model%, %model%Object>(TCriteria());
+}
+
+%12%TModelObject *%model%::modelData()
+{
+    return d.data();
+}
+
+const TModelObject *%model%::modelData() const
+{
+    return d.data();
+}
+
+QDataStream &operator<<(QDataStream &ds, const %model% &model)
+{
+    auto varmap = model.toVariantMap();
+    ds << varmap;
+    return ds;
+}
+
+QDataStream &operator>>(QDataStream &ds, %model% &model)
+{
+    QVariantMap varmap;
+    ds >> varmap;
+    model.setProperties(varmap);
+    return ds;
+}
+)";
+
+constexpr auto USER_MODEL_HEADER_FILE_TEMPLATE = R"(
+#pragma once
+#include <QStringList>
+#include <QDateTime>
+#include <QVariant>
+#include <QSharedDataPointer>
+#include <TGlobal>
+#include <TAbstractUser>
+#include <TAbstractModel>
+
+class TModelObject;
+class %model%Object;
+%7%
+
+class T_MODEL_EXPORT %model% : public TAbstractUser, public TAbstractModel {
+public:
+    %model%();
+    %model%(const %model% &other);
+    %model%(const %model%Object &object);
+    ~%model%();
+
+%setgetDecl%%11%    %model% &operator=(const %model% &other);
+
+    bool create() { return TAbstractModel::create(); }
+    bool update() { return TAbstractModel::update(); }
+%upsertDecl%    bool save()   { return TAbstractModel::save(); }
+    bool remove() { return TAbstractModel::remove(); }
+
+    static %model% authenticate(const QString &%9%, const QString &%10%);
+    static %model% create(%4%);
+    static %model% create(const QVariantMap &values);
+    static %model% get(%5%);
+%6%    static int count();
+    static QList<%model%> getAll();
+%8%
+private:
+    QSharedDataPointer<%model%Object> d;
+
+    TModelObject *modelData();
+    const TModelObject *modelData() const;
+    friend QDataStream &operator<<(QDataStream &ds, const %model% &model);
+    friend QDataStream &operator>>(QDataStream &ds, %model% &model);
+};
+
+Q_DECLARE_METATYPE(%model%)
+Q_DECLARE_METATYPE(QList<%model%>)
+
+)";
+
+constexpr auto USER_MODEL_IMPL_TEMPLATE = R"(
+#include <TreeFrogModel>
+#include "%inc%.h"
+#include "%objdir%%inc%object.h"
+
+
+%model%::%model%() :
+    TAbstractUser(),
+    TAbstractModel(),
+    d(new %model%Object())
+{
+    // set the initial parameters
+}
+
+%model%::%model%(const %model% &other) :
+    TAbstractUser(),
+    TAbstractModel(),
+    d(other.d)
+{ }
+
+%model%::%model%(const %model%Object &object) :
+    TAbstractUser(),
+    TAbstractModel(),
+    d(new %model%Object(object))
+{ }
+
+
+%model%::~%model%()
+{
+    // If the reference count becomes 0,
+    // the shared data object '%model%Object' is deleted.
+}
+
+%4%%model% &%model%::operator=(const %model% &other)
+{
+    d = other.d;  // increments the reference count of the data
+    return *this;
+}
+
+%upsertImpl%%model% %model%::authenticate(const QString &%14%, const QString &%15%)
+{
+    if (%14%.isEmpty() || %15%.isEmpty())
+        return %model%();
+
+    %13%<%model%Object> mapper;
+    %model%Object obj = mapper.findFirst(TCriteria(%model%Object::%16%, %14%));
+    if (obj.isNull() || obj.%17% != %15%) {
+        obj.clear();
+    }
+    return %model%(obj);
+}
+
+%model% %model%::create(%5%)
+{
+%6%}
+
+%model% %model%::create(const QVariantMap &values)
+{
+    %model% model;
+    model.setProperties(values);
+    if (!model.d->create()) {
+        model.d->clear();
+    }
+    return model;
+}
+
+%model% %model%::get(%7%)
+{
+%8%}
+
+%10%int %model%::count()
+{
+    %13%<%model%Object> mapper;
+    return mapper.findCount();
+}
+
+QList<%model%> %model%::getAll()
+{
+    return tfGetModelListBy%11%Criteria<%model%, %model%Object>();
+}
+
+%12%TModelObject *%model%::modelData()
+{
+    return d.data();
+}
+
+const TModelObject *%model%::modelData() const
+{
+    return d.data();
+}
+
+QDataStream &operator<<(QDataStream &ds, const %model% &model)
+{
+    auto varmap = model.toVariantMap();
+    ds << varmap;
+    return ds;
+}
+
+QDataStream &operator>>(QDataStream &ds, %model% &model)
+{
+    QVariantMap varmap;
+    ds >> varmap;
+    model.setProperties(varmap);
+    return ds;
+}
+)";
+
+constexpr auto MODEL_IMPL_GETALLJSON = R"(QJsonArray %model%::getAllJson(const QStringList &properties)
+{
+    return tfConvertToJsonArray(getAll(), properties);
+}
+
+)";
+
+constexpr auto MODEL_IMPL_GETALLJSON_MONGO = R"(QJsonArray %model%::getAllJson(const QStringList &properties)
+{
+    return tfConvertToJsonArray(getAll(), properties);
+}
+
+)";
 
 
 namespace {

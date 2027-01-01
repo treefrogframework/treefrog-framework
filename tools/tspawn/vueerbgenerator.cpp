@@ -13,190 +13,189 @@
 #include <QPair>
 
 
-constexpr auto INDEX_TEMPLATE =
-    "<!DOCTYPE html>\n"
-    "<html>\n"
-    "<head>\n"
-    "  <meta charset=\"UTF-8\">\n"
-    "  <title>%caption%: index</title>\n"
-    "  <script src=\"https://unpkg.com/vue@3\"></script>\n"
-    "</head>\n"
-    "<body>\n"
-    "<div id=\"app\"></div>\n"
-    "\n"
-    "<!-- vue template -->\n"
-    "<script type=\"text/x-template\" id=\"%varname%-index-template\">\n"
-    "  <h1>Listing %caption%</h1>\n"
-    "  <p><a href=\"/%varname%/create\">Create a new %caption%</a></p>\n"
-    "  <table border=\"1\" cellpadding=\"5\" style=\"border: 1px #d0d0d0 solid; border-collapse: collapse;\">\n"
-    "    <tr>\n"
-    "%th%"
-    "    </tr>\n"
-    "    <tr v-for=\"item in items\">\n"
-    "%td%"
-    "      <td>\n"
-    "        <a :href=\"`/%varname%/show/${item.%pkVarName%}`\">Show</a> <a :href=\"`/%varname%/save/${item.%pkVarName%}`\">Edit</a> <a href=\"#\" @click.prevent=\"postRemove(`/%varname%/remove/${item.%pkVarName%}`)\">Remove</a>\n"
-    "      </td>\n"
-    "    </tr>\n"
-    "  </table>\n"
-    "</script>\n"
-    "\n"
-    "<!-- vue app main -->\n"
-    "<script>\n"
-    "Vue.createApp({\n"
-    "  setup() {\n"
-    "    return {\n"
-    "      items: <%==$ items %|% \"{}\" %>\n"
-    "    };\n"
-    "  },\n"
-    "  template: \"#%varname%-index-template\",\n"
-    "  methods: {\n"
-    "    postRemove: function(url) {\n"
-    "      if (confirm('Are you sure?')) {\n"
-    "        var f = document.createElement('form');\n"
-    "        document.body.appendChild(f);\n"
-    "        f.method = 'post';\n"
-    "        f.action = url;\n"
-    "        var i = document.createElement('input');\n"
-    "        f.appendChild(i);\n"
-    "        i.type = 'hidden';\n"
-    "        i.name = 'authenticity_token';\n"
-    "        i.value = '<%= authenticityToken() %>';\n"
-    "        f.submit();\n"
-    "      }\n"
-    "    }\n"
-    "  }\n"
-    "}).mount(\"#app\");\n"
-    "</script>\n"
-    "</body>\n"
-    "</html>\n";
+constexpr auto INDEX_TEMPLATE = R"~(
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>%caption%: index</title>
+  <script src="https://unpkg.com/vue@3"></script>
+</head>
+<body>
+<div id="app"></div>
+
+<!-- vue template -->
+<script type="text/x-template" id="%varname%-index-template">
+  <h1>Listing %caption%</h1>
+  <p><a href="/%varname%/create">Create a new %caption%</a></p>
+  <table border="1" cellpadding="5" style="border: 1px #d0d0d0 solid; border-collapse: collapse;">
+    <tr>
+%th%    </tr>
+    <tr v-for="item in items">
+%td%      <td>
+        <a :href="`/%varname%/show/${item.%pkVarName%}`">Show</a> <a :href="`/%varname%/save/${item.%pkVarName%}`">Edit</a> <a href="#" @click.prevent="postRemove(`/%varname%/remove/${item.%pkVarName%}`)">Remove</a>
+      </td>
+    </tr>
+  </table>
+</script>
+
+<!-- vue app main -->
+<script>
+Vue.createApp({
+  setup() {
+    return {
+      items: <%==$ items %|% "{}" %>
+    };
+  },
+  template: "#%varname%-index-template",
+  methods: {
+    postRemove: function(url) {
+      if (confirm('Are you sure?')) {
+        var f = document.createElement('form');
+        document.body.appendChild(f);
+        f.method = 'post';
+        f.action = url;
+        var i = document.createElement('input');
+        f.appendChild(i);
+        i.type = 'hidden';
+        i.name = 'authenticity_token';
+        i.value = '<%= authenticityToken() %>';
+        f.submit();
+      }
+    }
+  }
+}).mount("#app");
+</script>
+</body>
+</html>
+)~";
 
 
-constexpr auto SHOW_TEMPLATE =
-    "<!DOCTYPE html>\n"
-    "<html>\n"
-    "<head>\n"
-    "  <meta charset=\"UTF-8\">\n"
-    "  <title>%caption%: show</title>\n"
-    "  <script src=\"https://unpkg.com/vue@3\"></script>\n"
-    "</head>\n"
-    "<body>\n"
-    "<div id=\"app\"></div>\n"
-    "\n"
-    "<!-- vue template -->\n"
-    "<script type=\"text/x-template\" id=\"%varname%-show-template\">\n"
-    "  <h1>Showing %caption%</h1>\n"
-    "  <p style=\"color: red\">{{ error }}</p>\n"
-    "  <p style=\"color: green\">{{ notice }}</p>\n"
-    "%showitems%"
-    "  <a :href=\"`/%varname%/save/${item.%pkVarName%}`\">Edit</a> |\n"
-    "  <a href=\"/%varname%/index\">Back</a>\n"
-    "</script>\n"
-    "\n"
-    "<!-- vue app main -->\n"
-    "<script>\n"
-    "Vue.createApp({\n"
-    "  setup() {\n"
-    "    return {\n"
-    "      item: <%==$ item %|% \"{}\" %>,\n"
-    "      error: '<%=$ error %>',\n"
-    "      notice: '<%=$ notice %>',\n"
-    "    };\n"
-    "  },\n"
-    "  template: \"#%varname%-show-template\",\n"
-    "}).mount(\"#app\");\n"
-    "</script>\n"
-    "</body>\n"
-    "</html>\n";
+constexpr auto SHOW_TEMPLATE = R"(
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>%caption%: show</title>
+  <script src="https://unpkg.com/vue@3"></script>
+</head>
+<body>
+<div id="app"></div>
+
+<!-- vue template -->
+<script type="text/x-template" id="%varname%-show-template">
+  <h1>Showing %caption%</h1>
+  <p style="color: red">{{ error }}</p>
+  <p style="color: green">{{ notice }}</p>
+%showitems%  <a :href="`/%varname%/save/${item.%pkVarName%}`">Edit</a> |
+  <a href="/%varname%/index">Back</a>
+</script>
+
+<!-- vue app main -->
+<script>
+Vue.createApp({
+  setup() {
+    return {
+      item: <%==$ item %|% "{}" %>,
+      error: '<%=$ error %>',
+      notice: '<%=$ notice %>',
+    };
+  },
+  template: "#%varname%-show-template",
+}).mount("#app");
+</script>
+</body>
+</html>
+)";
 
 
-constexpr auto CREATE_TEMPLATE =
-    "<!DOCTYPE html>\n"
-    "<html>\n"
-    "<head>\n"
-    "  <meta charset=\"UTF-8\">\n"
-    "  <title>%caption%: create</title>\n"
-    "  <script src=\"https://unpkg.com/vue@3\"></script>\n"
-    "</head>\n"
-    "<body>\n"
-    "<div id=\"app\"></div>\n"
-    "\n"
-    "<!-- vue template -->\n"
-    "<script type=\"text/x-template\" id=\"%varname%-create-template\">\n"
-    "  <h1>New %caption%</h1>\n"
-    "  <p style=\"color: red\">{{ error }}</p>\n"
-    "  <p style=\"color: green\">{{ notice }}</p>\n"
-    "  <form action=\"/%varname%/create\" enctype=\"multipart/form-data\" method=\"post\">\n"
-    "    <input type=\"hidden\" name=\"authenticity_token\" :value=\"authenticity_token\" />\n"
-    "%entryitems%"
-    "    <p>\n"
-    "      <input type=\"submit\" value=\"Create\" />\n"
-    "    </p>\n"
-    "  </form>\n"
-    "  <a href=\"/%varname%/index\">Back</a>\n"
-    "</script>\n"
-    "\n"
-    "<!-- vue app main -->\n"
-    "<script>\n"
-    "Vue.createApp({\n"
-    "  setup() {\n"
-    "    return {\n"
-    "      item: <%==$ item %|% \"{}\" %>,\n"
-    "      error: '<%=$ error %>',\n"
-    "      notice: '<%=$ notice %>',\n"
-    "      authenticity_token: '<%= authenticityToken() %>',\n"
-    "    };\n"
-    "  },\n"
-    "  template: \"#%varname%-create-template\",\n"
-    "}).mount(\"#app\");\n"
-    "</script>\n"
-    "</body>\n"
-    "</html>\n";
+constexpr auto CREATE_TEMPLATE = R"(
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>%caption%: create</title>
+  <script src="https://unpkg.com/vue@3"></script>
+</head>
+<body>
+<div id="app"></div>
+
+<!-- vue template -->
+<script type="text/x-template" id="%varname%-create-template">
+  <h1>New %caption%</h1>
+  <p style="color: red">{{ error }}</p>
+  <p style="color: green">{{ notice }}</p>
+  <form action="/%varname%/create" enctype="multipart/form-data" method="post">
+    <input type="hidden" name="authenticity_token" :value="authenticity_token" />
+%entryitems%    <p>
+      <input type="submit" value="Create" />
+    </p>
+  </form>
+  <a href="/%varname%/index">Back</a>
+</script>
+
+<!-- vue app main -->
+<script>
+Vue.createApp({
+  setup() {
+    return {
+      item: <%==$ item %|% "{}" %>,
+      error: '<%=$ error %>',
+      notice: '<%=$ notice %>',
+      authenticity_token: '<%= authenticityToken() %>',
+    };
+  },
+  template: "#%varname%-create-template",
+}).mount("#app");
+</script>
+</body>
+</html>
+)";
 
 
-constexpr auto SAVE_TEMPLATE =
-    "<!DOCTYPE html>\n"
-    "<html>\n"
-    "<head>\n"
-    "  <meta charset=\"UTF-8\">\n"
-    "  <title>%caption%: save</title>\n"
-    "  <script src=\"https://unpkg.com/vue@3\"></script>\n"
-    "</head>\n"
-    "<body>\n"
-    "<div id=\"app\"></div>\n"
-    "\n"
-    "<!-- vue template -->\n"
-    "<script type=\"text/x-template\" id=\"%varname%-save-template\">\n"
-    "  <h1>Editing %caption%</h1>\n"
-    "  <p style=\"color: red\"><%=$ error %></p>\n"
-    "  <p style=\"color: green\"><%=$ notice %></p>\n"
-    "  <form :action=\"`/%varname%/save/${item.%pkVarName%}`\" method=\"post\">\n"
-    "    <input type=\"hidden\" name=\"authenticity_token\" :value=\"authenticity_token\" />\n"
-    "%edititems%"
-    "    <p>\n"
-    "      <input type=\"submit\" value=\"Save\" />\n"
-    "    </p>\n"
-    "  </form>\n"
-    "  <a :href=\"`/%varname%/show/${item.%pkVarName%}`\">Show</a> |\n"
-    "  <a href=\"/%varname%/index\">Back</a>\n"
-    "</script>\n"
-    "\n"
-    "<!-- vue app main -->\n"
-    "<script>\n"
-    "Vue.createApp({\n"
-    "  setup() {\n"
-    "    return {\n"
-    "      item: <%==$ item %|% \"{}\" %>,\n"
-    "      error: '<%=$ error %>',\n"
-    "      notice: '<%=$ notice %>',\n"
-    "      authenticity_token: '<%= authenticityToken() %>',\n"
-    "    };\n"
-    "  },\n"
-    "  template: \"#%varname%-save-template\",\n"
-    "}).mount(\"#app\");\n"
-    "</script>\n"
-    "</body>\n"
-    "</html>\n";
+constexpr auto SAVE_TEMPLATE = R"(
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>%caption%: save</title>
+  <script src="https://unpkg.com/vue@3"></script>
+</head>
+<body>
+<div id="app"></div>
+
+<!-- vue template -->
+<script type="text/x-template" id="%varname%-save-template">
+  <h1>Editing %caption%</h1>
+  <p style="color: red"><%=$ error %></p>
+  <p style="color: green"><%=$ notice %></p>
+  <form :action="`/%varname%/save/${item.%pkVarName%}`" method="post">
+    <input type="hidden" name="authenticity_token" :value="authenticity_token" />
+%edititems%    <p>
+      <input type="submit" value="Save" />
+    </p>
+  </form>
+  <a :href="`/%varname%/show/${item.%pkVarName%}`">Show</a> |
+  <a href="/%varname%/index">Back</a>
+</script>
+
+<!-- vue app main -->
+<script>
+Vue.createApp({
+  setup() {
+    return {
+      item: <%==$ item %|% "{}" %>,
+      error: '<%=$ error %>',
+      notice: '<%=$ notice %>',
+      authenticity_token: '<%= authenticityToken() %>',
+    };
+  },
+  template: "#%varname%-save-template",
+}).mount("#app");
+</script>
+</body>
+</html>
+)";
 
 
 static const QStringList excludedColumn = {

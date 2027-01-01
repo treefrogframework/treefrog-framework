@@ -15,98 +15,102 @@
 #include <QtCore>
 
 
-constexpr auto SERVICE_HEADER_FILE_TEMPLATE = "#pragma once\n"
-                                              "#include <TGlobal>\n"
-                                              "\n"
-                                              "class THttpRequest;\n"
-                                              "class TSession;\n"
-                                              "\n\n"
-                                              "class T_MODEL_EXPORT %clsname%Service {\n"
-                                              "public:\n"
-                                              "    void index();\n"
-                                              "    void show(%arg%);\n"
-                                              "    %type% create(THttpRequest &request);\n"
-                                              "    void edit(TSession &session, %arg%);\n"
-                                              "    int save(THttpRequest &request, TSession &session, %arg%);\n"
-                                              "    bool remove(%arg%);\n"
-                                              "};\n"
-                                              "\n";
+constexpr auto SERVICE_HEADER_FILE_TEMPLATE = R"(
+#pragma once
+#include <TGlobal>
+
+class THttpRequest;
+class TSession;
 
 
-constexpr auto SERVICE_SOURCE_FILE_TEMPLATE = "#include \"%name%service.h\"\n"
-                                              "#include \"objects/%name%.h\"\n"
-                                              "#include <TreeFrogModel>\n"
-                                              "\n\n"
-                                              "void %clsname%Service::index()\n"
-                                              "{\n"
-                                              "    auto %varname%List = %clsname%::getAll();\n"
-                                              "    texport(%varname%List);\n"
-                                              "}\n"
-                                              "\n"
-                                              "void %clsname%Service::show(%arg%)\n"
-                                              "{\n"
-                                              "    auto %varname% = %clsname%::get(%id%);\n"
-                                              "    texport(%varname%);\n"
-                                              "}\n"
-                                              "\n"
-                                              "%type% %clsname%Service::create(THttpRequest &request)\n"
-                                              "{\n"
-                                              "    auto %varname% = request.formItems(\"%varname%\");\n"
-                                              "    auto model = %clsname%::create(%varname%);\n"
-                                              "\n"
-                                              "    if (model.isNull()) {\n"
-                                              "        QString error = \"Failed to create.\";\n"
-                                              "        texport(error);\n"
-                                              "        texport(%varname%);\n"
-                                              "        return %erres%;\n"
-                                              "    }\n"
-                                              "\n"
-                                              "    QString notice = \"Created successfully.\";\n"
-                                              "    tflash(notice);\n"
-                                              "    return model.%id%();\n"
-                                              "}\n"
-                                              "\n"
-                                              "void %clsname%Service::edit(TSession& session, %arg%)\n"
-                                              "{\n"
-                                              "    auto model = %clsname%::get(%id%);\n"
-                                              "    if (!model.isNull()) {\n"
-                                              "%code1%"
-                                              "        auto %varname% = model.toVariantMap();\n"
-                                              "        texport(%varname%);\n"
-                                              "    }\n"
-                                              "}\n"
-                                              "\n"
-                                              "int %clsname%Service::save(THttpRequest &request, TSession &session, %arg%)\n"
-                                              "{\n"
-                                              "%code2%"
-                                              "    auto model = %clsname%::get(%id%%rev%);\n"
-                                              "    \n"
-                                              "    if (model.isNull()) {\n"
-                                              "        QString error = \"Original data not found. It may have been updated/removed by another transaction.\";\n"
-                                              "        tflash(error);\n"
-                                              "        return 0;\n"
-                                              "    }\n"
-                                              "\n"
-                                              "    auto %varname% = request.formItems(\"%varname%\");\n"
-                                              "    model.setProperties(%varname%);\n"
-                                              "    if (!model.save()) {\n"
-                                              "        texport(%varname%);\n"
-                                              "        QString error = \"Failed to update.\";\n"
-                                              "        texport(error);\n"
-                                              "        return -1;\n"
-                                              "    }\n"
-                                              "\n"
-                                              "    QString notice = \"Updated successfully.\";\n"
-                                              "    tflash(notice);\n"
-                                              "    return 1;\n"
-                                              "}\n"
-                                              "\n"
-                                              "bool %clsname%Service::remove(%arg%)\n"
-                                              "{\n"
-                                              "    auto %varname% = %clsname%::get(%id%);\n"
-                                              "    return %varname%.remove();\n"
-                                              "}\n"
-                                              "\n";
+class T_MODEL_EXPORT %clsname%Service {
+public:
+    void index();
+    void show(%arg%);
+    %type% create(THttpRequest &request);
+    void edit(TSession &session, %arg%);
+    int save(THttpRequest &request, TSession &session, %arg%);
+    bool remove(%arg%);
+};
+
+)";
+
+
+constexpr auto SERVICE_SOURCE_FILE_TEMPLATE = R"(
+#include "%name%service.h"
+#include "objects/%name%.h"
+#include <TreeFrogModel>
+
+
+void %clsname%Service::index()
+{
+    auto %varname%List = %clsname%::getAll();
+    texport(%varname%List);
+}
+
+void %clsname%Service::show(%arg%)
+{
+    auto %varname% = %clsname%::get(%id%);
+    texport(%varname%);
+}
+
+%type% %clsname%Service::create(THttpRequest &request)
+{
+    auto %varname% = request.formItems("%varname%");
+    auto model = %clsname%::create(%varname%);
+
+    if (model.isNull()) {
+        QString error = "Failed to create.";
+        texport(error);
+        texport(%varname%);
+        return %erres%;
+    }
+
+    QString notice = "Created successfully.";
+    tflash(notice);
+    return model.%id%();
+}
+
+void %clsname%Service::edit(TSession& session, %arg%)
+{
+    auto model = %clsname%::get(%id%);
+    if (!model.isNull()) {
+%code1%        auto %varname% = model.toVariantMap();
+        texport(%varname%);
+    }
+}
+
+int %clsname%Service::save(THttpRequest &request, TSession &session, %arg%)
+{
+%code2%    auto model = %clsname%::get(%id%%rev%);
+
+    if (model.isNull()) {
+        QString error = "Original data not found. It may have been updated/removed by another transaction.";
+        tflash(error);
+        return 0;
+    }
+
+    auto %varname% = request.formItems("%varname%");
+    model.setProperties(%varname%);
+    if (!model.save()) {
+        texport(%varname%);
+        QString error = "Failed to update.";
+        texport(error);
+        return -1;
+    }
+
+    QString notice = "Updated successfully.";
+    tflash(notice);
+    return 1;
+}
+
+bool %clsname%Service::remove(%arg%)
+{
+    auto %varname% = %clsname%::get(%id%);
+    return %varname%.remove();
+}
+
+)";
 
 const QMap<int, QString> errorValue = {
     {QMetaType::Int, "-1"},

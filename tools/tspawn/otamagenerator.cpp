@@ -11,172 +11,179 @@
 #include "projectfilegenerator.h"
 #include "util.h"
 
-constexpr auto INDEX_HTML_TEMPLATE = "<!DOCTYPE html>\n"
-                                     "<html>\n"
-                                     "<head>\n"
-                                     "  <meta charset=\"UTF-8\">\n"
-                                     "  <title data-tf=\"@head_title\"></title>\n"
-                                     "</head>\n"
-                                     "<body>\n"
-                                     "\n"
-                                     "<h1>Listing %1</h1>\n"
-                                     "\n"
-                                     "<a href=\"#\" data-tf=\"@link_to_entry\">Create a new %1</a><br />\n"
-                                     "<br />\n"
-                                     "<table border=\"1\" cellpadding=\"5\" style=\"border: 1px #d0d0d0 solid; border-collapse: collapse;\">\n"
-                                     "  <tr>\n"
-                                     "%2"
-                                     "    <th></th>\n"
-                                     "  </tr>\n"
-                                     "  <tr data-tf=\"@for\">\n"
-                                     "%3"
-                                     "    <td>\n"
-                                     "      <a href=\"#\" data-tf=\"@link_to_show\">Show</a>\n"
-                                     "      <a href=\"#\" data-tf=\"@link_to_edit\">Edit</a>\n"
-                                     "      <a href=\"#\" data-tf=\"@link_to_remove\">Remove</a>\n"
-                                     "    </td>\n"
-                                     "  </tr>\n"
-                                     "</table>\n"
-                                     "\n"
-                                     "</body>\n"
-                                     "</html>\n";
+constexpr auto INDEX_HTML_TEMPLATE = R"(
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title data-tf="@head_title"></title>
+</head>
+<body>
 
-constexpr auto INDEX_OTM_TEMPLATE = "#include \"objects/%1.h\"\n"
-                                    "\n"
-                                    "@head_title ~= controller()->name() + \": \" + controller()->activeAction()\n"
-                                    "\n"
-                                    "@for :\n"
-                                    "tfetch(QList<%2>, %3List);\n"
-                                    "for (const auto &i : %3List) {\n"
-                                    "    %%\n"
-                                    "}\n"
-                                    "\n"
-                                    "%4"
-                                    "@link_to_entry :== linkTo(\"Create a new %6\", urla(\"create\"))\n"
-                                    "\n"
-                                    "@link_to_show :== linkTo(\"Show\", urla(\"show\", i.%5()))\n"
-                                    "\n"
-                                    "@link_to_edit :== linkTo(\"Edit\", urla(\"save\", i.%5()))\n"
-                                    "\n"
-                                    "@link_to_remove :== linkTo(\"Remove\", urla(\"remove\", i.%5()), Tf::Post, \"confirm('Are you sure?')\")\n";
+<h1>Listing %1</h1>
 
-constexpr auto SHOW_HTML_TEMPLATE = "<!DOCTYPE html>\n"
-                                    "<html>\n"
-                                    "<head>\n"
-                                    "  <meta charset=\"UTF-8\">\n"
-                                    "  <title data-tf=\"@head_title\"></title>\n"
-                                    "</head>\n"
-                                    "<body>\n"
-                                    "<p style=\"color: red\" data-tf=\"@error_msg\"></p>\n"
-                                    "<p style=\"color: green\" data-tf=\"@notice_msg\"></p>\n"
-                                    "\n"
-                                    "<h1>Showing %1</h1>\n"
-                                    "%2"
-                                    "\n"
-                                    "<a href=\"#\" data-tf=\"@link_to_edit\">Edit</a> |\n"
-                                    "<a href=\"#\" data-tf=\"@link_to_index\">Back</a>\n"
-                                    "\n"
-                                    "</body>\n"
-                                    "</html>\n";
+<a href="#" data-tf="@link_to_entry">Create a new %1</a><br />
+<br />
+<table border="1" cellpadding="5" style="border: 1px #d0d0d0 solid; border-collapse: collapse;">
+  <tr>
+%2    <th></th>
+  </tr>
+  <tr data-tf="@for">
+%3    <td>
+      <a href="#" data-tf="@link_to_show">Show</a>
+      <a href="#" data-tf="@link_to_edit">Edit</a>
+      <a href="#" data-tf="@link_to_remove">Remove</a>
+    </td>
+  </tr>
+</table>
 
-constexpr auto SHOW_OTM_TEMPLATE = "#include \"objects/%1.h\"\n"
-                                   "\n"
-                                   "#init\n"
-                                   " tfetch(%2, %3);\n"
-                                   "\n"
-                                   "@head_title ~= controller()->name() + \": \" + controller()->activeAction()\n"
-                                   "\n"
-                                   "@error_msg ~=$ error\n"
-                                   "\n"
-                                   "@notice_msg ~=$ notice\n"
-                                   "\n"
-                                   "%4"
-                                   "@link_to_edit :== linkTo(\"Edit\", urla(\"save\", %3.%5()))\n"
-                                   "\n"
-                                   "@link_to_index :== linkTo(\"Back\", urla(\"index\"))\n";
+</body>
+</html>
+)";
 
-constexpr auto CREATE_HTML_TEMPLATE = "<!DOCTYPE html>\n"
-                                      "<html>\n"
-                                      "<head>\n"
-                                      "  <meta charset=\"UTF-8\">\n"
-                                      "  <title data-tf=\"@head_title\"></title>\n"
-                                      "</head>\n"
-                                      "<body>\n"
-                                      "<p style=\"color: red\" data-tf=\"@error_msg\"></p>\n"
-                                      "<p style=\"color: green\" data-tf=\"@notice_msg\"></p>\n"
-                                      "\n"
-                                      "<h1>New %1</h1>\n"
-                                      "\n"
-                                      "<form method=\"post\" data-tf=\"@entry_form\">\n"
-                                      "%2"
-                                      "  <p>\n"
-                                      "    <input type=\"submit\" value=\"Create\" />\n"
-                                      "  </p>\n"
-                                      "</form>\n"
-                                      "\n"
-                                      "<a href=\"#\" data-tf=\"@link_to_index\">Back</a>\n"
-                                      "\n"
-                                      "</body>\n"
-                                      "</html>\n";
+constexpr auto INDEX_OTM_TEMPLATE = R"~(
+#include "objects/%1.h"
 
-constexpr auto CREATE_OTM_TEMPLATE = "#include \"objects/%1.h\"\n"
-                                     "\n"
-                                     "#init\n"
-                                     " tfetch(QVariantMap, %2);\n"
-                                     "\n"
-                                     "@head_title ~= controller()->name() + \": \" + controller()->activeAction()\n"
-                                     "\n"
-                                     "@error_msg ~=$ error\n"
-                                     "\n"
-                                     "@notice_msg ~=$ notice\n"
-                                     "\n"
-                                     "@entry_form |== formTag(urla(\"create\"))\n"
-                                     "\n"
-                                     "%3"
-                                     "@link_to_index |== linkTo(\"Back\", urla(\"index\"))\n";
+@head_title ~= controller()->name() + ": " + controller()->activeAction()
 
-constexpr auto SAVE_HTML_TEMPLATE = "<!DOCTYPE html>\n"
-                                    "<html>\n"
-                                    "<head>\n"
-                                    "  <meta charset=\"UTF-8\">\n"
-                                    "  <title data-tf=\"@head_title\"></title>\n"
-                                    "</head>\n"
-                                    "<body>\n"
-                                    "<p style=\"color: red\" data-tf=\"@error_msg\"></p>\n"
-                                    "<p style=\"color: green\" data-tf=\"@notice_msg\"></p>\n"
-                                    "\n"
-                                    "<h1>Editing %1</h1>\n"
-                                    "\n"
-                                    "<form method=\"post\" data-tf=\"@edit_form\">\n"
-                                    "%2"
-                                    "  <p>\n"
-                                    "    <input type=\"submit\" value=\"Save\" />\n"
-                                    "  </p>\n"
-                                    "</form>\n"
-                                    "\n"
-                                    "<a href=\"#\" data-tf=\"@link_to_show\">Show</a> |\n"
-                                    "<a href=\"#\" data-tf=\"@link_to_index\">Back</a>\n"
-                                    "\n"
-                                    "</body>\n"
-                                    "</html>\n";
+@for :
+tfetch(QList<%2>, %3List);
+for (const auto &i : %3List) {
+    %%
+}
 
-constexpr auto SAVE_OTM_TEMPLATE = "#include \"objects/%1.h\"\n"
-                                   "\n"
-                                   "#init\n"
-                                   " tfetch(QVariantMap, %2);\n"
-                                   "\n"
-                                   "@head_title ~= controller()->name() + \": \" + controller()->activeAction()\n"
-                                   "\n"
-                                   "@error_msg ~=$ error\n"
-                                   "\n"
-                                   "@notice_msg ~=$ notice\n"
-                                   "\n"
-                                   "@edit_form |== formTag(urla(\"save\", %2[\"%3\"]))\n"
-                                   "\n"
-                                   "%5"
-                                   "@link_to_show |== linkTo(\"Show\", urla(\"show\", %2[\"%3\"]))\n"
-                                   "\n"
-                                   "@link_to_index |== linkTo(\"Back\", urla(\"index\"))\n";
+%4@link_to_entry :== linkTo("Create a new %6", urla("create"))
+
+@link_to_show :== linkTo("Show", urla("show", i.%5()))
+
+@link_to_edit :== linkTo("Edit", urla("save", i.%5()))
+
+@link_to_remove :== linkTo("Remove", urla("remove", i.%5()), Tf::Post, "confirm('Are you sure?')")
+)~";
+
+constexpr auto SHOW_HTML_TEMPLATE = R"(
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title data-tf="@head_title"></title>
+</head>
+<body>
+<p style="color: red" data-tf="@error_msg"></p>
+<p style="color: green" data-tf="@notice_msg"></p>
+
+<h1>Showing %1</h1>
+%2
+<a href="#" data-tf="@link_to_edit">Edit</a> |
+<a href="#" data-tf="@link_to_index">Back</a>
+
+</body>
+</html>
+)";
+
+constexpr auto SHOW_OTM_TEMPLATE = R"(
+#include "objects/%1.h"
+
+#init
+ tfetch(%2, %3);
+
+@head_title ~= controller()->name() + ": " + controller()->activeAction()
+
+@error_msg ~=$ error
+
+@notice_msg ~=$ notice
+
+%4@link_to_edit :== linkTo("Edit", urla("save", %3.%5()))
+
+@link_to_index :== linkTo("Back", urla("index"))
+)";
+
+constexpr auto CREATE_HTML_TEMPLATE = R"(
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title data-tf="@head_title"></title>
+</head>
+<body>
+<p style="color: red" data-tf="@error_msg"></p>
+<p style="color: green" data-tf="@notice_msg"></p>
+
+<h1>New %1</h1>
+
+<form method="post" data-tf="@entry_form">
+%2  <p>
+    <input type="submit" value="Create" />
+  </p>
+</form>
+
+<a href="#" data-tf="@link_to_index">Back</a>
+
+</body>
+</html>
+)";
+
+constexpr auto CREATE_OTM_TEMPLATE = R"(
+#include "objects/%1.h"
+
+#init
+ tfetch(QVariantMap, %2);
+
+@head_title ~= controller()->name() + ": " + controller()->activeAction()
+
+@error_msg ~=$ error
+
+@notice_msg ~=$ notice
+
+@entry_form |== formTag(urla("create"))
+
+%3@link_to_index |== linkTo("Back", urla("index"))
+)";
+
+constexpr auto SAVE_HTML_TEMPLATE = R"(
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title data-tf="@head_title"></title>
+</head>
+<body>
+<p style="color: red" data-tf="@error_msg"></p>
+<p style="color: green" data-tf="@notice_msg"></p>
+
+<h1>Editing %1</h1>
+
+<form method="post" data-tf="@edit_form">
+%2  <p>
+    <input type="submit" value="Save" />
+  </p>
+</form>
+
+<a href="#" data-tf="@link_to_show">Show</a> |
+<a href="#" data-tf="@link_to_index">Back</a>
+
+</body>
+</html>
+)";
+
+constexpr auto SAVE_OTM_TEMPLATE = R"(
+#include "objects/%1.h"
+
+#init
+ tfetch(QVariantMap, %2);
+
+@head_title ~= controller()->name() + ": " + controller()->activeAction()
+
+@error_msg ~=$ error
+
+@notice_msg ~=$ notice
+
+@edit_form |== formTag(urla("save", %2["%3"]))
+
+%5@link_to_show |== linkTo("Show", urla("show", %2["%3"]))
+
+@link_to_index |== linkTo("Back", urla("index"))
+)";
 
 
 static const QStringList excludedColumn = {

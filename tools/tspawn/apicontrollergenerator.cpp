@@ -16,7 +16,8 @@
 
 constexpr auto ROUTES_FILE = "config/routes.cfg";
 
-constexpr auto CONTROLLER_HEADER_FILE_TEMPLATE = R"(#pragma once
+constexpr auto CONTROLLER_HEADER_FILE_TEMPLATE = R"(
+#pragma once
 #include "applicationcontroller.h"
 
 
@@ -47,7 +48,8 @@ private:
 )";
 
 
-constexpr auto CONTROLLER_SOURCE_FILE_TEMPLATE = R"(#include "api%name%controller.h"
+constexpr auto CONTROLLER_SOURCE_FILE_TEMPLATE = R"(
+#include "api%name%controller.h"
 #include "api%name%service.h"
 
 static Api%clsname%Service service;

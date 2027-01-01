@@ -16,44 +16,43 @@
 #include <unistd.h>
 #endif
 
-constexpr auto MONGOOBJECT_HEADER_TEMPLATE = "#pragma once\n"
-                                             "#include <TMongoObject>\n"
-                                             "#include <QSharedData>\n"
-                                             "\n\n"
-                                             "class T_MODEL_EXPORT %1Object : public TMongoObject, public QSharedData {\n"
-                                             "public:\n"
-                                             "%2"
-                                             "\n"
-                                             "    enum PropertyIndex {\n"
-                                             "%3"
-                                             "    };\n"
-                                             "\n"
-                                             "    virtual QString collectionName() const override { return QStringLiteral(\"%4\"); }\n"
-                                             "    virtual QString objectId() const override { return _id; }\n"
-                                             "    virtual QString &objectId() override { return _id; }\n"
-                                             "\n"
-                                             "private:\n"
-                                             "    Q_OBJECT\n"
-                                             "%5"
-                                             "};\n"
-                                             " \n";
+constexpr auto MONGOOBJECT_HEADER_TEMPLATE = R"(
+#pragma once
+#include <TMongoObject>
+#include <QSharedData>
 
-constexpr auto MONGOOBJECT_HEADER_UPDATE_TEMPLATE = "%2\n"
-                                                    "%3"
-                                                    "\n"
-                                                    "    enum PropertyIndex {\n"
-                                                    "%4"
-                                                    "    };\n"
-                                                    "\n"
-                                                    "    virtual QString collectionName() const override { return QStringLiteral(\"%1\"); }\n"
-                                                    "    virtual QString objectId() const override { return _id; }\n"
-                                                    "    virtual QString &objectId() override { return _id; }\n"
-                                                    "\n"
-                                                    "private:\n"
-                                                    "    Q_OBJECT\n"
-                                                    "%5"
-                                                    "};\n"
-                                                    " \n";
+
+class T_MODEL_EXPORT %1Object : public TMongoObject, public QSharedData {
+public:
+%2
+    enum PropertyIndex {
+%3    };
+
+    virtual QString collectionName() const override { return QStringLiteral("%4"); }
+    virtual QString objectId() const override { return _id; }
+    virtual QString &objectId() override { return _id; }
+
+private:
+    Q_OBJECT
+%5};
+
+)";
+
+constexpr auto MONGOOBJECT_HEADER_UPDATE_TEMPLATE = R"(
+%2
+%3
+    enum PropertyIndex {
+%4    };
+
+    virtual QString collectionName() const override { return QStringLiteral("%1"); }
+    virtual QString objectId() const override { return _id; }
+    virtual QString &objectId() override { return _id; }
+
+private:
+    Q_OBJECT
+%5};
+
+)";
 
 constexpr auto MONGOOBJECT_PROPERTY_TEMPLATE = "    Q_PROPERTY(%1 %2 READ get%2 WRITE set%2)\n"
                                                "    T_DEFINE_PROPERTY(%1, %2)\n";

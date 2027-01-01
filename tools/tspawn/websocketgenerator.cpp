@@ -10,51 +10,58 @@
 #include "global.h"
 #include "projectfilegenerator.h"
 
-constexpr auto ENDPOINT_HEADER_TEMPLATE = "#pragma once\n"
-                                          "#include \"applicationendpoint.h\"\n"
-                                          "\n\n"
-                                          "class T_CONTROLLER_EXPORT %1Endpoint : public ApplicationEndpoint {\n"
-                                          "    Q_OBJECT\n"
-                                          "public:\n"
-                                          "    %1Endpoint();\n"
-                                          "    %1Endpoint(const %1Endpoint &other);\n"
-                                          "\n"
-                                          "protected:\n"
-                                          "    bool onOpen(const TSession &httpSession) override;\n"
-                                          "    void onClose(int closeCode) override;\n"
-                                          "    void onTextReceived(const QString &text) override;\n"
-                                          "    void onBinaryReceived(const QByteArray &binary) override;\n"
-                                          "};\n"
-                                          "\n";
+constexpr auto ENDPOINT_HEADER_TEMPLATE = R"(
+#pragma once
+#include "applicationendpoint.h"
 
-constexpr auto ENDPOINT_IMPL_TEMPLATE = "#include \"%1endpoint.h\"\n"
-                                        "\n\n"
-                                        "%2Endpoint::%2Endpoint() :\n"
-                                        "    ApplicationEndpoint()\n"
-                                        "{ }\n"
-                                        "\n"
-                                        "%2Endpoint::%2Endpoint(const %2Endpoint &) :\n"
-                                        "    ApplicationEndpoint()\n"
-                                        "{ }\n"
-                                        "\n"
-                                        "bool %2Endpoint::onOpen(const TSession &)\n"
-                                        "{\n"
-                                        "    return true;\n"
-                                        "}\n"
-                                        "\n"
-                                        "void %2Endpoint::onClose(int)\n"
-                                        "{ }\n"
-                                        "\n"
-                                        "void %2Endpoint::onTextReceived(const QString &)\n"
-                                        "{\n"
-                                        "    // write code\n"
-                                        "}\n"
-                                        "\n"
-                                        "void %2Endpoint::onBinaryReceived(const QByteArray &)\n"
-                                        "{ }\n"
-                                        "\n\n"
-                                        "// Don't remove below this line\n"
-                                        "T_DEFINE_CONTROLLER(%2Endpoint)\n";
+
+class T_CONTROLLER_EXPORT %1Endpoint : public ApplicationEndpoint {
+    Q_OBJECT
+public:
+    %1Endpoint();
+    %1Endpoint(const %1Endpoint &other);
+
+protected:
+    bool onOpen(const TSession &httpSession) override;
+    void onClose(int closeCode) override;
+    void onTextReceived(const QString &text) override;
+    void onBinaryReceived(const QByteArray &binary) override;
+};
+
+)";
+
+constexpr auto ENDPOINT_IMPL_TEMPLATE = R"(
+#include "%1endpoint.h"
+
+
+%2Endpoint::%2Endpoint() :
+    ApplicationEndpoint()
+{ }
+
+%2Endpoint::%2Endpoint(const %2Endpoint &) :
+    ApplicationEndpoint()
+{ }
+
+bool %2Endpoint::onOpen(const TSession &)
+{
+    return true;
+}
+
+void %2Endpoint::onClose(int)
+{ }
+
+void %2Endpoint::onTextReceived(const QString &)
+{
+    // write code
+}
+
+void %2Endpoint::onBinaryReceived(const QByteArray &)
+{ }
+
+
+// Don't remove below this line
+T_DEFINE_CONTROLLER(%2Endpoint)
+)";
 
 
 WebSocketGenerator::WebSocketGenerator(const QString &n)

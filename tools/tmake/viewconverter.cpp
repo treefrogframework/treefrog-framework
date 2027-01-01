@@ -13,27 +13,30 @@
 #include <QSet>
 #include <QTextStream>
 
-#define PROJECT_TEMPLATE                                                        \
-    "TARGET = view\n"                                                           \
-    "TEMPLATE = lib\n"                                                          \
-    "CONFIG += shared debug\n"                                                  \
-    "QT += network\n"                                                           \
-    "QT -= gui\n"                                                               \
-    "DEFINES += TF_DLL\n"                                                       \
-    "INCLUDEPATH += ../../helpers ../../models\n"                               \
-    "DEPENDPATH  += ../../helpers ../../models\n"                               \
-    "DESTDIR = ../../../lib\n"                                                  \
-    "LIBS += -L../../../lib -lhelper -lmodel\n"                                 \
-    "QMAKE_CLEAN = *.cpp source.list\n\n"                                       \
-    "tmake.target = source.list\n"                                              \
-    "tmake.commands = tmake -f ../../../config/application.ini -v .. -d . -P\n" \
-    "tmake.depends = qmake\n"                                                   \
-    "QMAKE_EXTRA_TARGETS = tmake\n\n"                                           \
-    "include(../../appbase.pri)\n"                                              \
-    "!exists(source.list) {\n"                                                  \
-    "  system( $$tmake.commands )\n"                                            \
-    "}\n"                                                                       \
-    "include(source.list)\n"
+constexpr auto PROJECT_TEMPLATE = R"(
+TARGET = view
+TEMPLATE = lib
+CONFIG += shared debug
+QT += network
+QT -= gui
+DEFINES += TF_DLL
+INCLUDEPATH += ../../helpers ../../models
+DEPENDPATH  += ../../helpers ../../models
+DESTDIR = ../../../lib
+LIBS += -L../../../lib -lhelper -lmodel
+QMAKE_CLEAN = *.cpp source.list
+
+tmake.target = source.list
+tmake.commands = tmake -f ../../../config/application.ini -v .. -d . -P
+tmake.depends = qmake
+QMAKE_EXTRA_TARGETS = tmake
+
+include(../../appbase.pri)
+!exists(source.list) {
+  system( $$tmake.commands )
+}
+include(source.list)
+)";
 
 int defaultTrimMode;
 

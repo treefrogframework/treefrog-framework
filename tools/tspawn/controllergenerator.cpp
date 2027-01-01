@@ -13,127 +13,137 @@
 #include <tfnamespace.h>
 #include <QtCore>
 
-constexpr auto CONTROLLER_HEADER_FILE_TEMPLATE = "#pragma once\n"
-                                                 "#include \"applicationcontroller.h\"\n"
-                                                 "\n\n"
-                                                 "class T_CONTROLLER_EXPORT %clsname%Controller : public ApplicationController {\n"
-                                                 "    Q_OBJECT\n"
-                                                 "public slots:\n"
-                                                 "    void index();\n"
-                                                 "    void show(const QString &%id%);\n"
-                                                 "    void create();\n"
-                                                 "    void save(const QString &%id%);\n"
-                                                 "    void remove(const QString &%id%);\n"
-                                                 "};\n"
-                                                 "\n";
+constexpr auto CONTROLLER_HEADER_FILE_TEMPLATE = R"(
+#pragma once
+#include "applicationcontroller.h"
 
 
-constexpr auto CONTROLLER_SOURCE_FILE_TEMPLATE = "#include \"%name%controller.h\"\n"
-                                                 "#include \"%name%service.h\"\n"
-                                                 "#include <TreeFrogController>\n"
-                                                 "\n"
-                                                 "static %clsname%Service service;\n"
-                                                 "\n\n"
-                                                 "void %clsname%Controller::index()\n"
-                                                 "{\n"
-                                                 "    service.index();\n"
-                                                 "    render();\n"
-                                                 "}\n"
-                                                 "\n"
-                                                 "void %clsname%Controller::show(const QString &%id%)\n"
-                                                 "{\n"
-                                                 "    service.show(%var1%);\n"
-                                                 "    render();\n"
-                                                 "}\n"
-                                                 "\n"
-                                                 "void %clsname%Controller::create()\n"
-                                                 "{\n"
-                                                 "    %type% %id%;\n"
-                                                 "\n"
-                                                 "    switch (request().method()) {\n"
-                                                 "    case Tf::Get:\n"
-                                                 "        render();\n"
-                                                 "        break;\n"
-                                                 "    case Tf::Post:\n"
-                                                 "        %id% = service.create(request());\n"
-                                                 "        if (%condition%) {\n"
-                                                 "            redirect(urla(\"show\", %id%));\n"
-                                                 "        } else {\n"
-                                                 "            render();\n"
-                                                 "        }\n"
-                                                 "        break;\n"
-                                                 "    default:\n"
-                                                 "        renderErrorResponse(Tf::NotFound);\n"
-                                                 "        break;\n"
-                                                 "    }\n"
-                                                 "}\n"
-                                                 "\n"
-                                                 "void %clsname%Controller::save(const QString &%id%)\n"
-                                                 "{\n"
-                                                 "    int res;\n"
-                                                 "\n"
-                                                 "    switch (request().method()) {\n"
-                                                 "    case Tf::Get:\n"
-                                                 "        service.edit(session(), %var1%);\n"
-                                                 "        render();\n"
-                                                 "        break;\n"
-                                                 "    case Tf::Post:\n"
-                                                 "        res = service.save(request(), session(), %var1%);\n"
-                                                 "        if (res > 0) {\n"
-                                                 "            // Save completed\n"
-                                                 "            redirect(urla(\"show\", %id%));\n"
-                                                 "        } else if (res < 0) {\n"
-                                                 "            // Failed\n"
-                                                 "            render();\n"
-                                                 "        } else {\n"
-                                                 "            // Retry\n"
-                                                 "            redirect(urla(\"save\", %id%));\n"
-                                                 "        }\n"
-                                                 "        break;\n"
-                                                 "    default:\n"
-                                                 "        renderErrorResponse(Tf::NotFound);\n"
-                                                 "        break;\n"
-                                                 "    }\n"
-                                                 "}\n"
-                                                 "\n"
-                                                 "void %clsname%Controller::remove(const QString &%id%)\n"
-                                                 "{\n"
-                                                 "    switch (request().method()) {\n"
-                                                 "    case Tf::Post:\n"
-                                                 "        service.remove(%var1%);\n"
-                                                 "        redirect(urla(\"index\"));\n"
-                                                 "        break;\n"
-                                                 "    default:\n"
-                                                 "        renderErrorResponse(Tf::NotFound);\n"
-                                                 "        break;\n"
-                                                 "    }\n"
-                                                 "}\n"
-                                                 "\n"
-                                                 "// Don't remove below this line\n"
-                                                 "T_DEFINE_CONTROLLER(%clsname%Controller)\n";
+class T_CONTROLLER_EXPORT %clsname%Controller : public ApplicationController {
+    Q_OBJECT
+public slots:
+    void index();
+    void show(const QString &%id%);
+    void create();
+    void save(const QString &%id%);
+    void remove(const QString &%id%);
+};
+
+)";
 
 
-constexpr auto CONTROLLER_TINY_HEADER_FILE_TEMPLATE = "#pragma once\n"
-                                                      "\n"
-                                                      "#include \"applicationcontroller.h\"\n"
-                                                      "\n\n"
-                                                      "class T_CONTROLLER_EXPORT %1Controller : public ApplicationController\n"
-                                                      "{\n"
-                                                      "    Q_OBJECT\n"
-                                                      "public:\n"
-                                                      "    %1Controller() : ApplicationController() { }\n"
-                                                      "\n"
-                                                      "public slots:\n"
-                                                      "%2"
-                                                      "};\n"
-                                                      "\n";
+constexpr auto CONTROLLER_SOURCE_FILE_TEMPLATE = R"(
+#include "%name%controller.h"
+#include "%name%service.h"
+#include <TreeFrogController>
+
+static %clsname%Service service;
 
 
-constexpr auto CONTROLLER_TINY_SOURCE_FILE_TEMPLATE = "#include \"%1controller.h\"\n"
-                                                      "\n\n"
-                                                      "%3"
-                                                      "// Don't remove below this line\n"
-                                                      "T_DEFINE_CONTROLLER(%2Controller)\n";
+void %clsname%Controller::index()
+{
+    service.index();
+    render();
+}
+
+void %clsname%Controller::show(const QString &%id%)
+{
+    service.show(%var1%);
+    render();
+}
+
+void %clsname%Controller::create()
+{
+    %type% %id%;
+
+    switch (request().method()) {
+    case Tf::Get:
+        render();
+        break;
+    case Tf::Post:
+        %id% = service.create(request());
+        if (%condition%) {
+            redirect(urla("show", %id%));
+        } else {
+            render();
+        }
+        break;
+    default:
+        renderErrorResponse(Tf::NotFound);
+        break;
+    }
+}
+
+void %clsname%Controller::save(const QString &%id%)
+{
+    int res;
+
+    switch (request().method()) {
+    case Tf::Get:
+        service.edit(session(), %var1%);
+        render();
+        break;
+    case Tf::Post:
+        res = service.save(request(), session(), %var1%);
+        if (res > 0) {
+            // Save completed
+            redirect(urla("show", %id%));
+        } else if (res < 0) {
+            // Failed
+            render();
+        } else {
+            // Retry
+            redirect(urla("save", %id%));
+        }
+        break;
+    default:
+        renderErrorResponse(Tf::NotFound);
+        break;
+    }
+}
+
+void %clsname%Controller::remove(const QString &%id%)
+{
+    switch (request().method()) {
+    case Tf::Post:
+        service.remove(%var1%);
+        redirect(urla("index"));
+        break;
+    default:
+        renderErrorResponse(Tf::NotFound);
+        break;
+    }
+}
+
+// Don't remove below this line
+T_DEFINE_CONTROLLER(%clsname%Controller)
+)";
+
+
+constexpr auto CONTROLLER_TINY_HEADER_FILE_TEMPLATE = R"(
+#pragma once
+
+#include "applicationcontroller.h"
+
+
+class T_CONTROLLER_EXPORT %1Controller : public ApplicationController
+{
+    Q_OBJECT
+public:
+    %1Controller() : ApplicationController() { }
+
+public slots:
+%2};
+
+)";
+
+
+constexpr auto CONTROLLER_TINY_SOURCE_FILE_TEMPLATE = R"(
+#include "%1controller.h"
+
+
+%3// Don't remove below this line
+T_DEFINE_CONTROLLER(%2Controller)
+)";
 
 
 const QMap<int, QString> convMethod = {
