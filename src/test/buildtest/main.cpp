@@ -264,20 +264,17 @@ void debugoutput()
     size_t sz = 1;
     uintptr_t ptr = 1;
 
-    (void)sz;
-    (void)ptr;
-
+    Tf::error("{}", c);
+    Tf::error("{}", (char*)c);
     Tf::error("{}", (const char*)c);
     Tf::error("{}", "hello");
     Tf::error("{}", true);
     Tf::error("{}{}{}{}{}", 1, 1LL, 1ULL, 1.0f, 1.0);
-
-#ifdef TF_HAVE_STD_FORMAT
-    Tf::error("{}", c);
-    Tf::error("{}", (char*)c);
-    Tf::error("{}", str);
     Tf::error("{}{}", (long)1, (unsigned long)1);
+    Tf::error("{}{}", (short)1, (unsigned short)1);
+    Tf::error("{}{}", (int64_t)1, (uint64_t)1);
     Tf::error("{}", sz);
     Tf::error("{}", ptr);
-#endif
+    Tf::error("{}", str);
+    Tf::error("{}{}", (short)1, (unsigned short)1);
 }

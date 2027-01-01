@@ -6,6 +6,7 @@ constexpr auto TF_SRC_REVISION = 3192;
 #include <QMetaType>
 #include <QIODevice>
 #include <QtGlobal>
+#include <type_traits>
 #include <version>
 
 
@@ -437,7 +438,22 @@ QByteArray simple_format(const std::string &format, Args&&... args)
     QByteArray res;
     const size_t len = format.size();
     constexpr int cnt = sizeof...(args);
-    QVariantList vars = { QVariant(args)... };
+    // QVariant can't be constructed from 'char *', 'long', 'unsigned long' and 'std::string'
+    [[maybe_unused]] auto toVariant = [](const auto &arg) {
+        using Type = std::decay_t<decltype(arg)>;
+        if constexpr (std::is_same_v<Type, char *>) {
+            return QVariant(static_cast<const char *>(arg));
+        } else if constexpr (std::is_same_v<Type, long>) {
+            return QVariant(static_cast<qlonglong>(arg));
+        } else if constexpr (std::is_same_v<Type, unsigned long>) {
+            return QVariant(static_cast<qulonglong>(arg));
+        } else if constexpr (std::is_same_v<Type, std::string>) {
+            return QVariant(QByteArray::fromStdString(arg));
+        } else {
+            return QVariant(arg);
+        }
+    };
+    QVariantList vars = { toVariant(args)... };
 
     size_t pos = 0;
     int argidx = 0;
