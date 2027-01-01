@@ -14,7 +14,7 @@ jobs:
     - name: apt
       run: |
         sudo apt update -qq
-        sudo apt install -y --no-install-recommends pkg-config qmake6 qt6-base-dev qt6-base-dev-tools qt6-tools-dev-tools qt6-declarative-dev libqt6sql6-mysql libqt6sql6-psql libqt6sql6-odbc libqt6sql6-sqlite libqt6core6 libqt6qml6 libqt6xml6 libpq5 libodbc2 libmongoc-dev libbson-dev liburing-dev libssl-dev gcc g++ clang make cmake yarnpkg
+        sudo apt install -y --no-install-recommends pkg-config qmake6 qt6-base-dev qt6-base-dev-tools qt6-tools-dev-tools qt6-declarative-dev libqt6sql6-mysql libqt6sql6-psql libqt6sql6-odbc libqt6sql6-sqlite libqt6core6 libqt6qml6 libqt6xml6 libpq5 libodbc2 libmongoc-dev libbson-dev liburing-dev libssl-dev gcc g++ clang make cmake
     - name: configure for debug
       run: |
         ./configure --prefix=/usr/local --spec=linux-g++ --enable-debug
@@ -37,6 +37,7 @@ jobs:
       run: |
         treefrog -v
         tspawn --show-drivers
+        which yarn && yarn --version && node --version
     - name: apt install for test
       run: |
         sudo apt install -y --no-install-recommends redis-server memcached
@@ -71,7 +72,7 @@ jobs:
     - name: apt
       run: |
         sudo apt update -qq
-        sudo apt install -y --no-install-recommends pkg-config qmake6 qt6-base-dev qt6-base-dev-tools qt6-tools-dev-tools qt6-declarative-dev libqt6sql6-mysql libqt6sql6-psql libqt6sql6-odbc libqt6sql6-sqlite libqt6core6 libqt6qml6 libqt6xml6 libpq5 libodbc2 libmongoc-dev libbson-dev liblz4-dev liburing-dev gcc g++ clang make cmake yarnpkg
+        sudo apt install -y --no-install-recommends pkg-config qmake6 qt6-base-dev qt6-base-dev-tools qt6-tools-dev-tools qt6-declarative-dev libqt6sql6-mysql libqt6sql6-psql libqt6sql6-odbc libqt6sql6-sqlite libqt6core6 libqt6qml6 libqt6xml6 libpq5 libodbc2 libmongoc-dev libbson-dev liblz4-dev liburing-dev gcc g++ clang make cmake
     - name: configure for debug
       run: |
         ./configure --prefix=/usr/local --enable-shared-mongoc --enable-shared-lz4 --spec=linux-clang --enable-debug
@@ -94,6 +95,7 @@ jobs:
       run: |
         treefrog -v
         tspawn --show-drivers
+        which yarn && yarn --version && node --version
     - name: apt install for test
       run: |
         sudo apt install -y --no-install-recommends redis-server memcached
@@ -128,7 +130,7 @@ jobs:
     - name: apt
       run: |
         sudo apt update -qq
-        sudo apt install -y --no-install-recommends pkg-config qmake6 qt6-base-dev qt6-base-dev-tools qt6-tools-dev-tools qt6-declarative-dev libqt6sql6-mysql libqt6sql6-psql libqt6sql6-odbc libqt6sql6-sqlite libqt6core6 libqt6qml6 libqt6xml6 libpq5 libodbc2 libmongoc-dev libbson-dev liblz4-dev liburing-dev libssl-dev gcc g++ clang make cmake yarn
+        sudo apt install -y --no-install-recommends pkg-config qmake6 qt6-base-dev qt6-base-dev-tools qt6-tools-dev-tools qt6-declarative-dev libqt6sql6-mysql libqt6sql6-psql libqt6sql6-odbc libqt6sql6-sqlite libqt6core6 libqt6qml6 libqt6xml6 libpq5 libodbc2 libmongoc-dev libbson-dev liblz4-dev liburing-dev libssl-dev gcc g++ clang make cmake
     - name: configure for debug
       run: |
         ./configure --prefix=/usr/local --spec=linux-g++ --enable-debug
@@ -151,6 +153,7 @@ jobs:
       run: |
         treefrog -v
         tspawn --show-drivers
+        which yarn && yarn --version && node --version
     - name: apt install for test
       run: |
         sudo apt install -y --no-install-recommends redis-server memcached
