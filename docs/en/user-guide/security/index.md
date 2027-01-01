@@ -36,7 +36,7 @@ To prevent this, perform the followings both.
  * As for the information on the form, ONLY accept requests in the POST method.
  * Put a row of letters that is difficult to predict as a hidden parameter on one of the information items within the form, and validate it when receiving it. => by generating a form tag with the formTag() method, the hidden parameter is automatically granted.
 
-If this hidden parameter is easily predictable, this CSRF protection is insufficient. This parameter is a string that has been converted by the hash function, using the Session.Secret parameter, in the *application.ini* configuration file. It is therefore sufficiently difficult for the string to be guessed by anyone not knowing the *Session.Secret* value.
+If this hidden parameter is easily predictable, this CSRF protection is insufficient. If the session is stored in a cookie, this parameter is a random number generated for each session. Otherwise, it is a string converted from the session ID by the hash function with the Session.Secret parameter in the *application.ini* configuration file as the key. Both of them are sufficiently difficult to guess.
 
 In order to turn on the CSRF protection, you need to set the following in the *application.ini* file:
 

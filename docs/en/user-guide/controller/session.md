@@ -63,6 +63,12 @@ If you would like to set a cookie destination, you can simply write:
 
 By saving cookies, so that the contents of the session will be saved to the client (browser) side, the contents will be available for the users to view if you wish to allow it. Information that should not be shown to the user should be saved on the server (such as RDB). As a rule, you should try to put in the session only a minimum amount of necessary information.
 
+Users can't change the contents, because they are signed with `Session.Secret` as the key. Note the following points.
+
+- Anyone who knows `Session.Secret` can forge a session of any user. Set a random string of at least 30 characters and keep it secret. If it is empty, sessions aren't stored.
+- The name and the value of the cookie can be up to 4096 bytes in total. As the data are converted to Base64, about 2900 bytes of data can be stored. A larger session isn't stored, and an error is logged.
+- The server can't revoke a cookie, because it doesn't keep the sessions. If a cookie was copied before the user logged out, the copy can be used until the session expires.
+
 ## Session Save File Destination
 
 If you would like to set a destination for your cookie files, you can simply write the following (Session files will be continuously made in the *tmp* directory of the application root directory):
@@ -93,7 +99,9 @@ That's all we need to do. If necessary, the system can be allowed to save the re
 
 ## Session Lifetime
 
-The validity period (measured in seconds) of a session is set to *Session.LifeTime* in the configuration file. If the expiration date has passed, the session is erased or destroyed leaving nothing behind. In addition, you can specify 0, which means that the session will be valid only while the browser is running. In this case, the session is discarded when the browser is closed.
+The validity period of a session is set to `Session.GcMaxLifeTime` in seconds in the configuration file. A session expires when this time has passed since the last access, also if it is stored in a cookie. If 0 is specified, however, a session in a cookie never expires.
+
+The period for which the browser keeps the cookie is set to `Session.CookieMaxAge` in seconds. If 0 is specified, it is kept until the browser is closed. To keep users logged in after they close the browser, set both of them to a long time.
 
 ### Column
 

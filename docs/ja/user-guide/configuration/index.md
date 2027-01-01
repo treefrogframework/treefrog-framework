@@ -196,11 +196,13 @@ Session.CookieSameSite=Lax
 Session.GcProbability=100
 
 # Specifies the number of seconds after which session data will be seen as
-# 'garbage' and potentially cleaned up.
+# 'garbage' and potentially cleaned up. A session expires if it isn't accessed
+# for this time.
 Session.GcMaxLifeTime=1800
 
 # Secret key for verifying cookie session data integrity.
-# Enter at least 30 characters and all random.
+# Enter at least 30 characters and all random. If it is empty, the cookie
+# session doesn't work.
 Session.Secret=z2tAnYAQ8Ouk9ZgLRL0THFN5hDvAXo
 
 # Specify CSRF protection key.

@@ -29,7 +29,6 @@
 #include "apiservicegenerator.h"
 #include <QtCore>
 #include <memory>
-#include <random>
 #ifndef Q_CC_MSVC
 #include <unistd.h>
 #endif
@@ -310,23 +309,16 @@ QStringList rmfiles(const QStringList &files, const QString &baseDir, const QStr
 }
 
 
-uint random(uint max)
-{
-    static std::random_device randev;
-    static std::default_random_engine eng(randev());
-    std::uniform_int_distribution<uint64_t> uniform(0, max);
-    return uniform(eng);
-}
-
-
+// Returns a random string for a secret key. Uses the cryptographic random numbers
+// of the OS, because a key made by a seeded engine can be found by trying the seeds.
 QByteArray randomString(int length)
 {
     constexpr auto ch = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
     QByteArray ret;
-    int max = (int)strlen(ch) - 1;
+    const int count = (int)strlen(ch);
 
     for (int i = 0; i < length; ++i) {
-        ret += ch[random(max)];
+        ret += ch[QRandomGenerator::system()->bounded(count)];
     }
     return ret;
 }

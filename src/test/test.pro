@@ -8,6 +8,7 @@ SUBDIRS += criteria
 SUBDIRS += dbenvironment
 SUBDIRS += fieldnametovariablename
 SUBDIRS += filesession
+SUBDIRS += cookiesession
 SUBDIRS += forlist
 SUBDIRS += forwarded
 SUBDIRS += hmac
