@@ -245,7 +245,7 @@ bool ViteVueGenerator::generateJsType(const QString &filePath) const
         properties += "  " + fieldNameToVariableName(field.first) + ": " + tsType(field.second) + "\n";
     }
 
-    const QList<QPair<QString, QString>> replaceList = {
+    const PlaceholderList replaceList = {
         {"ClassName", _viewName},
         {"properties", properties},
     };

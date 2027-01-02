@@ -125,24 +125,24 @@ constexpr auto CONTROLLER_TINY_HEADER_FILE_TEMPLATE = R"(
 #include "applicationcontroller.h"
 
 
-class T_CONTROLLER_EXPORT %1Controller : public ApplicationController
+class T_CONTROLLER_EXPORT %clsname%Controller : public ApplicationController
 {
     Q_OBJECT
 public:
-    %1Controller() : ApplicationController() { }
+    %clsname%Controller() : ApplicationController() { }
 
 public slots:
-%2};
+%actions%};
 
 )";
 
 
 constexpr auto CONTROLLER_TINY_SOURCE_FILE_TEMPLATE = R"(
-#include "%1controller.h"
+#include "%name%controller.h"
 
 
-%3// Don't remove below this line
-T_DEFINE_CONTROLLER(%2Controller)
+%actions%// Don't remove below this line
+T_DEFINE_CONTROLLER(%clsname%Controller)
 )";
 
 
@@ -258,7 +258,7 @@ bool ControllerGenerator::generate(const QString &dstDir) const
             actions.append("    void ").append(i.next()).append("();\n");
         }
 
-        QString code = QString(CONTROLLER_TINY_HEADER_FILE_TEMPLATE).arg(_controllerName, actions);
+        QString code = replaceholder(CONTROLLER_TINY_HEADER_FILE_TEMPLATE, PlaceholderList {{"clsname", _controllerName}, {"actions", actions}});
         fwh.write(code, false);
         files << fwh.fileName();
 
@@ -267,7 +267,7 @@ bool ControllerGenerator::generate(const QString &dstDir) const
         for (QStringListIterator i(_actionList); i.hasNext();) {
             actimpl.append("void ").append(_controllerName).append("Controller::").append(i.next()).append("()\n{\n    // write code\n}\n\n");
         }
-        code = QString(CONTROLLER_TINY_SOURCE_FILE_TEMPLATE).arg(_controllerName.toLower(), _controllerName, actimpl);
+        code = replaceholder(CONTROLLER_TINY_SOURCE_FILE_TEMPLATE, PlaceholderList {{"name", _controllerName.toLower()}, {"clsname", _controllerName}, {"actions", actimpl}});
         fws.write(code, false);
         files << fws.fileName();
     }

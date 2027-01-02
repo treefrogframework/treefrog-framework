@@ -17,25 +17,25 @@
 constexpr auto VIEW_SOURCE_TEMPLATE = R"(
 #include <QtCore>
 #include <TreeFrogView>
-%4
-class T_VIEW_EXPORT %1 : public TActionView
+%include%
+class T_VIEW_EXPORT %clsname% : public TActionView
 {
   Q_OBJECT
 public:
-  %1() : TActionView() { }
+  %clsname%() : TActionView() { }
   QString toString();
 };
 
-QString %1::toString()
+QString %clsname%::toString()
 {
-  responsebody.reserve(%3);
-%2
+  responsebody.reserve(%size%);
+%code%
   return responsebody;
 }
 
-T_DEFINE_VIEW(%1)
+T_DEFINE_VIEW(%clsname%)
 
-#include "%1.moc"
+#include "%clsname%.moc"
 )";
 
 
@@ -96,7 +96,12 @@ bool ErbConverter::convert(const QString &erbPath, int trimMode) const
     parser.parse(erbSrc);
     QString code = parser.sourceCode();
     QTextStream ts(&outFile);
-    ts << QString(VIEW_SOURCE_TEMPLATE).arg(className, code, QString::number(code.size()), generateIncludeCode(parser));
+    // Replaces %code% last, because the code may have a placeholder in it
+    ts << QString(VIEW_SOURCE_TEMPLATE)
+              .replace("%clsname%", className)
+              .replace("%size%", QString::number(code.size()))
+              .replace("%include%", generateIncludeCode(parser))
+              .replace("%code%", code);
     if (ts.status() == QTextStream::Ok) {
         std::printf("  created  %s  (trim:%d)\n", qUtf8Printable(outFile.fileName()), trimMode);
     }
@@ -116,7 +121,12 @@ bool ErbConverter::convert(const QString &className, const QString &erb, int tri
     parser.parse(erb);
     QString code = parser.sourceCode();
     QTextStream ts(&outFile);
-    ts << QString(VIEW_SOURCE_TEMPLATE).arg(className, code, QString::number(code.size()), generateIncludeCode(parser));
+    // Replaces %code% last, because the code may have a placeholder in it
+    ts << QString(VIEW_SOURCE_TEMPLATE)
+              .replace("%clsname%", className)
+              .replace("%size%", QString::number(code.size()))
+              .replace("%include%", generateIncludeCode(parser))
+              .replace("%code%", code);
     if (ts.status() == QTextStream::Ok) {
         std::printf("  created  %s  (trim:%d)\n", qUtf8Printable(outFile.fileName()), trimMode);
     }

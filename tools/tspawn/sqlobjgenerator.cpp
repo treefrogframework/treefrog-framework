@@ -17,12 +17,12 @@ constexpr auto SQLOBJECT_HEADER_TEMPLATE = R"(
 #include <QSharedData>
 
 
-class T_MODEL_EXPORT %1Object : public TSqlObject, public QSharedData {
+class T_MODEL_EXPORT %clsname%Object : public TSqlObject, public QSharedData {
 public:
 )";
 
-constexpr auto SQLOBJECT_PROPERTY_TEMPLATE = "    Q_PROPERTY(%1 %2 READ get%2 WRITE set%2)\n"
-                                             "    T_DEFINE_PROPERTY(%1, %2)\n";
+constexpr auto SQLOBJECT_PROPERTY_TEMPLATE = "    Q_PROPERTY(%type% %name% READ get%name% WRITE set%name%)\n"
+                                             "    T_DEFINE_PROPERTY(%type%, %name%)\n";
 
 constexpr auto SQLOBJECT_FOOTER_TEMPLATE = "};\n"
                                            "\n";
@@ -83,7 +83,7 @@ QString SqlObjGenerator::generate(const QString &dstDir)
     QString output;
 
     // Header part
-    output += QString(SQLOBJECT_HEADER_TEMPLATE).arg(_modelName);
+    output += replaceholder(SQLOBJECT_HEADER_TEMPLATE, PlaceholderList {{"clsname", _modelName}});
     QListIterator<QPair<QString, QString>> it(fieldList);
     while (it.hasNext()) {
         const QPair<QString, QString> &p = it.next();
@@ -137,7 +137,7 @@ QString SqlObjGenerator::generate(const QString &dstDir)
     it.toFront();
     while (it.hasNext()) {
         const QPair<QString, QString> &p = it.next();
-        output += QString(SQLOBJECT_PROPERTY_TEMPLATE).arg(p.second, p.first);
+        output += replaceholder(SQLOBJECT_PROPERTY_TEMPLATE, PlaceholderList {{"type", p.second}, {"name", p.first}});
     }
 
     // Footer part

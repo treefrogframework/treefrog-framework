@@ -16,18 +16,18 @@ constexpr auto HELPER_HEADER_TEMPLATE = R"(
 #include "applicationhelper.h"
 
 
-class T_HELPER_EXPORT %1 : public ApplicationHelper {
+class T_HELPER_EXPORT %clsname% : public ApplicationHelper {
 public:
-    %1();
+    %clsname%();
 };
 
 )";
 
 constexpr auto HELPER_IMPL_TEMPLATE = R"(
-#include "%1.h"
+#include "%name%.h"
 
 
-%2::%2() : ApplicationHelper()
+%clsname%::%clsname%() : ApplicationHelper()
 { }
 )";
 
@@ -42,10 +42,14 @@ bool HelperGenerator::generate(const QString &dst) const
 {
     // Writes each files
     QDir dstDir(dst);
-    QString output = QString(HELPER_HEADER_TEMPLATE).arg(_name);
+    const PlaceholderList replaceList = {
+        {"clsname", _name},
+        {"name", _name.toLower()},
+    };
+    QString output = replaceholder(HELPER_HEADER_TEMPLATE, replaceList);
     FileWriter(dstDir.filePath(_name.toLower() + ".h")).write(output, false);
 
-    output = QString(HELPER_IMPL_TEMPLATE).arg(_name.toLower()).arg(_name);
+    output = replaceholder(HELPER_IMPL_TEMPLATE, replaceList);
     FileWriter(dstDir.filePath(_name.toLower() + ".cpp")).write(output, false);
 
     // Updates the project file

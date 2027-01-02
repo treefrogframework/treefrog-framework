@@ -16,19 +16,19 @@ constexpr auto MAILER_HEADER_FILE_TEMPLATE = R"(
 #include <TActionMailer>
 
 
-class %1Mailer : public TActionMailer {
+class %clsname%Mailer : public TActionMailer {
 public:
-    %1Mailer() { }
-%2};
+    %clsname%Mailer() { }
+%actions%};
 
 )";
 
 
 constexpr auto MAILER_SOURCE_FILE_TEMPLATE = R"(
-#include "%1mailer.h"
+#include "%name%mailer.h"
 
 
-%2
+%actions%
 )";
 
 
@@ -57,7 +57,7 @@ bool MailerGenerator::generate(const QString &dst) const
         act.append("    void ").append(i.next()).append("();\n");
     }
 
-    QString code = QString(MAILER_HEADER_FILE_TEMPLATE).arg(_mailerName, act);
+    QString code = replaceholder(MAILER_HEADER_FILE_TEMPLATE, PlaceholderList {{"clsname", _mailerName}, {"actions", act}});
     fwh.write(code, false);
     files << fwh.fileName();
 
@@ -66,7 +66,7 @@ bool MailerGenerator::generate(const QString &dst) const
     for (QStringListIterator i(_actionList); i.hasNext();) {
         actimpl.append("void ").append(_mailerName).append("Mailer::").append(i.next()).append("()\n{\n    //\n    // write code\n    //\n\n    deliver(\"mail\");\n}\n\n");
     }
-    code = QString(MAILER_SOURCE_FILE_TEMPLATE).arg(_mailerName.toLower(), actimpl);
+    code = replaceholder(MAILER_SOURCE_FILE_TEMPLATE, PlaceholderList {{"name", _mailerName.toLower()}, {"actions", actimpl}});
     fws.write(code, false);
     files << fws.fileName();
 

@@ -16,20 +16,20 @@ constexpr auto VALIDATOR_HEADER_TEMPLATE = R"(
 #include <TFormValidator>
 
 
-class T_HELPER_EXPORT %1Validator : public TFormValidator {
+class T_HELPER_EXPORT %clsname%Validator : public TFormValidator {
 public:
-    %1Validator();
+    %clsname%Validator();
 };
 
-Q_DECLARE_METATYPE(%1Validator)
+Q_DECLARE_METATYPE(%clsname%Validator)
 
 )";
 
 constexpr auto VALIDATOR_IMPL_TEMPLATE = R"(
-#include "%1validator.h"
+#include "%name%validator.h"
 
 
-%2Validator::%2Validator() : TFormValidator()
+%clsname%Validator::%clsname%Validator() : TFormValidator()
 {
     //Set the rules below
     //setRule("xxxx", Tf::ValidationRule::MaxLength, 20);
@@ -49,10 +49,14 @@ bool ValidatorGenerator::generate(const QString &dst) const
 {
     // Writes each files
     QDir dstDir(dst);
-    QString output = QString(VALIDATOR_HEADER_TEMPLATE).arg(_name);
+    const PlaceholderList replaceList = {
+        {"clsname", _name},
+        {"name", _name.toLower()},
+    };
+    QString output = replaceholder(VALIDATOR_HEADER_TEMPLATE, replaceList);
     FileWriter(dstDir.filePath(_name.toLower() + "validator.h")).write(output, false);
 
-    output = QString(VALIDATOR_IMPL_TEMPLATE).arg(_name.toLower()).arg(_name);
+    output = replaceholder(VALIDATOR_IMPL_TEMPLATE, replaceList);
     FileWriter(dstDir.filePath(_name.toLower() + "validator.cpp")).write(output, false);
 
     // Updates the project file

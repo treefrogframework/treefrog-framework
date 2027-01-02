@@ -22,40 +22,40 @@ constexpr auto MONGOOBJECT_HEADER_TEMPLATE = R"(
 #include <QSharedData>
 
 
-class T_MODEL_EXPORT %1Object : public TMongoObject, public QSharedData {
+class T_MODEL_EXPORT %clsname%Object : public TMongoObject, public QSharedData {
 public:
-%2
+%fields%
     enum PropertyIndex {
-%3    };
+%indexes%    };
 
-    virtual QString collectionName() const override { return QStringLiteral("%4"); }
+    virtual QString collectionName() const override { return QStringLiteral("%collection%"); }
     virtual QString objectId() const override { return _id; }
     virtual QString &objectId() override { return _id; }
 
 private:
     Q_OBJECT
-%5};
+%properties%};
 
 )";
 
 constexpr auto MONGOOBJECT_HEADER_UPDATE_TEMPLATE = R"(
-%2
-%3
+%header%
+%fields%
     enum PropertyIndex {
-%4    };
+%indexes%    };
 
-    virtual QString collectionName() const override { return QStringLiteral("%1"); }
+    virtual QString collectionName() const override { return QStringLiteral("%collection%"); }
     virtual QString objectId() const override { return _id; }
     virtual QString &objectId() override { return _id; }
 
 private:
     Q_OBJECT
-%5};
+%properties%};
 
 )";
 
-constexpr auto MONGOOBJECT_PROPERTY_TEMPLATE = "    Q_PROPERTY(%1 %2 READ get%2 WRITE set%2)\n"
-                                               "    T_DEFINE_PROPERTY(%1, %2)\n";
+constexpr auto MONGOOBJECT_PROPERTY_TEMPLATE = "    Q_PROPERTY(%type% %name% READ get%name% WRITE set%name%)\n"
+                                               "    T_DEFINE_PROPERTY(%type%, %name%)\n";
 
 const QRegularExpression rxstart(R"(\{\s*public\s*:)");
 
@@ -100,7 +100,7 @@ static QStringList generateCode(const QList<QPair<QString, QMetaType::Type>> &fi
         const QPair<QString, QMetaType::Type> &p = it.next();
         QString typeName = QString::fromLatin1(QMetaType(p.second).name());
         params += QString("    %1 %2;\n").arg(typeName, p.first);
-        macros += QString(MONGOOBJECT_PROPERTY_TEMPLATE).arg(typeName, p.first);
+        macros += replaceholder(MONGOOBJECT_PROPERTY_TEMPLATE, PlaceholderList {{"type", typeName}, {"name", p.first}});
         QString estr = fieldNameToEnumName(p.first);
         enums += (enums.isEmpty()) ? QString("        %1 = 0,\n").arg(estr) : QString("        %1,\n").arg(estr);
     }
@@ -117,7 +117,14 @@ bool MongoObjGenerator::createMongoObject(const QString &path)
            << qMakePair(QString("lockRevision"), QMetaType::Int);
 
     QStringList code = generateCode(_fields);
-    QString output = QString(MONGOOBJECT_HEADER_TEMPLATE).arg(_modelName, code[0], code[1], _collectionName, code[2]);
+    const PlaceholderList replaceList = {
+        {"clsname", _modelName},
+        {"fields", code[0]},
+        {"indexes", code[1]},
+        {"properties", code[2]},
+        {"collection", _collectionName},
+    };
+    QString output = replaceholder(MONGOOBJECT_HEADER_TEMPLATE, replaceList);
     // Writes to a file
     return FileWriter(path).write(output, false);
 }
@@ -182,7 +189,14 @@ bool MongoObjGenerator::updateMongoObject(const QString &path)
 
     _fields = getFieldList(path);
     QStringList prop = generateCode(_fields);
-    QString output = QString(MONGOOBJECT_HEADER_UPDATE_TEMPLATE).arg(_collectionName, headerpart, prop[0], prop[1], prop[2]);
+    const PlaceholderList replaceList = {
+        {"fields", prop[0]},
+        {"indexes", prop[1]},
+        {"properties", prop[2]},
+        {"collection", _collectionName},
+        {"header", headerpart},  // Last, because users may have written a placeholder in it
+    };
+    QString output = replaceholder(MONGOOBJECT_HEADER_UPDATE_TEMPLATE, replaceList);
     // Writes to a file
     return FileWriter(path).write(output, true);
 }

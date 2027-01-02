@@ -15,11 +15,11 @@ constexpr auto ENDPOINT_HEADER_TEMPLATE = R"(
 #include "applicationendpoint.h"
 
 
-class T_CONTROLLER_EXPORT %1Endpoint : public ApplicationEndpoint {
+class T_CONTROLLER_EXPORT %clsname%Endpoint : public ApplicationEndpoint {
     Q_OBJECT
 public:
-    %1Endpoint();
-    %1Endpoint(const %1Endpoint &other);
+    %clsname%Endpoint();
+    %clsname%Endpoint(const %clsname%Endpoint &other);
 
 protected:
     bool onOpen(const TSession &httpSession) override;
@@ -31,36 +31,36 @@ protected:
 )";
 
 constexpr auto ENDPOINT_IMPL_TEMPLATE = R"(
-#include "%1endpoint.h"
+#include "%name%endpoint.h"
 
 
-%2Endpoint::%2Endpoint() :
+%clsname%Endpoint::%clsname%Endpoint() :
     ApplicationEndpoint()
 { }
 
-%2Endpoint::%2Endpoint(const %2Endpoint &) :
+%clsname%Endpoint::%clsname%Endpoint(const %clsname%Endpoint &) :
     ApplicationEndpoint()
 { }
 
-bool %2Endpoint::onOpen(const TSession &)
+bool %clsname%Endpoint::onOpen(const TSession &)
 {
     return true;
 }
 
-void %2Endpoint::onClose(int)
+void %clsname%Endpoint::onClose(int)
 { }
 
-void %2Endpoint::onTextReceived(const QString &)
+void %clsname%Endpoint::onTextReceived(const QString &)
 {
     // write code
 }
 
-void %2Endpoint::onBinaryReceived(const QByteArray &)
+void %clsname%Endpoint::onBinaryReceived(const QByteArray &)
 { }
 
 
 // Don't remove below this line
-T_DEFINE_CONTROLLER(%2Endpoint)
+T_DEFINE_CONTROLLER(%clsname%Endpoint)
 )";
 
 
@@ -75,10 +75,14 @@ bool WebSocketGenerator::generate(const QString &dst) const
 {
     // Writes each files
     QDir dstDir(dst);
-    QString output = QString(ENDPOINT_HEADER_TEMPLATE).arg(_name);
+    const PlaceholderList replaceList = {
+        {"clsname", _name},
+        {"name", _name.toLower()},
+    };
+    QString output = replaceholder(ENDPOINT_HEADER_TEMPLATE, replaceList);
     FileWriter(dstDir.filePath(_name.toLower() + "endpoint.h")).write(output, false);
 
-    output = QString(ENDPOINT_IMPL_TEMPLATE).arg(_name.toLower()).arg(_name);
+    output = replaceholder(ENDPOINT_IMPL_TEMPLATE, replaceList);
     FileWriter(dstDir.filePath(_name.toLower() + "endpoint.cpp")).write(output, false);
 
     // Updates the project file
