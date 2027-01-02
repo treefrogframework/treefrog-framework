@@ -185,7 +185,7 @@ namespace {
 
 // Returns the TypeScript type of the JSON value that QJsonObject::fromVariantMap()
 // creates from a value of the type
-QString typeScriptType(QMetaType::Type type)
+QString tsType(QMetaType::Type type)
 {
     switch (type) {
     case QMetaType::Bool:
@@ -236,13 +236,30 @@ const QStringList excludedDirName = {
 }
 
 
+// Writes the TypeScript type of the model. An existing file is overwritten
+// without asking, as it consists only of the columns.
+bool ViteVueGenerator::generateJsType(const QString &filePath) const
+{
+    QString properties;
+    for (auto &field : _fieldList) {
+        properties += "  " + fieldNameToVariableName(field.first) + ": " + tsType(field.second) + "\n";
+    }
+
+    const QList<QPair<QString, QString>> replaceList = {
+        {"ClassName", _viewName},
+        {"properties", properties},
+    };
+    return FileWriter(filePath).write(replaceholder(TYPE_TEMPLATE, replaceList), true);
+}
+
+
 bool ViteVueGenerator::generate(const QString &dstDir) const
 {
     QDir dir(dstDir + _viewName.toLower());
     QString varName = enumNameToVariableName(_viewName);
     const QPair<QString, QMetaType::Type> &pkFld = _fieldList[_primaryKeyIndex];
     QString pkVarName = fieldNameToVariableName(pkFld.first);
-    QString th, td, showitems, entryitems, edititems, properties;
+    QString th, td, showitems, entryitems, edititems;
 
     // Generates view files
     for (int i = 0; i < _fieldList.count(); ++i) {
@@ -250,8 +267,6 @@ bool ViteVueGenerator::generate(const QString &dstDir) const
 
         QString icap = fieldNameToCaption(p.first);
         QString ivar = fieldNameToVariableName(p.first);
-
-        properties += "  " + ivar + ": " + typeScriptType(p.second) + "\n";
 
         showitems += "  <dt>";
         showitems += icap;
@@ -301,7 +316,6 @@ bool ViteVueGenerator::generate(const QString &dstDir) const
         {"showitems", showitems},
         {"entryitems", entryitems},
         {"edititems", edititems},
-        {"properties", properties},
     };
 
     // Reserved word check
@@ -333,38 +347,38 @@ bool ViteVueGenerator::generate(const QString &dstDir) const
     }
 
     // Type of the props
-    fw.setFilePath(dir.path() + "/../../frontend/src/types/" + _viewName + ".ts");
-    if (!fw.write(replaceholder(TYPE_TEMPLATE, replaceList), false)) {
+    const QDir srcDir(QDir::cleanPath(dir.path() + "/../../frontend/src"));
+    const QString typePath = srcDir.filePath("types/" + _viewName + ".ts");
+    if (!generateJsType(typePath)) {
         return false;
     }
 
-    // Vue files
-    QDir vueDir(dir.path() + QDir::separator() + ".." + QDir::separator() + ".." + QDir::separator() + "frontend" + QDir::separator() + "src" + QDir::separator() + "components");
-    mkpath(vueDir);
+    // Vue files. Existing ones aren't overwritten, because users edit them.
+    const QList<QPair<QString, QString>> components = {
+        {"Index", INDEX_VUE_TEMPLATE},
+        {"Show", SHOW_VUE_TEMPLATE},
+        {"Create", CREATE_VUE_TEMPLATE},
+        {"Save", SAVE_VUE_TEMPLATE},
+    };
+    bool skipped = false;
 
-    output = replaceholder(INDEX_VUE_TEMPLATE, replaceList);
-    fw.setFilePath(vueDir.filePath(_viewName + "Index.vue"));
-    if (!fw.write(output, false)) {
-        return false;
+    for (auto &component : components) {
+        const QString path = srcDir.filePath("components/" + _viewName + component.first + ".vue");
+        if (QFile::exists(path)) {
+            std::printf("  skipped   %s\n", qUtf8Printable(path));
+            skipped = true;
+            continue;
+        }
+
+        fw.setFilePath(path);
+        if (!fw.write(replaceholder(component.second, replaceList), false)) {
+            return false;
+        }
     }
 
-    output = replaceholder(SHOW_VUE_TEMPLATE, replaceList);
-    fw.setFilePath(vueDir.filePath(_viewName + "Show.vue"));
-    if (!fw.write(output, false)) {
-        return false;
+    if (skipped) {
+        std::printf("\nThe existing Vue components were not changed. If the columns of the table have\n"
+                    "changed, edit the skipped files according to %s.\n", qUtf8Printable(typePath));
     }
-
-    output = replaceholder(CREATE_VUE_TEMPLATE, replaceList);
-    fw.setFilePath(vueDir.filePath(_viewName + "Create.vue"));
-    if (!fw.write(output, false)) {
-        return false;
-    }
-
-    output = replaceholder(SAVE_VUE_TEMPLATE, replaceList);
-    fw.setFilePath(vueDir.filePath(_viewName + "Save.vue"));
-    if (!fw.write(output, false)) {
-        return false;
-    }
-
     return true;
 }

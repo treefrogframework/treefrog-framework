@@ -690,6 +690,21 @@ std::unique_ptr<Generator> createViewGenerator(TemplateSystem templateSystem, co
     }
 }
 
+
+// Updates the TypeScript type of the model if the scaffold has created it
+void updateFrontendJsType(const ModelGenerator &modelgen)
+{
+    const QString path = "frontend/src/types/" + modelgen.model() + ".ts";
+
+    if (templateSystem == TemplateSystem::Vite_Vue && QFile::exists(path)) {
+        ViteVueGenerator viewgen(modelgen.model(), modelgen.fieldList(), modelgen.primaryKeyIndex(), modelgen.autoValueIndex());
+        if (viewgen.generateJsType(path)) {
+            std::printf("\nIf the columns of the table have changed, edit the components in\n"
+                        "frontend/src/components according to %s.\n", qUtf8Printable(path));
+        }
+    }
+}
+
 }
 
 
@@ -838,6 +853,7 @@ int main(int argc, char *argv[])
             if (svrgen) {
                 svrgen->generate(D_MODELS);
             }
+            updateFrontendJsType(modelgen);
             break;
         }
 
@@ -862,6 +878,7 @@ int main(int argc, char *argv[])
             if (svrgen) {
                 svrgen->generate(D_MODELS);
             }
+            updateFrontendJsType(modelgen);
             break;
         }
 
@@ -926,6 +943,7 @@ int main(int argc, char *argv[])
             if (svrgen) {
                 svrgen->generate(D_MODELS);
             }
+            updateFrontendJsType(modelgen);
             break;
         }
 

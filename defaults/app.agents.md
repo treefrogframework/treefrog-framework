@@ -162,8 +162,10 @@ https://www.treefrogframework.org/en/user-guide/view/vite+vue.html
   A change of `.vue` needs no build; a change of C++ or `.erb` needs `make`.
 - Otherwise: `yarn build` in `frontend/`, then restart the server. It writes to
   `public/assets/` and `public/.vite/`, so don't edit them.
-- `frontend/src/types/Blog.ts` is the type of the JSON of a model. Update it when
-  you change the columns.
+- `frontend/src/types/Blog.ts` is the type of the JSON of a model. After a change
+  of the columns, `tspawn scaffold` and `tspawn model` overwrite it without
+  asking, but never the existing components, so edit those in
+  `frontend/src/components/` by hand.
 - To add a page, add the action, an `.erb` with the three lines above, and the
   component in `frontend/src/components/`.
 - `curl` shows only the JSON of the props. Check the display in a browser.

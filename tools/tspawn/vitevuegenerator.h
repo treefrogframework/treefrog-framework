@@ -13,6 +13,7 @@ public:
     virtual ~ViteVueGenerator() {}
 
     bool generate(const QString &dstDir) const;
+    bool generateJsType(const QString &filePath) const;
 
 private:
     QString _viewName;

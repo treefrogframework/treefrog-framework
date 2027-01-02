@@ -92,7 +92,7 @@ As the last message says, the commands of Vite are required to display the pages
 
 </div><br>
 
-Along with the ERB files, Vue files have also been generated. _Blog.ts_ defines the TypeScript type of the data passed to them, which is made from the columns of the table. If you change the columns, run `tspawn scaffold` again or edit the file. You don't need to install TypeScript for the build.
+Along with the ERB files, Vue files have also been generated. _Blog.ts_ defines the TypeScript type of the data passed to them, which is made from the columns of the table. You don't need to install TypeScript for the build.
 
 ```
 // The JSON object of the model Blog
@@ -104,6 +104,16 @@ export type Blog = {
   updatedAt: string
   lockRevision: number
 }
+```
+
+After adding, removing or changing columns of the table, run `tspawn scaffold` again. In the _frontend_ directory, it updates only _Blog.ts_; don't edit this file, because it is overwritten without asking. Existing Vue files are not changed and are shown as `skipped`, so edit them yourself according to _Blog.ts_. To generate a Vue file again, delete it before running the command. `tspawn model` also updates _Blog.ts_ if it exists.
+
+```
+  updated   frontend/src/types/Blog.ts
+  skipped   frontend/src/components/BlogIndex.vue
+  skipped   frontend/src/components/BlogShow.vue
+  skipped   frontend/src/components/BlogCreate.vue
+  skipped   frontend/src/components/BlogSave.vue
 ```
 
 Let us take a look at index.erb.

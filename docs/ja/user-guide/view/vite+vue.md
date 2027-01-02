@@ -92,7 +92,7 @@ _src/main.js_ と _vite.config.js_ は TreeFrog 用のファイルです。_fron
 
 </div><br>
 
-ERBファイルとともに、Vueファイルも作成されました。_Blog.ts_ は、Vueファイルに渡すデータの TypeScript の型を、テーブルの列から定義したものです。列を変更したときは、`tspawn scaffold` を再度実行するか、このファイルを編集してください。ビルドするために TypeScript をインストールする必要はありません。
+ERBファイルとともに、Vueファイルも作成されました。_Blog.ts_ は、Vueファイルに渡すデータの TypeScript の型を、テーブルの列から定義したものです。ビルドするために TypeScript をインストールする必要はありません。
 
 ```
 // The JSON object of the model Blog
@@ -104,6 +104,16 @@ export type Blog = {
   updatedAt: string
   lockRevision: number
 }
+```
+
+テーブルの列を追加、削除または変更したときは、`tspawn scaffold` を再度実行してください。_frontend_ ディレクトリでは _Blog.ts_ だけが更新されます（確認なしで上書きされるので、このファイルは編集しないでください）。既存のVueファイルは変更されず `skipped` と表示されるので、_Blog.ts_ に合わせて自分で修正してください。Vueファイルを作り直したい場合は、そのファイルを削除してから実行します。`tspawn model` でも、_Blog.ts_ がすでにあれば更新されます。
+
+```
+  updated   frontend/src/types/Blog.ts
+  skipped   frontend/src/components/BlogIndex.vue
+  skipped   frontend/src/components/BlogShow.vue
+  skipped   frontend/src/components/BlogCreate.vue
+  skipped   frontend/src/components/BlogSave.vue
 ```
 
 index.erb を見てみましょう。
